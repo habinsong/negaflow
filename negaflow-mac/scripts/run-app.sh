@@ -75,12 +75,16 @@ echo "[run-app] building negaflowApp ($CONFIG, $BUILD_ARCHITECTURES) via xcodebu
 mkdir -p "$BUILD_DIR"
 
 # 1) xcodebuild 로 패키지 빌드. 스킴은 product 이름(negaflowApp)을 따른다.
+#    자동 생성된 패키지 스킴은 커버리지 수집이 켜져 있어 그대로 두면 Release 앱에도
+#    -profile-generate 카운터(__llvm_prf_*)가 들어간다. 앱 빌드에서는 끈다.
+#    (-enableCodeCoverage 는 test 에서만 받으므로 빌드 설정을 직접 덮는다.)
 xcodebuild \
   -scheme negaflowApp \
   -configuration "$CONFIG" \
   -destination 'generic/platform=macOS' \
   -derivedDataPath "$DERIVED" \
   -skipMacroValidation \
+  CLANG_COVERAGE_MAPPING=NO \
   "${XCODE_ARCH_ARGS[@]}" \
   build 2>&1 | tail -40
 
