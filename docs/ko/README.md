@@ -5,7 +5,7 @@
 [English](../README.md) · 한국어 · [日本語](../ja/README.md) · [简体中文](../zh-Hans/README.md) · [Français](../fr/README.md) · [Deutsch](../de/README.md)
 
 > [!NOTE]
-> negaflow 1.2.7은 macOS와 Windows에서 모두 동작합니다. 양쪽 앱은 따로 개발했지만 똑같은 파일을 넣으면 일치하는 결과를 냅니다.
+> negaflow 1.2.8은 macOS와 Windows에서 모두 동작합니다. 양쪽 앱은 따로 개발했지만 똑같은 파일을 넣으면 일치하는 결과를 냅니다.
 
 ## 플랫폼
 

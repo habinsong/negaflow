@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://habinsong.github.io/negaflow-site/zh-Hans/"><img src="https://img.shields.io/badge/website-negaflow-1F6FEB" alt="网站"></a>
-  <a href="#下载"><img src="https://img.shields.io/badge/version-1.2.7-EF8B26" alt="版本 1.2.7"></a>
+  <a href="#下载"><img src="https://img.shields.io/badge/version-1.2.8-EF8B26" alt="版本 1.2.8"></a>
   <a href="negaflow-mac/docs/README_zh-Hans.md"><img src="https://img.shields.io/badge/macOS-14.0+-000000?logo=apple&logoColor=white" alt="macOS 14 及以上"></a>
   <a href="negaflow-windows/docs/README_zh-Hans.md"><img src="https://img.shields.io/badge/Windows-11%2024H2+-0078D4?logo=windows&logoColor=white" alt="Windows 11 24H2 或更高"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-6E7781" alt="Apache 2.0 许可证"></a>
@@ -71,10 +71,10 @@
 
 | 安装文件 | 适用环境 |
 |---|---|
-| `negaflow-1.2.7-mac-universal.pkg` | macOS 14 及以上，Apple Silicon 和 Intel |
-| `negaflow-1.2.7-mac-arm64.pkg` | macOS 14 及以上，仅 Apple Silicon |
-| `negaflow-1.2.7-win-x64.exe` | Windows 11 24H2 或更高，x64 |
-| `negaflow-1.2.7-win-x64-setup.zip` | Windows 安装程序 ZIP |
+| `negaflow-1.2.8-mac-universal.pkg` | macOS 14 及以上，Apple Silicon 和 Intel |
+| `negaflow-1.2.8-mac-arm64.pkg` | macOS 14 及以上，仅 Apple Silicon |
+| `negaflow-1.2.8-win-x64.exe` | Windows 11 24H2 或更高，x64 |
+| `negaflow-1.2.8-win-x64-setup.zip` | Windows 安装程序 ZIP |
 
 兼容 macOS 14、26 和 27。
 
@@ -97,9 +97,12 @@ Windows 安装程序装进用户文件夹，不要求管理员权限。它没有
 - 导出 JPEG、PNG、16 位 TIFF 和 16 位线性 DNG，带 ICC 配置文件，相机、镜头、胶片等记录写入 EXIF
 - 八种印相版式、纸张预览、照片用与 ISO 纸张，以及 C-print
 
-## 1.2.7
+## 1.2.8
 
-- 优化了自动校正，新增了变换、水平和更新通知。
+- Windows 关闭 Advanced Color 时，显影画面和打印预览现在会先转换到显示器 ICC 配置文件再绘制。
+- 修正了打印效果校样 ICC、联系表和打印机输出配置文件的色彩管理。输出配置文件在 **设置 → 导出 → 色彩管理** 中选择。
+- 修正了扫描仪配置文件色调曲线和正片对比度重复套用伽马、压暗部的问题，以及点曲线的色阶断层。
+- 修正了无标签 16 位 PNG 在 macOS 上发白的问题，色域警告对暗色的判定也更细。
 - 从 1.2 起，由于 RAW 处理改动，图库在 macOS 和 Windows 上都不支持高效率 NEF 文件。
 
 ## Chroma Engine

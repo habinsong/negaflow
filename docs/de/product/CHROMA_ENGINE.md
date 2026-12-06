@@ -259,4 +259,4 @@ Ein gutes synthetisches IT8-Ergebnis belegt keine absolute Genauigkeit bei echte
 - `negaflow-mac/Sources/Chromabase/Export/`
 - `negaflow-windows/src/Native/` (entsprechende Windows-Engine in C++/Direct3D 11)
 
-Die aktuelle Produktversion ist `1.2.7`. Änderungen an Bearbeitungsverlauf und Profilschemata müssen auch in späteren Versionen eine Prüfung durchlaufen.
+Die aktuelle Produktversion ist `1.2.8`. Änderungen an Bearbeitungsverlauf und Profilschemata müssen auch in späteren Versionen eine Prüfung durchlaufen.

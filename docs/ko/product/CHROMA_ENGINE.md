@@ -279,4 +279,4 @@ PNG와 TIFF는 서브샘플링 없는 무손실 형식이므로 품질 설정이
 - `negaflow-mac/Sources/Chromabase/Export/`
 - `negaflow-windows/src/Native/` (대응하는 Windows C++/Direct3D 11 엔진)
 
-현재 제품 버전은 `1.2.7`입니다. 편집 기록과 프로파일 스키마의 변경은 이후 버전에서도 검증을 거쳐야 합니다.
+현재 제품 버전은 `1.2.8`입니다. 편집 기록과 프로파일 스키마의 변경은 이후 버전에서도 검증을 거쳐야 합니다.

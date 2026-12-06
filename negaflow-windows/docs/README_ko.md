@@ -7,7 +7,7 @@
 <p align="center">Windows 네이티브로 만든 negaflow입니다.</p>
 
 <p align="center">
-  <a href="#"><img src="https://img.shields.io/badge/version-1.2.7-EF8B26" alt="버전 1.2.7"></a>
+  <a href="#"><img src="https://img.shields.io/badge/version-1.2.8-EF8B26" alt="버전 1.2.8"></a>
   <a href="#"><img src="https://img.shields.io/badge/Windows-11%2024H2+-0078D4?logo=windows&logoColor=white" alt="Windows 11 24H2 이상"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-6E7781" alt="Apache 2.0"></a>
 </p>
@@ -47,9 +47,9 @@
 
 ## 설치
 
-[Releases](https://github.com/habinsong/negaflow/releases)에서 `negaflow-1.2.7-win-x64.exe`를 받아 실행하세요. 기본 설치 위치는 `%LOCALAPPDATA%\Negaflow\App`이고 서명되지 않은 루스 앱 패키지 등록(`AllowDevelopmentWithoutDevLicense`)이 아직 허용되지 않은 PC에서만 관리자 확인을 한 번 요청합니다.
+[Releases](https://github.com/habinsong/negaflow/releases)에서 `negaflow-1.2.8-win-x64.exe`를 받아 실행하세요. 기본 설치 위치는 `%LOCALAPPDATA%\Negaflow\App`이고 서명되지 않은 루스 앱 패키지 등록(`AllowDevelopmentWithoutDevLicense`)이 아직 허용되지 않은 PC에서만 관리자 확인을 한 번 요청합니다.
 
-[negaflow-1.2.7-win-x64-setup.zip](https://github.com/habinsong/negaflow/releases/download/v1.2.7/negaflow-1.2.7-win-x64-setup.zip)은 설치 파일 압축본으로 똑같은 설치 EXE와 안내문, 고지문, SHA-256 체크섬이 들어 있으니 압축을 모두 푼 뒤 설치 파일을 실행하세요.
+[negaflow-1.2.8-win-x64-setup.zip](https://github.com/habinsong/negaflow/releases/download/v1.2.8/negaflow-1.2.8-win-x64-setup.zip)은 설치 파일 압축본으로 똑같은 설치 EXE와 안내문, 고지문, SHA-256 체크섬이 들어 있으니 압축을 모두 푼 뒤 설치 파일을 실행하세요.
 
 설치 파일에는 인증서 서명이 들어가 있지 않아서 처음 실행할 때 SmartScreen이 한 번 경고하므로, 추가 정보를 누른 뒤 실행하면 됩니다.
 
