@@ -92,9 +92,11 @@ final class ImportDuplicateTests: XCTestCase {
         XCTAssertEqual(model.nextScanOrientation, scannerTemplate)
     }
 
-    func testImportPersistsSelectedDigitalBWProcessOnTheFrame() async throws {
+    /// 가져오기는 프로세스를 정하지 않는다. 사이드바에서 무엇을 골랐든 Digital Color 로 들어오고
+    /// 재시작 뒤에도 그대로다(윈도우와 같은 규칙).
+    func testImportLandsAsDigitalColorRegardlessOfSidebarProcess() async throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("negaflow-import-digital-bw-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("negaflow-import-digital-color-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let sourceURL = root.appendingPathComponent("source.tiff")
@@ -112,14 +114,14 @@ final class ImportDuplicateTests: XCTestCase {
         model.importImages(urls: [sourceURL])
 
         let frame = try XCTUnwrap(model.frames.first)
-        XCTAssertEqual(frame.filmType, .bwPositive)
+        XCTAssertEqual(frame.filmType, .colorPositive)
         XCTAssertEqual(frame.params.isDigitalSource, true)
         XCTAssertEqual(
             DevelopmentProcess(
                 filmType: frame.filmType,
                 isDigitalSource: frame.params.isDigitalSource
             ),
-            .digitalBW
+            .digitalColor
         )
         model.librarySaveTask?.cancel()
         model.librarySaveTask = nil
@@ -145,7 +147,7 @@ final class ImportDuplicateTests: XCTestCase {
                 filmType: restored.filmType,
                 isDigitalSource: restored.params.isDigitalSource
             ),
-            .digitalBW
+            .digitalColor
         )
     }
 

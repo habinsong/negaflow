@@ -17,6 +17,8 @@ Die automatische Entwicklung importierter Fotos ist **standardmäßig aus**. Ein
 2. Ihre Originalminiatur und der Ordner erscheinen zuerst.
 3. Die Entwicklung beginnt, wenn Sie einen Prozess und ein Ziel auf den Ordner anwenden oder die Ansicht Entwickeln öffnen.
 
+Importierte Fotos kommen als Digital Color ohne Filmprozess an. Bei einem Filmscan wählen Sie neben dem Ordnertitel Prozess und Ziel und klicken auf **Anwenden**, oder Sie ändern den Prozess im Bereich Entwickeln.
+
 Um jeden Import automatisch zu entwickeln, schalten Sie **Einstellungen > Arbeitsablauf > Neue Importe automatisch entwickeln** ein. Die Wahl bleibt über Neustarts erhalten. Sie gilt nur für die Bilder, die dieser Import registriert hat, und ersetzt nie einen vorhandenen entwickelten Zustand. Entwickelte Fotos werden nur durch ein ausdrückliches **Anwenden** auf den Ordner oder ein Einfügen von Einstellungen neu verarbeitet.
 
 Scanner-Aufnahmen sind anders: Filmart, Prozess und Ziel werden beim Scannen gewählt, deshalb beginnt die Entwicklung, sobald das Scanergebnis veröffentlicht ist. Die Filmstreifen von Entwickeln und Abzug zeigen für Farbnegativ-, Dia-, Schwarzweißnegativ- und Schwarzweißpositiv-Quellen eine entwickelte Miniatur. Die Mediathek behält die Quellminiatur zur Prüfung der Quelle.

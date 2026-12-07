@@ -17,6 +17,8 @@ Automatic development of imported photos is **off by default**. An import goes l
 2. Its original thumbnail and folder appear first.
 3. Development starts when you apply a process and target to the folder or enter Develop.
 
+Imported photos come in as Digital Color, with no film process. For a film scan, pick the process and target next to the folder title and click **Apply**, or change the process in the Develop panel.
+
 To develop every import automatically, turn on **Settings > Workflow > Develop new imports automatically**. The choice persists between launches. It applies only to frames registered by that import and never replaces an existing developed state. Developed photos are reprocessed only by an explicit folder **Apply** or a settings paste.
 
 Scanner captures differ: film type, process and target are chosen during the scan, so development starts once the scan result is published. Develop and Print filmstrips show a developed thumbnail for color negative, slide, black-and-white negative and black-and-white positive sources. Library keeps the source thumbnail for source review.

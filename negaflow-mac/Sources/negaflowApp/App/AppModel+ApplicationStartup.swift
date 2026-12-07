@@ -41,7 +41,8 @@ extension AppModel {
                 withIntermediateDirectories: true
             )
             try MockScannerBackend.writeSyntheticNegative(width: 640, height: 480, to: fixtureURL)
-            importImages(urls: [fixtureURL])
+            // 픽스처는 네거티브다. 가져오기 기본(Digital Color)이 아니라 C-41 로 넣는다.
+            importImages(urls: [fixtureURL], process: .c41)
             if configuration.createsDropTargetFolder {
                 _ = createLibraryFolder(
                     named: "DropTarget",

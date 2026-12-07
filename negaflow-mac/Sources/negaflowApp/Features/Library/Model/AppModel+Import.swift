@@ -57,10 +57,15 @@ extension AppModel {
     /// groupName = 디스크 저장 폴더 규칙의 출처 폴더명(폴더 가져오기는 폴더명). nil 이면
     /// 파일마다 원본이 있던 폴더 이름을 쓴다 — 같은 폴더의 사진이 가져온 방식에 따라 서로
     /// 다른 내보내기 폴더로 갈라지지 않게.
+    /// process = 새 프레임의 현상 프로세스. 가져오기는 프로세스를 정하지 않으므로 기본은
+    /// Digital Color(필름 프로세스 없음)다. 사이드바에서 마지막으로 고른 값을 따르면 디지털
+    /// 카메라 사진도 C-41 로 반전된 그림이 먼저 나온다. 필름 스캔은 폴더에서 프로세스를 고르고
+    /// 적용하거나 현상 패널에서 바꾼다. 윈도우 `LibraryImportActions` 와 같은 규칙이다.
     func importImages(
         urls: [URL],
         groupName: String? = nil,
-        preloadedImports: [String: PreloadedImageImport] = [:]
+        preloadedImports: [String: PreloadedImageImport] = [:],
+        process: DevelopmentProcess = .digitalColor
     ) {
         guard allowsLibraryMutation else { return }
         let trace = AppDiagnostics.start(.importFiles, category: .import)
@@ -113,6 +118,15 @@ extension AppModel {
             // 없는 프레임으로 들어오고, 크기는 썸네일 시드가 채운다.
             metadataByIndex = identities.map { preloadedImports[$0]?.metadata }
         }
+        let importFilmType = process.filmType
+        // 스캐너 프로파일은 필름 종류에 묶여 있다. 사이드바 값이 새 프로세스와 맞지 않으면 뗀다.
+        let importScannerProfileID = scannerProfileID.flatMap { profileID in
+            ScannerProfileMatcher.matchingProfiles(
+                target: developTarget,
+                filmType: importFilmType,
+                profiles: scannerProfiles
+            ).contains(where: { $0.id == profileID }) ? profileID : nil
+        }
         let importedFrames = importURLs.enumerated().map { offset, url in
             let metadata = metadataByIndex[offset]
             let storageGroupName = preloadedImports[identities[offset]]?.groupName
@@ -121,7 +135,7 @@ extension AppModel {
             let frame = ScanFrame(
                 scanIndex: firstScanIndex + offset,
                 rawScanURL: url,
-                filmType: filmType,
+                filmType: importFilmType,
                 // 같은 폴더에서 찾은 IR 채널. 붙어 있어야 GrainMend IR 이 자동으로 돈다.
                 infraredScanURL: infraredByBaseIdentity[identities[offset]],
                 sourceKind: .importedFile,
@@ -138,10 +152,10 @@ extension AppModel {
             seedInitialThumbnail(for: frame, from: url)
             frame.preset = presets.first(where: { $0.id == "neutral" })
             frame.updateParams {
-                $0.filmType = filmType
-                $0.isDigitalSource = isDigitalSource ? true : nil
+                $0.filmType = importFilmType
+                $0.isDigitalSource = process.isDigitalSource ? true : nil
                 $0.developTarget = developTarget
-                $0.scannerProfileID = scannerProfileID
+                $0.scannerProfileID = importScannerProfileID
             }
             frame.establishLibraryWorkflowBaselineIfNeeded()
             return frame

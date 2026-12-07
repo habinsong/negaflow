@@ -17,6 +17,8 @@ Le développement automatique des photos importées est **désactivé par défau
 2. Sa vignette d'origine et son dossier apparaissent d'abord.
 3. Le développement démarre quand vous appliquez un procédé et une cible au dossier ou que vous entrez dans la vue Développement.
 
+Les photos importées arrivent en Digital Color, sans procédé film. Pour un scan de film, choisissez le procédé et la cible à côté du titre du dossier puis cliquez sur **Appliquer**, ou changez le procédé dans le panneau Développement.
+
 Pour développer automatiquement chaque import, activez **Réglages > Flux de travail > Développer automatiquement les nouvelles importations**. Ce choix persiste d'un lancement à l'autre. Il ne concerne que les vues enregistrées par cet import et ne remplace jamais un état déjà développé. Les photos développées ne sont retraitées que par un **Appliquer** explicite sur le dossier ou par un collage de réglages.
 
 Les captures de scanner sont différentes : type de film, procédé et cible sont choisis pendant la numérisation, donc le développement démarre une fois le résultat publié. Les pellicules des vues Développement et Tirage affichent une vignette développée pour les sources négatif couleur, diapositive, négatif noir et blanc et positif noir et blanc. La Bibliothèque garde la vignette source pour contrôler la source.
