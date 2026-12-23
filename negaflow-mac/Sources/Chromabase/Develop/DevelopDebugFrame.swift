@@ -17,7 +17,7 @@ public enum DevelopDebugStage: String, Codable, Sendable, CaseIterable {
     }
 }
 
-public struct DevelopDebugMetrics: Sendable {
+public struct DevelopDebugMetrics: Equatable, Sendable {
     public let baseRGB: SIMD3<Double>?
     public let dmin: SIMD3<Double>?
     public let dmaxNorm: SIMD3<Double>?

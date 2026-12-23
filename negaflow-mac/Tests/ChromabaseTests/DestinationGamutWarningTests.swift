@@ -82,6 +82,49 @@ final class DestinationGamutWarningTests: XCTestCase {
         }
     }
 
+    /// 색별 판정표는 사진 화소를 ColorSync 에 직접 넣은 판정과 한 화소도 달라서는 안 된다.
+    func testGamutTableMatchesDirectConversionForEveryPixel() throws {
+        let destinations: [(String, CGColorSpace?)] = [
+            ("sRGB", CGColorSpace(name: CGColorSpace.sRGB)),
+            ("P3", CGColorSpace(name: CGColorSpace.displayP3)),
+            ("narrow", narrowRGBColorSpace()),
+            ("LUT", CGColorSpace(name: CGColorSpace.genericCMYK)),
+        ]
+        let (width, height) = (311, 257)
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        var pixels = [UInt8]()
+        for index in 0..<(width * height) {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let random = state >> 24
+            let saturated = index.isMultiple(of: 3)
+            pixels += [saturated ? (random & 1 == 0 ? 0 : 255) : UInt8(random & 255),
+                       UInt8(random >> 8 & 255), UInt8(random >> 16 & 255), index.isMultiple(of: 11) ? 0 : 255]
+        }
+        let judged = pixels.enumerated().map { index, value in
+            index % 4 == 3 ? UInt8(255) : min(max(value, 1), 254)
+        }
+        for (name, space) in destinations {
+            let icc = try XCTUnwrap(space?.copyICCData() as Data?)
+            let check = try XCTUnwrap(DestinationGamutCheck.make(destinationICC: icc))
+            let direct = try XCTUnwrap(check.outOfGamutMask(rgbx: judged, width: width, height: height))
+            let table = try XCTUnwrap(DestinationGamutTable(destinationICC: icc))
+            var overlay = [UInt8](repeating: 0, count: pixels.count)
+            var warnings = 0
+            pixels.withUnsafeBufferPointer { source in
+                overlay.withUnsafeMutableBufferPointer { overlay in
+                    for y in 0..<height {
+                        warnings += table.markRow(source.baseAddress! + y * width * 4, width: width,
+                                                  into: overlay.baseAddress! + y * width * 4)
+                    }
+                }
+            }
+            let expected = (0..<(width * height)).map { direct[$0] != 0 && pixels[$0 * 4 + 3] != 0 }
+            XCTAssertEqual((0..<(width * height)).map { overlay[$0 * 4 + 3] != 0 }, expected, name)
+            XCTAssertEqual(warnings, expected.count { $0 }, name)
+            XCTAssertEqual(table.hasOutOfGamutColors, name == "narrow" || name == "LUT", name)
+        }
+    }
+
     func testMalformedOrDisabledProfileFailsClosed() {
         let image = makeImage([[254, 1, 1, 255]])
         let malformed = SoftProofSettings(

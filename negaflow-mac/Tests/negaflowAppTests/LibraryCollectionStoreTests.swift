@@ -285,6 +285,34 @@ final class LibraryCollectionStoreTests: XCTestCase {
         undoManager.removeAllActions()
         XCTAssertTrue(model.renameSmartCollection(id: smartID, to: "Flagged"))
         XCTAssertTrue(model.renameSavedSearch(id: savedID, to: "Flagged Search"))
+
+        // 조건만 갈아 끼운다. 이름·자리는 그대로이고 되돌리면 옛 조건이 돌아온다.
+        let replacement = LibrarySearchDefinition(
+            query: LibraryQuery(conditions: [
+                .rating(comparison: .greaterThanOrEqual, value: 4),
+            ]),
+            sort: LibrarySortDescriptor(key: .name, ascending: true)
+        )
+        undoManager.removeAllActions()
+        XCTAssertFalse(model.updateSmartCollection(id: smartID, definition: invalid))
+        XCTAssertTrue(model.updateSmartCollection(id: smartID, definition: replacement))
+        XCTAssertEqual(model.smartCollections.first?.name, "Flagged")
+        XCTAssertEqual(
+            model.smartCollections.first?.definition.decodedDefinition(),
+            replacement
+        )
+        undoManager.undo()
+        XCTAssertEqual(model.smartCollections.first?.definition.decodedDefinition(), valid)
+        undoManager.removeAllActions()
+        XCTAssertTrue(model.updateSavedSearch(id: savedID, definition: replacement))
+        XCTAssertEqual(model.savedSearches.first?.name, "Flagged Search")
+        XCTAssertEqual(
+            model.savedSearches.first?.definition.decodedDefinition(),
+            replacement
+        )
+        undoManager.undo()
+        XCTAssertEqual(model.savedSearches.first?.definition.decodedDefinition(), valid)
+
         undoManager.removeAllActions()
         XCTAssertTrue(model.deleteSavedSearch(id: savedID))
         XCTAssertTrue(model.savedSearches.isEmpty)

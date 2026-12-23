@@ -9,6 +9,9 @@ namespace Negaflow.Shell;
 /// <param name="PreviewScanArea">
 /// 프리뷰를 찍을 때 스캐너에 보낸 영역입니다. 프리뷰 안의 비율을 밀리미터로 되돌리는 자입니다.
 /// </param>
+/// <param name="InfraredFailure">
+/// 컬러는 게시했지만 적외선을 못 얻은 첫 컷의 번호(1부터)와 사유입니다.
+/// </param>
 /// <param name="FailureDetail">
 /// 플러그인이 보낸 오류 원문입니다. 이름(<paramref name="FailureName"/>)만으로는 사용자가
 /// 무엇을 해야 하는지 알 수 없습니다 — macOS 는 이 원문을 상태줄에 그대로 냅니다.
@@ -19,7 +22,8 @@ internal sealed record ScanRunExecution(
     string? PreviewPath,
     string? PreviewFrameId = null,
     ScannerPluginScanArea? PreviewScanArea = null,
-    string? FailureDetail = null);
+    string? FailureDetail = null,
+    (int Frame, string Reason)? InfraredFailure = null);
 
 internal static class ScanRunCoordinator
 {
@@ -42,6 +46,7 @@ internal static class ScanRunCoordinator
         int published = 0;
         string? failureName = null;
         string? failureDetail = null;
+        (int Frame, string Reason)? infraredFailure = null;
         string? previewPath = null;
         string? previewFrameId = null;
         ScannerPluginScanArea? previewScanArea = null;
@@ -235,6 +240,11 @@ internal static class ScanRunCoordinator
                 guidedCarryoverPublished?.Invoke(publishedFrame.Id, guidedCarryover);
             }
             ++published;
+            if (result.Scan.InfraredFailure is { } infraredReason)
+            {
+                ScannerDiagnosticsLog.Write($"batch frame index={index} infrared missing: {infraredReason}");
+                infraredFailure ??= (published, infraredReason);
+            }
             // **한 쌍이 끝날 때마다** 알립니다. 배치가 다 끝난 뒤에 한 번만 알리면, 프레임
             // 세 장짜리 롤에서 마지막 장이 끝날 때까지 아무 것도 안 보입니다 - macOS 는
             // 스캔한 장이 나오는 대로 보여 줍니다.
@@ -250,6 +260,7 @@ internal static class ScanRunCoordinator
             previewPath,
             previewFrameId,
             previewScanArea,
-            failureDetail);
+            failureDetail,
+            infraredFailure);
     }
 }

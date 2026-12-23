@@ -28,6 +28,8 @@ public static class LibraryFrameReader
     public const string SourceSampleFormatName = "sampleFormat";
     public const string SourceOrientationName = "orientation";
     public const string InfraredPathName = "infraredScanPath";
+    /// <summary>옮긴 원본을 다시 찾는 표식입니다. 없거나 모르는 값이면 마지막 경로만 씁니다.</summary>
+    public const string SourceFileReferenceName = "rawScanFileReference";
     /// <summary>macOS 와 같이 params 형제입니다 — 레시피가 아니라 사진의 사실입니다.</summary>
     public const string AppMetadataName = "appMetadataOverlay";
     internal const string AppMetadataVersionName = "version";
@@ -367,6 +369,11 @@ public static class LibraryFrameReader
             tone)
         {
             InfraredPath = infraredPath,
+            SourceFileReference = frameRecord.TryGetProperty(
+                    SourceFileReferenceName, out JsonElement fileReference) &&
+                fileReference.ValueKind == JsonValueKind.String
+                ? fileReference.GetString()
+                : null,
             SourceMetadata = sourceMetadata,
             AppMetadata = appMetadata,
             AppliedBase = appliedBase,

@@ -12,24 +12,33 @@ public enum ExportBatchItemState
     Cancelled,
 }
 
-/// <summary>한 장이 어디로 어떤 형식으로 나갈지입니다. 계획은 실행 전에 전부 세웁니다.</summary>
+/// <summary>한 장이 어디로 어떤 설정으로 나갈지입니다. 계획은 실행 전에 전부 세웁니다.</summary>
+/// <param name="Snapshot">
+/// 계획을 세운 순간의 사진입니다. 도는 동안 사진을 고쳐도 이 값으로 나가므로 한 묶음 안에 고치기
+/// 전과 뒤의 그림이 섞이지 않습니다.
+/// </param>
 public sealed record ExportBatchPlan(
-    string FrameId,
-    string DisplayName,
-    string SourcePath,
-    string DestinationPath,
-    DevelopExportFormat Format)
+    LibraryFrameSnapshot Snapshot,
+    ExportSettings Settings,
+    string DestinationPath)
 {
-    public LibraryFrameSnapshot? Snapshot { get; init; }
+    public string FrameId => Snapshot.Id;
+
+    public string SourcePath => Snapshot.SourcePath;
+
+    public DevelopExportFormat Format => Settings.Format;
+
+    /// <summary>실패 목록에서 어느 출력인지 가려내는 이름입니다.</summary>
+    public string Label => LibraryFrameNaming.DisplayName(Snapshot);
 }
 
+/// <param name="Outcome">
+/// 현상까지 간 결과입니다. 실패했는데 비어 있으면 목적지 폴더를 만들지 못한 것입니다.
+/// </param>
 public sealed record ExportBatchItem(
     ExportBatchPlan Plan,
     ExportBatchItemState State,
-    string? FailureDetail)
-{
-    public DevelopExportResult? Result { get; init; }
-}
+    DevelopExportOutcome? Outcome = null);
 
 public sealed record ExportBatchSummary(
     int Total,
@@ -71,6 +80,9 @@ public sealed class ExportBatchCoordinator
 
     public bool IsRunning { get; private set; }
 
+    /// <summary>한 장 안에서의 진행도입니다. 여러 장을 돌릴 때는 장수로 셉니다.</summary>
+    public Action<double>? FrameProgress { get; init; }
+
     /// <summary>
     /// 고른 frame 들을 계획으로 바꿉니다. 파일명이 겹치면 macOS 처럼 뒤에 번호를 붙여 갈라 놓고,
     /// 이미 있는 파일도 덮지 않습니다 — 내보내기가 이전 결과를 지우면 되돌릴 수 없습니다.
@@ -101,13 +113,47 @@ public sealed class ExportBatchCoordinator
                     normalized.SequenceStart + index,
                     exportedAt));
             plans.Add(new ExportBatchPlan(
-                frame.Id,
-                Path.GetFileNameWithoutExtension(frame.SourcePath),
-                frame.SourcePath,
-                Unique(path, taken, normalized, frame.SourcePath),
-                normalized.Format) { Snapshot = frame });
+                frame,
+                normalized,
+                Unique(path, taken, normalized, frame.SourcePath)));
         }
         return plans;
+    }
+
+    /// <summary>실패한 출력만 다시 냅니다. 그사이 생긴 파일을 덮지 않도록 이름만 새로 찾습니다.</summary>
+    public static IReadOnlyList<ExportBatchPlan> Replan(IReadOnlyList<ExportBatchPlan> failed)
+    {
+        ArgumentNullException.ThrowIfNull(failed);
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return
+        [
+            .. failed.Select(plan => plan with
+            {
+                DestinationPath = Unique(
+                    plan.DestinationPath, taken, plan.Settings, plan.SourcePath),
+            }),
+        ];
+    }
+
+    /// <summary>
+    /// 목적지 폴더가 없으면 만듭니다. macOS 도 내보낼 때 폴더를 만듭니다. 느린 네트워크 드라이브가
+    /// 있으므로 워커에서 부릅니다.
+    /// </summary>
+    public static bool TryCreateFolder(string destinationPath)
+    {
+        try
+        {
+            if (Path.GetDirectoryName(destinationPath) is { Length: > 0 } folder)
+            {
+                _ = Directory.CreateDirectory(folder);
+            }
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -150,19 +196,13 @@ public sealed class ExportBatchCoordinator
         return candidate;
     }
 
-    public Task<ExportBatchSummary> RunAsync(
-        IReadOnlyList<ExportBatchPlan> plans,
-        ExportEncodingOptions encoding,
-        CancellationToken cancellationToken = default) =>
-        RunAsync(plans, _ => encoding, cancellationToken);
-
     /// <summary>
-    /// 장마다 인코딩이 다를 수 있는 배치입니다. 섞어 고른 묶음에서 PRINT 사진만 프린터
-    /// 프로파일을 받아야 해서 생겼습니다 — macOS 도 계획마다 프로파일 적용 여부를 따로 정합니다.
+    /// 계획마다 인코딩이 다를 수 있습니다. 섞어 고른 묶음에서 PRINT 사진만 프린터 프로파일을
+    /// 받아야 합니다 — macOS 도 계획마다 따로 정합니다.
     /// </summary>
     public async Task<ExportBatchSummary> RunAsync(
         IReadOnlyList<ExportBatchPlan> plans,
-        Func<LibraryFrameSnapshot, ExportEncodingOptions> encodingFor,
+        Func<ExportBatchPlan, ExportEncodingOptions> encodingFor,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plans);
@@ -179,11 +219,12 @@ public sealed class ExportBatchCoordinator
         // 큐가 닫히면(창이 사라지는 중) 남은 장을 시작하지 않습니다. 워커가 여럿이므로
         // `break` 대신 공유 표시를 씁니다 — 모두 UI 스레드에서 돌아 잠금이 필요 없습니다.
         bool queueClosed = false;
+        int slots = Math.Min(plans.Count, DevelopExportCoordinator.MaximumConcurrentExports);
         try
         {
             await ExportBatchScheduler.RunAsync(
                 plans,
-                DevelopExportCoordinator.MaximumConcurrentExports,
+                slots,
                 async plan =>
                 {
                     if (queueClosed)
@@ -193,36 +234,26 @@ public sealed class ExportBatchCoordinator
                     if (cancellationToken.IsCancellationRequested)
                     {
                         ++cancelled;
-                        ItemChanged?.Invoke(
-                            this,
-                            new ExportBatchItem(plan, ExportBatchItemState.Cancelled, null));
+                        Report(plan, ExportBatchItemState.Cancelled);
                         return;
                     }
-                    if ((plan.Snapshot ?? library.Frames.FirstOrDefault(frame =>
-                            string.Equals(frame.Id, plan.FrameId, StringComparison.Ordinal)))
-                        is not { } snapshot)
+                    Report(plan, ExportBatchItemState.Running);
+                    if (!await Task.Run(() => TryCreateFolder(plan.DestinationPath))
+                            .ConfigureAwait(true))
                     {
                         ++failed;
-                        ItemChanged?.Invoke(
-                            this,
-                            new ExportBatchItem(
-                                plan,
-                                ExportBatchItemState.Failed,
-                                "frame_missing"));
+                        Report(plan, ExportBatchItemState.Failed);
                         return;
                     }
-
-                    ItemChanged?.Invoke(
-                        this,
-                        new ExportBatchItem(plan, ExportBatchItemState.Running, null));
                     DevelopExportOutcome? outcome = null;
                     bool delivered = await library.ExportAsync(
-                        snapshot,
+                        plan.Snapshot,
                         plan.DestinationPath,
                         plan.Format,
                         completed => outcome = completed,
-                        encodingFor(snapshot),
-                        DevelopExportCoordinator.MaximumConcurrentExports).ConfigureAwait(true);
+                        encodingFor(plan),
+                        slots,
+                        FrameProgress).ConfigureAwait(true);
                     if (!delivered)
                     {
                         ++cancelled;
@@ -233,19 +264,12 @@ public sealed class ExportBatchCoordinator
                         { Kind: DevelopExportOutcomeKind.Completed, Result.Succeeded: true })
                     {
                         ++succeeded;
-                        ItemChanged?.Invoke(
-                            this,
-                            new ExportBatchItem(plan, ExportBatchItemState.Succeeded, null) { Result = outcome.Result });
+                        Report(plan, ExportBatchItemState.Succeeded, outcome);
                     }
                     else
                     {
                         ++failed;
-                        ItemChanged?.Invoke(
-                            this,
-                            new ExportBatchItem(
-                                plan,
-                                ExportBatchItemState.Failed,
-                                outcome is null ? null : DevelopPanelState.Describe(outcome)));
+                        Report(plan, ExportBatchItemState.Failed, outcome);
                     }
                 }).ConfigureAwait(true);
         }
@@ -255,4 +279,10 @@ public sealed class ExportBatchCoordinator
         }
         return new ExportBatchSummary(plans.Count, succeeded, failed, cancelled);
     }
+
+    private void Report(
+        ExportBatchPlan plan,
+        ExportBatchItemState state,
+        DevelopExportOutcome? outcome = null) =>
+        ItemChanged?.Invoke(this, new ExportBatchItem(plan, state, outcome));
 }

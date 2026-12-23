@@ -24,7 +24,9 @@ final class WorkspacePresentationStore: ObservableObject {
         didSet { defaults.set(Self.normalizedSearchText(searchText), forKey: Keys.searchText) }
     }
 
-    @Published private(set) var activeFrameID: UUID?
+    /// 다시 켤 때 돌아갈 사진. 화면에 보이는 값이 아니므로 알리지 않는다 — 알리면 사진을 넘길
+    /// 때마다 창 전체가 한 번 더 계산된다.
+    private(set) var activeFrameID: UUID?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

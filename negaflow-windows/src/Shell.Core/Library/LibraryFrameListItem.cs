@@ -26,6 +26,9 @@ public sealed class LibraryFrameListItem : INotifyPropertyChanged
 
     public string DisplayName => LibraryFrameNaming.DisplayName(Frame);
 
+    /// <summary>목록 항목의 접근성 이름이 됩니다. 내레이터가 이 글자를 읽습니다.</summary>
+    public override string ToString() => DisplayName;
+
     /// <summary>
     /// 카드 밑줄입니다 — 원본 경로입니다.
     /// </summary>
@@ -187,7 +190,10 @@ public sealed class LibraryFrameListItem : INotifyPropertyChanged
         {
             PropertyChanged?.Invoke(this, DisplayNameChangedArgs);
         }
-        PropertyChanged?.Invoke(this, DetailChangedArgs);
+        if (!string.Equals(previous.SourcePath, frame.SourcePath, StringComparison.Ordinal))
+        {
+            PropertyChanged?.Invoke(this, DetailChangedArgs);
+        }
         return true;
     }
 

@@ -40,8 +40,14 @@ namespace Negaflow.Shell.Views;
 /// </remarks>
 public sealed partial class DevelopWorkspaceView
 {
-    /// <summary>정착 뒤 미리 현상해 둘 이웃까지의 거리입니다. 좌우 각 한 장.</summary>
-    private const int NeighborWarmDistance = 1;
+    /// <summary>미리 현상해 둘 이웃을 고르는 차례입니다. 좌우 각 한 장입니다.</summary>
+    internal readonly NeighborPreviewOrder neighborOrder = new();
+
+    /// <summary>
+    /// 이웃 한 장을 받는 화소 버퍼입니다. 예열은 앞 예열이 끝난 뒤에만 시작하므로 하나면 됩니다. 매번
+    /// 새로 잡으면 51.8MB 를 지우고 회수하는 값이 이웃마다 붙습니다.
+    /// </summary>
+    private byte[]? neighborWarmPixels;
 
     private DevelopRun? neighborWarmRun;
     private NeighborWarmPass? neighborWarmPass;
@@ -65,20 +71,6 @@ public sealed partial class DevelopWorkspaceView
         {
             return;
         }
-        IReadOnlyList<LibraryFrameSnapshot> all = libraryHost.Frames;
-        int index = -1;
-        for (int i = 0; i < all.Count; ++i)
-        {
-            if (string.Equals(all[i].Id, current.Id, StringComparison.Ordinal))
-            {
-                index = i;
-                break;
-            }
-        }
-        if (index < 0)
-        {
-            return;
-        }
         // 설정 · 메모리의 프레임 캐시 한도(자동/수동)가 허락하는 만큼만 채웁니다.
         // 넘겨 채우면 FIFO 가 앞부터 내보내므로 방금 예열한 것이 그대로 나갑니다.
         long bytesPerFrame = thumbnails.TryGetDeveloped(current, out var shown)
@@ -90,19 +82,15 @@ public sealed partial class DevelopWorkspaceView
             PreviewTrace.Write("warm preview skip: no spare developed slot");
             return;
         }
-        // 다음 사진이 먼저입니다. 롤을 훑는 이동은 대부분 앞으로이고, macOS 는 다음 한 장만
-        // 미리 읽습니다(`cameraRAWPrefetchCandidate(after:)`). 앞 사진은 방금 보고 온 경우가
-        // 많아 대개 캐시에 있습니다.
+        // 필름스트립에 보이는 차례에서 넘기던 방향의 다음 사진이 먼저입니다. 예전에는 라이브러리에
+        // 담긴 차례의 뒤쪽을 언제나 먼저 읽어, 정렬을 바꾸거나 거꾸로 넘기면 엉뚱한 사진을 준비했습니다.
         List<LibraryFrameSnapshot> warmOrder = [];
-        for (int distance = 1; distance <= NeighborWarmDistance; ++distance)
+        foreach (string id in neighborOrder.Around(frames.StripOrder, current.Id))
         {
-            if (index + distance < all.Count)
+            if (libraryHost.Frames.FirstOrDefault(frame =>
+                    string.Equals(frame.Id, id, StringComparison.Ordinal)) is { } neighbor)
             {
-                warmOrder.Add(all[index + distance]);
-            }
-            if (index - distance >= 0)
-            {
-                warmOrder.Add(all[index - distance]);
+                warmOrder.Add(neighbor);
             }
         }
         if (warmOrder.Count > spare)
@@ -144,7 +132,9 @@ public sealed partial class DevelopWorkspaceView
                 {
                 }
                 int pixelBytes = checked((int)((ulong)edge * edge * 4UL));
-                byte[] pixels = new byte[pixelBytes];
+                byte[] pixels = neighborWarmPixels is { } kept && kept.Length == pixelBytes
+                    ? kept
+                    : neighborWarmPixels = GC.AllocateUninitializedArray<byte>(pixelBytes);
                 foreach (LibraryFrameSnapshot neighbor in warmOrder)
                 {
                     if (run.IsCancelRequested || pass.StopAfterCurrent)

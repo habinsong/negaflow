@@ -45,6 +45,7 @@ internal static class DefectSourceIdentityTests
                 "defect_source_content_identity_changes_with_bytes");
 
             VerifyRacyRewriteIsNotCached(isolated);
+            VerifyObservationNeedsNoReadAccess(isolated);
         }
         finally
         {
@@ -54,6 +55,29 @@ internal static class DefectSourceIdentityTests
                 Directory.Delete(isolated, recursive: true);
             }
         }
+    }
+
+    /// <summary>관찰은 속성만 봅니다 - 다른 프로그램이 독점한 파일도, 긴 경로도 같은 값이 나와야 합니다.</summary>
+    private static void VerifyObservationNeedsNoReadAccess(string isolated)
+    {
+        string folder = Path.Combine(isolated, new string('a', 120), new string('b', 120), new string('c', 40));
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder, "locked.tiff");
+        File.WriteAllBytes(path, new byte[512]);
+        bool observed = DefectSourceIdentityReader.TryObserve(path, out DefectSourceObservation free);
+        Check(
+            path.Length > 260 && observed && free.ByteCount == 512UL,
+            "defect_source_observation_reads_a_long_path");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Check(
+                DefectSourceIdentityReader.TryObserve(path, out DefectSourceObservation locked) && locked == free,
+                "defect_source_observation_ignores_an_exclusive_reader");
+        }
+        Check(
+            !DefectSourceIdentityReader.TryObserve(folder, out _) &&
+            !DefectSourceIdentityReader.TryObserve(Path.Combine(folder, "missing.tiff"), out _),
+            "defect_source_observation_refuses_folders_and_missing_files");
     }
 
     /// <summary>

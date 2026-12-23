@@ -17,12 +17,20 @@ public sealed partial class CanvasCompareLabels : UserControl
     private string uneditedLabel = "Unedited";
     private string rawLabel = "Raw";
     private string photoLabel = "Photo";
-    private IReadOnlyList<CanvasCompareBeforeOption> frames = [];
+    private Func<IReadOnlyList<CanvasCompareBeforeOption>> frameSource = static () => [];
+    private IReadOnlyList<CanvasCompareBeforeOption>? frames;
 
     public CanvasCompareLabels()
     {
         InitializeComponent();
+        BeforeMenu.Opening += (_, _) =>
+        {
+            frames = null;
+            RebuildMenu(withFrames: true);
+        };
     }
+
+    private IReadOnlyList<CanvasCompareBeforeOption> Frames => frames ??= frameSource();
 
     public void Bind(
         CanvasCompareState state,
@@ -55,10 +63,15 @@ public sealed partial class CanvasCompareLabels : UserControl
         Refresh();
     }
 
-    public void SetFrameOptions(IReadOnlyList<CanvasCompareBeforeOption> options)
+    /// <summary>
+    /// 사진 목록은 메뉴를 열 때 만듭니다. 사진을 고를 때마다 라이브러리 전 장의 항목을 지으면
+    /// 화면 스레드가 장수만큼 멈춥니다 - 194장에서 20~70ms 였습니다.
+    /// </summary>
+    public void SetFrameOptions(Func<IReadOnlyList<CanvasCompareBeforeOption>> source)
     {
-        frames = options;
-        RebuildMenu();
+        ArgumentNullException.ThrowIfNull(source);
+        frameSource = source;
+        frames = null;
         Refresh();
     }
 
@@ -93,11 +106,11 @@ public sealed partial class CanvasCompareLabels : UserControl
         BeforeText.Text = CanvasCompareBeforePolicy.BeforeLabel(
             compare.SelectedBeforeId,
             primary,
-            frames,
+            CanvasCompareBeforePolicy.TryFrameId(compare.SelectedBeforeId, out _) ? Frames : [],
             uneditedLabel);
     }
 
-    private void RebuildMenu()
+    private void RebuildMenu(bool withFrames = false)
     {
         BeforeMenu.Items.Clear();
         MenuFlyoutItem header = new()
@@ -114,13 +127,13 @@ public sealed partial class CanvasCompareLabels : UserControl
             BeforeMenu.Items.Add(MenuItem(option));
         }
 
-        if (frames.Count == 0)
+        if (!withFrames || Frames.Count == 0)
         {
             return;
         }
 
         MenuFlyoutSubItem photos = new() { Text = photoLabel };
-        foreach (CanvasCompareBeforeOption option in frames)
+        foreach (CanvasCompareBeforeOption option in Frames)
         {
             photos.Items.Add(MenuItem(option));
         }

@@ -87,7 +87,11 @@ public sealed class PrintInspectorRow : ContentControl
     public new object? Content
     {
         get => control.Content;
-        set => control.Content = value;
+        set
+        {
+            ControlLabel.Attach(value, label);
+            control.Content = value;
+        }
     }
 }
 
@@ -140,7 +144,11 @@ public sealed class PrintInspectorStackedField : ContentControl
     public new object? Content
     {
         get => control.Content;
-        set => control.Content = value;
+        set
+        {
+            ControlLabel.Attach(value, label);
+            control.Content = value;
+        }
     }
 }
 
@@ -211,6 +219,7 @@ public sealed class PrintInspectorInlineField : ContentControl
             control.HorizontalContentAlignment = value is TextBox
                 ? HorizontalAlignment.Stretch
                 : HorizontalAlignment.Right;
+            ControlLabel.Attach(value, label);
             control.Content = value;
         }
     }

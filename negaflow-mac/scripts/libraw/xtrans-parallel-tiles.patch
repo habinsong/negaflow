@@ -1,0 +1,887 @@
+diff --git a/src/demosaic/xtrans_demosaic.cpp b/src/demosaic/xtrans_demosaic.cpp
+index f941db3..4889cd0 100644
+--- a/src/demosaic/xtrans_demosaic.cpp
++++ b/src/demosaic/xtrans_demosaic.cpp
+@@ -1,3 +1,4 @@
++// Modifications by the Negaflow project (2026), distributed under CDDL-1.0.
+ /* -*- C++ -*-
+  * Copyright 2019-2026 LibRaw LLC (info@libraw.org)
+  *
+@@ -17,8 +18,469 @@
+  */
+ 
+ #include "../../internal/dcraw_defs.h"
++#include <atomic>
++#include <vector>
+ 
+ #define fcol(row, col) xtrans[(row + 6) % 6][(col + 6) % 6]
++
++/* The tiles overlap by 16 pixels, less than the reach of the three passes, so the size is part of the
++   result. It stays the one upstream uses. */
++enum { xtrans_tile_size = 512 };
++
++/* Output rows that are averaged together. */
++enum { band_rows = 32 };
++
++/* The eight direction planes are read side by side. The spare rows keep equal positions of the
++   planes from falling into the same cache set. */
++enum { xtrans_plane_rows = xtrans_tile_size + 5 };
++
++/* Scratch of one thread for xtrans_average_band(). The output rows of a band need CIELab four rows
++   further out on both sides, the derivatives three and the homogeneity maps two. */
++struct XtransBand
++{
++  short lab[3][band_rows + 8][xtrans_tile_size];
++  float drv[8][band_rows + 6][xtrans_tile_size];
++  unsigned char homo[8][band_rows + 4][xtrans_tile_size];
++  float cube[3][xtrans_tile_size];
++  int index[3][xtrans_tile_size];
++  float limit[xtrans_tile_size];
++  short sums[8][xtrans_tile_size];
++};
++
++/* The red and blue columns of one row pattern inside a tile. `inner` is the first entry with x >= 2. */
++struct XtransRow
++{
++  int inner;
++  short x[xtrans_tile_size + 1];
++  unsigned char phase[xtrans_tile_size + 1];
++  unsigned char color[xtrans_tile_size + 1];
++};
++
++/* CIELab, the second derivatives in every direction, the homogeneity maps and the average of the
++   most homogeneous directions for the output rows [first, last) of one tile. mrow and mcol are the
++   interpolated extent of the tile; output pixels past the maps see zero homogeneity. */
++static void xtrans_average_band(const float *cbrt_table, const float (*cam)[4],
++                                ushort (*rgb)[xtrans_plane_rows][xtrans_tile_size][3], XtransBand &band,
++                                int first, int last, int mrow, int mcol, int col_begin, int col_end,
++                                int ndir, ushort (*out)[4], INT64 out_stride)
++{
++  static const int step[4] = {1, xtrans_tile_size, xtrans_tile_size + 1, xtrans_tile_size - 1};
++  const int lab_base = first - 4, drv_base = first - 3, homo_base = first - 2;
++  const int drv_first = MAX(3, first - 3), drv_last = MIN(mrow - 3, last + 3);
++  const int homo_first = MAX(4, first - 2), homo_last = MIN(mrow - 4, last + 2);
++
++  for (int d = 0; d < ndir; d++)
++  {
++    for (int row = MAX(2, first - 4); row < MIN(mrow - 2, last + 4); row++)
++    {
++      const ushort(*rix)[3] = rgb[d][row];
++      float *cx = band.cube[0], *cy = band.cube[1], *cz = band.cube[2];
++      int *ix = band.index[0], *iy = band.index[1], *iz = band.index[2];
++      /* Conversion, table and CIELab as three plain loops, which compilers turn into vector code. */
++      for (int col = 2; col < mcol - 2; col++)
++      {
++        const float r = rix[col][0], g = rix[col][1], b = rix[col][2];
++        float x = 0.5f, y = 0.5f, z = 0.5f;
++        x += cam[0][0] * r;
++        y += cam[1][0] * r;
++        z += cam[2][0] * r;
++        x += cam[0][1] * g;
++        y += cam[1][1] * g;
++        z += cam[2][1] * g;
++        x += cam[0][2] * b;
++        y += cam[1][2] * b;
++        z += cam[2][2] * b;
++        ix[col] = CLIP((int)x);
++        iy[col] = CLIP((int)y);
++        iz[col] = CLIP((int)z);
++      }
++      for (int col = 2; col < mcol - 2; col++)
++      {
++        cx[col] = cbrt_table[ix[col]];
++        cy[col] = cbrt_table[iy[col]];
++        cz[col] = cbrt_table[iz[col]];
++      }
++      short *l = band.lab[0][row - lab_base], *a = band.lab[1][row - lab_base], *b = band.lab[2][row - lab_base];
++      for (int col = 2; col < mcol - 2; col++)
++      {
++        l[col] = short(64 * (116 * cy[col] - 16));
++        a[col] = short(64 * 500 * (cx[col] - cy[col]));
++        b[col] = short(64 * 200 * (cy[col] - cz[col]));
++      }
++    }
++    const int f = step[d & 3];
++    for (int row = drv_first; row < drv_last; row++)
++    {
++      const short *l = band.lab[0][row - lab_base], *a = band.lab[1][row - lab_base], *b = band.lab[2][row - lab_base];
++      float *drv = band.drv[d][row - drv_base];
++      for (int col = 3; col < mcol - 3; col++)
++      {
++        int g = 2 * l[col] - l[col + f] - l[col - f];
++        drv[col] = float(SQR(g) + SQR((2 * a[col] - a[col + f] - a[col - f] + g * 500 / 232)) +
++                         SQR((2 * b[col] - b[col + f] - b[col - f] - g * 500 / 580)));
++      }
++    }
++  }
++
++  for (int d = 0; d < ndir; d++)
++    memset(band.homo[d], 0, sizeof band.homo[d]);
++  for (int row = homo_first; row < homo_last; row++)
++  {
++    float *limit = band.limit;
++    for (int col = 4; col < mcol - 4; col++)
++      limit[col] = FLT_MAX;
++    for (int d = 0; d < ndir; d++)
++    {
++      const float *line = band.drv[d][row - drv_base];
++      for (int col = 4; col < mcol - 4; col++)
++        limit[col] = limit[col] > line[col] ? line[col] : limit[col];
++    }
++    for (int col = 4; col < mcol - 4; col++)
++      limit[col] *= 8;
++    for (int d = 0; d < ndir; d++)
++    {
++      unsigned char *homo = band.homo[d][row - homo_base];
++      const float *up = band.drv[d][row - 1 - drv_base], *line = band.drv[d][row - drv_base],
++                  *down = band.drv[d][row + 1 - drv_base];
++      for (int col = 4; col < mcol - 4; col++)
++        homo[col] = (up[col - 1] <= limit[col]) + (up[col] <= limit[col]) + (up[col + 1] <= limit[col]) +
++                    (line[col - 1] <= limit[col]) + (line[col] <= limit[col]) + (line[col + 1] <= limit[col]) +
++                    (down[col - 1] <= limit[col]) + (down[col] <= limit[col]) + (down[col + 1] <= limit[col]);
++    }
++  }
++
++  for (int row = first; row < last; row++)
++  {
++    /* The 5x5 homogeneity sums, as a vertical then a horizontal 5-tap sum. */
++    for (int d = 0; d < ndir; d++)
++    {
++      const unsigned char(*homo)[xtrans_tile_size] = band.homo[d] + (row - homo_base);
++      short *sums = band.sums[d];
++      for (int x = col_begin - 2; x < col_end + 2; x++)
++        sums[x] = homo[-2][x] + homo[-1][x] + homo[0][x] + homo[1][x] + homo[2][x];
++    }
++    for (int col = col_begin; col < col_end; col++)
++    {
++      int hm[8];
++      for (int d = 0; d < ndir; d++)
++        hm[d] = band.sums[d][col - 2] + band.sums[d][col - 1] + band.sums[d][col] +
++                band.sums[d][col + 1] + band.sums[d][col + 2];
++      for (int d = 0; d < ndir - 4; d++)
++        if (hm[d] < hm[d + 4])
++          hm[d] = 0;
++        else if (hm[d] > hm[d + 4])
++          hm[d + 4] = 0;
++      int max = hm[0];
++      for (int d = 1; d < ndir; d++)
++        if (max < hm[d])
++          max = hm[d];
++      max -= max >> 3;
++      int avg[4] = {0, 0, 0, 0};
++      for (int d = 0; d < ndir; d++)
++        if (hm[d] >= max)
++        {
++          const ushort *rix = rgb[d][row][col];
++          avg[0] += rix[0];
++          avg[1] += rix[1];
++          avg[2] += rix[2];
++          avg[3]++;
++        }
++      ushort *pixel = out[row * out_stride + col];
++      pixel[0] = avg[0] / avg[3];
++      pixel[1] = avg[1] / avg[3];
++      pixel[2] = avg[2] / avg[3];
++    }
++  }
++}
++
++/* What every tile needs to know about the frame. */
++struct XtransFrame
++{
++  const ushort (*source)[4];
++  ushort (*target)[4];
++  INT64 columns, rows;
++  int passes, ndir, sgrow, sgcol;
++  const short (*hex)[3][2][8];
++  unsigned char color[6][6];
++  const float *cbrt_table;
++  const float (*cam)[4];
++};
++
++/* The buffers of one thread. */
++struct XtransScratch
++{
++  ushort rgb[8][xtrans_plane_rows][xtrans_tile_size][3];
++  XtransBand band;
++};
++
++/* One tile, with the bounds the stages share. Rows are frame rows, x counts from `left`. */
++struct XtransTile
++{
++  const XtransFrame &frame;
++  ushort (*rgb)[xtrans_plane_rows][xtrans_tile_size][3];
++  int top, left, mrow, columns;
++  XtransRow lines[6];
++};
++
++/* Copies one row and interpolates green horizontally, vertically and along both diagonals. */
++static void xtrans_green_row(XtransTile &tile, int row)
++{
++  const XtransFrame &frame = tile.frame;
++  const ushort (*pix)[4] = frame.source + row * frame.columns + tile.left;
++  ushort (*first)[3] = tile.rgb[0][row - tile.top];
++  for (int x = 0; x < tile.columns; x++)
++    memcpy(first[x], pix[x], 6);
++  for (int d = 1; d < 4; d++)
++    memcpy(tile.rgb[d][row - tile.top], first, tile.columns * sizeof *first);
++  const XtransRow &line = tile.lines[row % 6];
++  const int swapped = !((row - frame.sgrow) % 3);
++  for (int k = 0; line.x[k] < tile.columns; k++)
++  {
++    const int x = line.x[k], f = line.color[k];
++    const ushort (*q)[4] = pix + x;
++    const short *hex = frame.hex[row % 3][line.phase[k]][0];
++    int color[4];
++    color[0] = 174 * (q[hex[1]][1] + q[hex[0]][1]) - 46 * (q[2 * hex[1]][1] + q[2 * hex[0]][1]);
++    color[1] = 223 * q[hex[3]][1] + q[hex[2]][1] * 33 + 92 * (q[0][f] - q[-hex[2]][f]);
++    for (int c = 0; c < 2; c++)
++      color[2 + c] = 164 * q[hex[4 + c]][1] + 92 * q[-2 * hex[4 + c]][1] +
++                     33 * (2 * q[0][f] - q[3 * hex[4 + c]][f] - q[-3 * hex[4 + c]][f]);
++    for (int c = 0; c < 4; c++)
++      tile.rgb[c ^ swapped][row - tile.top][x][1] = LIM(color[c] >> 8, q[0][1], q[0][3]);
++  }
++}
++
++/* Recalculates green from interpolated values of closer pixels. */
++static void xtrans_regreen_row(XtransTile &tile, ushort (*rgb)[xtrans_plane_rows][xtrans_tile_size][3], int row)
++{
++  const XtransFrame &frame = tile.frame;
++  const ushort (*pix)[4] = frame.source + row * frame.columns + tile.left;
++  const XtransRow &line = tile.lines[row % 6];
++  const int swapped = !((row - frame.sgrow) % 3);
++  for (int d = 3; d < 6; d++)
++  {
++    ushort (*plane)[3] = rgb[(d - 2) ^ swapped][row - tile.top];
++    const short hex[3] = {frame.hex[row % 3][0][1][d], frame.hex[row % 3][1][1][d], frame.hex[row % 3][2][1][d]};
++    for (int k = line.inner; line.x[k] < tile.columns - 2; k++)
++    {
++      const int x = line.x[k], f = line.color[k], h = hex[line.phase[k]];
++      ushort (*q)[3] = plane + x;
++      int val = q[-2 * h][1] + 2 * q[h][1] - q[-2 * h][f] - 2 * q[h][f] + 3 * q[0][f];
++      q[0][1] = LIM(val / 3, pix[x][1], pix[x][3]);
++    }
++  }
++}
++
++/* Interpolates red and blue for the solitary green pixels of a row that has them. */
++static void xtrans_solitary_row(XtransTile &tile, ushort (*rgb)[xtrans_plane_rows][xtrans_tile_size][3], int row)
++{
++  const XtransFrame &frame = tile.frame;
++  for (int col = (tile.left - frame.sgcol + 4) / 3 * 3 + frame.sgcol; col < tile.left + tile.columns - 2; col += 3)
++  {
++    ushort (*rix)[3] = &rgb[0][row - tile.top][col - tile.left];
++    int h = frame.color[row % 6][(col + 1) % 6];
++    if (h == 1) // Incorrect pattern
++      break;
++    int color[3][8];
++    float diff[6];
++    memset(diff, 0, sizeof diff);
++    for (int i = 1, d = 0; d < 6; d++, i ^= xtrans_tile_size ^ 1, h ^= 2)
++    {
++      for (int c = 0; c < 2; c++, h ^= 2)
++      {
++        const int reach = i << c;
++        int g = 2 * rix[0][1] - rix[reach][1] - rix[-reach][1];
++        color[h][d] = g + rix[reach][h] + rix[-reach][h];
++        if (d > 1)
++          diff[d] += SQR((float)rix[reach][1] - (float)rix[-reach][1] - (float)rix[reach][h] + (float)rix[-reach][h]) +
++                     SQR((float)g);
++      }
++      if (d > 1 && (d & 1))
++        if (diff[d - 1] < diff[d])
++          for (int c = 0; c < 2; c++)
++            color[c * 2][d] = color[c * 2][d - 1];
++      if (d < 2 || (d & 1))
++      {
++        for (int c = 0; c < 2; c++)
++          rix[0][c * 2] = CLIP(color[c * 2][d] / 2);
++        rix += xtrans_plane_rows * xtrans_tile_size;
++      }
++    }
++  }
++}
++
++/* Interpolates red for blue pixels and vice versa. */
++static void xtrans_red_blue_row(XtransTile &tile, ushort (*rgb)[xtrans_plane_rows][xtrans_tile_size][3], int row)
++{
++  const XtransRow &line = tile.lines[row % 6];
++  const int near_step = (row - tile.frame.sgrow) % 3 ? xtrans_tile_size : 1;
++  const int far_step = 3 * (near_step ^ xtrans_tile_size ^ 1);
++  for (int d = 0; d < 4; d++)
++  {
++    ushort (*plane)[3] = rgb[d][row - tile.top];
++    const bool always_near = d > 1 || ((d ^ near_step) & 1);
++    for (int k = line.inner; line.x[k] < tile.columns - 3; k++)
++    {
++      const int x = line.x[k], f = 2 - line.color[k];
++      if (x < 3)
++        continue;
++      ushort (*q)[3] = plane + x;
++      const int i = always_near || ((ABS(q[0][1] - q[near_step][1]) + ABS(q[0][1] - q[-near_step][1])) <
++                                    2 * (ABS(q[0][1] - q[far_step][1]) + ABS(q[0][1] - q[-far_step][1])))
++                        ? near_step
++                        : far_step;
++      q[0][f] = CLIP((q[i][f] + q[-i][f] + 2 * q[0][1] - q[i][1] - q[-i][1]) / 2);
++    }
++  }
++}
++
++/* Fills in red and blue for the 2x2 blocks of green. */
++static void xtrans_green_block_row(XtransTile &tile, ushort (*rgb)[xtrans_plane_rows][xtrans_tile_size][3], int row)
++{
++  const XtransFrame &frame = tile.frame;
++  for (int d = 0; d < 8; d += 2)
++  {
++    ushort (*plane)[3] = rgb[d / 2][row - tile.top];
++    for (int phase = 0; phase < 3; phase++)
++    {
++      /* Columns two and more from the edge, of one phase at a time: both offsets are constant. */
++      const int x0 = 2 + (phase + 3 - (tile.left + 2) % 3) % 3;
++      if ((x0 + tile.left - frame.sgcol) % 3 == 0)
++        continue;
++      const int h0 = frame.hex[row % 3][phase][1][d], h1 = frame.hex[row % 3][phase][1][d + 1];
++      if (h0 + h1)
++        for (int x = x0; x < tile.columns - 2; x += 3)
++        {
++          ushort (*q)[3] = plane + x;
++          int g = 3 * q[0][1] - 2 * q[h0][1] - q[h1][1];
++          q[0][0] = CLIP((g + 2 * q[h0][0] + q[h1][0]) / 3);
++          q[0][2] = CLIP((g + 2 * q[h0][2] + q[h1][2]) / 3);
++        }
++      else
++        for (int x = x0; x < tile.columns - 2; x += 3)
++        {
++          ushort (*q)[3] = plane + x;
++          int g = 2 * q[0][1] - q[h0][1] - q[h1][1];
++          q[0][0] = CLIP((g + q[h0][0] + q[h1][0]) / 2);
++          q[0][2] = CLIP((g + q[h0][2] + q[h1][2]) / 2);
++        }
++    }
++  }
++}
++
++/* One tile from the original pixels to its output rows.
++
++   Upstream finishes a stage over the whole tile before it starts the next one. A stage reads at
++   most three rows up and down, so here every stage follows the previous one a few rows behind and
++   the tile is walked once: a row is read after the previous stage has finished all the rows it
++   depends on, and before a later stage changes them. No row of a stage reads what another row of
++   the same stage writes. The values are those of the upstream order; the rows in use stay in the
++   cache of the core and the threads never wait for each other. */
++static void xtrans_tile(const XtransFrame &frame, XtransScratch &scratch, int top, int left)
++{
++  enum Kind { green, solitary, red_blue, green_block, copy, regreen };
++  struct Stage { Kind kind; int planes, reach, lag; } stages[16];
++  int count = 0;
++  const Stage start = {green, 0, 0, 0};
++  stages[count++] = start;
++  for (int pass = 0; pass < frame.passes; pass++)
++  {
++    const int planes = pass ? 4 : 0;
++    const Stage list[5] = {{pass ? regreen : copy, planes, pass ? 2 : 0, 0},
++                           {solitary, planes, 2, 0},
++                           {red_blue, planes, 3, 0},
++                           {green_block, planes, 2, 0},
++                           {copy, planes, 0, 0}};
++    for (int i = pass ? 0 : 1; i < (pass == 0 && frame.passes > 1 ? 5 : 4); i++)
++      stages[count++] = list[i];
++  }
++  for (int s = 1; s < count; s++)
++    stages[s].lag = stages[s - 1].lag + MAX(stages[s].reach, stages[s - 1].reach);
++
++  XtransTile tile = {frame, scratch.rgb, top, left, int(MIN(top + xtrans_tile_size, frame.rows - 3)),
++                     int(MIN(left + xtrans_tile_size, frame.columns - 3)) - left};
++  for (int r = 0; r < 6; r++)
++  {
++    XtransRow &line = tile.lines[r];
++    int entries = 0;
++    line.inner = 0;
++    for (int x = 0; x < tile.columns; x++)
++    {
++      const int f = frame.color[r][(x + left) % 6];
++      if (f == 1)
++        continue;
++      if (x < 2)
++        line.inner = entries + 1;
++      line.x[entries] = short(x);
++      line.phase[entries] = (unsigned char)((x + left) % 3);
++      line.color[entries++] = (unsigned char)f;
++    }
++    line.x[entries] = xtrans_tile_size; /* ends every walk */
++  }
++
++  /* The average keeps clear of the tile border except where the tile ends at the frame. */
++  int row_end = tile.mrow - top, col_end = tile.columns;
++  if (frame.rows - top < xtrans_tile_size + 4)
++    row_end = int(frame.rows - top + 2);
++  if (frame.columns - left < xtrans_tile_size + 4)
++    col_end = int(frame.columns - left + 2);
++  row_end -= 8;
++  col_end -= 8;
++  int band = MIN(top, 8);
++
++  const int last_lag = stages[count - 1].lag;
++  for (int wave = top; wave < tile.mrow + last_lag; wave++)
++  {
++    for (int s = 0; s < count; s++)
++    {
++      const Stage &stage = stages[s];
++      const int row = wave - stage.lag;
++      if (row < top || row >= tile.mrow)
++        continue;
++      ushort (*rgb)[xtrans_plane_rows][xtrans_tile_size][3] = scratch.rgb + stage.planes;
++      const bool inside = row >= top + 2 && row < tile.mrow - 2;
++      switch (stage.kind)
++      {
++      case green:
++        xtrans_green_row(tile, row);
++        break;
++      case copy:
++        for (int d = 0; d < 4; d++)
++          memcpy(rgb[d + 4][row - top], rgb[d][row - top], tile.columns * sizeof rgb[0][0][0]);
++        break;
++      case regreen:
++        if (inside)
++          xtrans_regreen_row(tile, rgb, row);
++        break;
++      case solitary:
++        if (inside && (row - frame.sgrow) % 3 == 0 && row >= (top - frame.sgrow + 4) / 3 * 3 + frame.sgrow)
++          xtrans_solitary_row(tile, rgb, row);
++        break;
++      case red_blue:
++        if (row >= top + 3 && row < tile.mrow - 3)
++          xtrans_red_blue_row(tile, rgb, row);
++        break;
++      case green_block:
++        if (inside && (row - frame.sgrow) % 3)
++          xtrans_green_block_row(tile, rgb, row);
++        break;
++      }
++    }
++    /* Average every band whose rows no stage will touch again. */
++    const int finished = wave - last_lag - top + 1;
++    while (band < row_end)
++    {
++      const int band_end = MIN(band + band_rows, row_end);
++      if (finished < MIN(band_end + 4, tile.mrow - top))
++        break;
++      xtrans_average_band(frame.cbrt_table, frame.cam, scratch.rgb, scratch.band, band, band_end, tile.mrow - top,
++                          tile.columns, MIN(left, 8), col_end, frame.ndir,
++                          frame.target + top * frame.columns + left, frame.columns);
++      band = band_end;
++    }
++  }
++}
++
+ /*
+    Frank Markesteijn's algorithm for Fuji X-Trans sensors
+  */
+@@ -30,13 +492,11 @@ void LibRaw::xtrans_interpolate(int passes)
+                      patt[2][16] = {{0, 1, 0, -1, 2, 0, -1, 0, 1, 1, 1, -1, 0,
+                                      0, 0, 0},
+                                     {0, 1, 0, -2, 1, 0, -2, 0, 1, 1, -2, -2, 1,
+-                                     -1, -1, 1}},
+-                     dir[4] = {1, LIBRAW_AHD_TILE, LIBRAW_AHD_TILE + 1,
+-                               LIBRAW_AHD_TILE - 1};
++                                     -1, -1, 1}};
+   short allhex[3][3][2][8];
+   ushort sgrow = 0, sgcol = 0;
+ 
+-  if (width < LIBRAW_AHD_TILE || height < LIBRAW_AHD_TILE || filters != 9)
++  if (width < xtrans_tile_size || height < xtrans_tile_size || filters != 9)
+     throw LIBRAW_EXCEPTION_IO_CORRUPT; // too small image
+                                        /* Check against right pattern */
+   for (int row = 0; row < 6; row++)
+@@ -85,7 +545,7 @@ void LibRaw::xtrans_interpolate(int passes)
+                 minh = MIN(h, minh);
+                 maxh = MAX(h, maxh);
+                 allhex[row][col][0][c ^ (g * 2 & d)] = h + v * width;
+-                allhex[row][col][1][c ^ (g * 2 & d)] = h + v * LIBRAW_AHD_TILE;
++                allhex[row][col][1][c ^ (g * 2 & d)] = h + v * xtrans_tile_size;
+             }
+         }
+       }
+@@ -98,11 +558,33 @@ void LibRaw::xtrans_interpolate(int passes)
+           if (allhex[i][j][k][l] > maxh + maxv * width + 1 ||
+               allhex[i][j][k][l] < minh + minv * width - 1)
+             throw LIBRAW_EXCEPTION_IO_CORRUPT;
+-  int retrycount = 0;
+ 
+   /* Set green1 and green3 to the minimum and maximum allowed values:	*/
++  /* The walk below steps from a row whose (row - sgrow) % 3 is 1 to the next row and from a row
++     of remainder 2 back to the previous one; a row of remainder 0 stays on its own row. Rows of
++     remainder 0 therefore bound groups of rows that never touch each other's pixels (the pixels
++     read across groups are greens, which the walk never writes). Each group runs the same walk as
++     the serial loop, from its first row to its last, and the groups run in parallel. */
++  std::vector<int> group_start;
+   for (int row = 2; row < height - 2; row++)
++    if (row == 2 || (row - sgrow) % 3 == 0 || (row - 1 - sgrow) % 3 == 0)
++      group_start.push_back(row);
++  group_start.push_back(height - 2);
++  const int groups = int(group_start.size()) - 1;
++  /* The serial loop gives up once its steps back exceed width * height in total; the same total
++     is kept here (per group, added once per group). */
++  const INT64 retry_limit = INT64(width) * height;
++  std::atomic<INT64> retries(0);
++  std::atomic<int> corrupt(0);
++#if defined(LIBRAW_USE_OPENMP)
++#pragma omp parallel for schedule(dynamic, 16)
++#endif
++  for (int g = 0; g < groups; g++)
+   {
++    const int group_end = group_start[g + 1];
++    INT64 retrycount = 0;
++    for (int row = group_start[g]; row < group_end && !corrupt.load(std::memory_order_relaxed); row++)
++    {
+       int col;
+       ushort min, max;
+       for (col = 2, max = 0u, min = 0xffffu; col < int(width) - 2; col++)
+@@ -139,12 +621,20 @@ void LibRaw::xtrans_interpolate(int passes)
+               if ((min = ~(max = 0)) && (col += 2) < width - 3 && row > 2)
+               {
+                   row--;
+-                  if (retrycount++ > width * height)
+-                      throw LIBRAW_EXCEPTION_IO_CORRUPT;
++                  if (++retrycount > retry_limit + 1)
++                  {
++                      corrupt = 1;
++                      col = int(width);
++                  }
+               }
+           }
+       }
++    }
++    if (retries.fetch_add(retrycount) + retrycount > retry_limit + 1)
++      corrupt = 1;
+   }
++  if (corrupt)
++    throw LIBRAW_EXCEPTION_IO_CORRUPT;
+ 
+   for (int row = 3; row < 9 && row < height - 3; row++)
+ 	  for (int col = 3; col < 9 && col < width - 3; col++)
+@@ -166,274 +656,69 @@ void LibRaw::xtrans_interpolate(int passes)
+ 	  }
+ 
+ #if defined(LIBRAW_USE_OPENMP)
+-  int buffer_count = omp_get_max_threads();
++  const int buffer_count = omp_get_max_threads();
+ #else
+-  int buffer_count = 1;
++  const int buffer_count = 1;
+ #endif
++  char **buffers = malloc_omp_buffers(buffer_count, sizeof(XtransScratch));
+ 
+-  size_t buffer_size = LIBRAW_AHD_TILE * LIBRAW_AHD_TILE * (ndir * 11 + 6);
+-  char** buffers = malloc_omp_buffers(buffer_count, buffer_size);
++  /* The unit of work is one tile and a thread takes a tile from start to end. Tiles only read
++     the original pixels and write destimage, so their order does not change the output. */
+   INT64 allocate_sz = (INT64(iheight) + 6) * (INT64(iwidth) + 6) * sizeof(ushort)*4LL;
+-    ushort (*destimage)[4] = (ushort(*)[4])calloc(allocate_sz, 1);
++  ushort (*destimage)[4] = (ushort(*)[4])calloc(allocate_sz, 1);
+   // For border interpolate: keep original pixels
+   memmove(destimage,image,allocate_sz);
+ 
++  XtransFrame frame;
++  frame.source = image;
++  frame.target = destimage;
++  frame.columns = width;
++  frame.rows = height;
++  frame.passes = passes;
++  frame.ndir = ndir;
++  frame.sgrow = sgrow;
++  frame.sgcol = sgcol;
++  frame.hex = allhex;
++  for (int row = 0; row < 6; row++)
++    for (int col = 0; col < 6; col++)
++      frame.color[row][col] = (unsigned char)fcol(row, col);
++  frame.cbrt_table = tls->ahd_data.cbrt;
++  frame.cam = tls->ahd_data.xyz_cam;
++
++  const int step = xtrans_tile_size - 16;
++  const int tile_rows = (height - 22 + step - 1) / step, tile_columns = (width - 22 + step - 1) / step;
++  int terminate_flag = 0;
+ #if defined(LIBRAW_USE_OPENMP)
+-# pragma omp parallel for schedule(dynamic) default(none) firstprivate(buffers, allhex, passes, sgrow, sgcol, ndir) shared(dir, destimage) 
++#pragma omp parallel for schedule(dynamic) shared(terminate_flag)
+ #endif
+-    for (int top = 3; top < height - 19; top += LIBRAW_AHD_TILE - 16)
++  for (int tile = 0; tile < tile_rows * tile_columns; tile++)
++  {
++    /* A cancel request is honoured before every tile. An exception must not leave the OpenMP
++       region, so it is thrown again once the loop is over. */
++    if (terminate_flag)
++      continue;
++    try
++    {
++      checkCancel();
++    }
++    catch (...)
+     {
++      terminate_flag = 1;
++      continue;
++    }
+ #if defined(LIBRAW_USE_OPENMP)
+-        char* buffer = buffers[omp_get_thread_num()];
++    char *buffer = buffers[omp_get_thread_num()];
+ #else
+-        char* buffer = buffers[0];
++    char *buffer = buffers[0];
+ #endif
+-
+-        ushort(*rgb)[LIBRAW_AHD_TILE][LIBRAW_AHD_TILE][3], (*rix)[3];
+-        short(*lab)[LIBRAW_AHD_TILE][3], (*lix)[3];
+-        float(*drv)[LIBRAW_AHD_TILE][LIBRAW_AHD_TILE];
+-        char(*homo)[LIBRAW_AHD_TILE][LIBRAW_AHD_TILE];
+-
+-        rgb = (ushort(*)[LIBRAW_AHD_TILE][LIBRAW_AHD_TILE][3])buffer;
+-        lab = (short(*)[LIBRAW_AHD_TILE][3])(
+-            buffer + LIBRAW_AHD_TILE * LIBRAW_AHD_TILE * (ndir * 6));
+-        drv = (float(*)[LIBRAW_AHD_TILE][LIBRAW_AHD_TILE])(
+-            buffer + LIBRAW_AHD_TILE * LIBRAW_AHD_TILE * (ndir * 6 + 6));
+-        homo = (char(*)[LIBRAW_AHD_TILE][LIBRAW_AHD_TILE])(
+-            buffer + LIBRAW_AHD_TILE * LIBRAW_AHD_TILE * (ndir * 10 + 6));
+-
+-        for (int left = 3; left < width - 19; left += LIBRAW_AHD_TILE - 16)
+-        {
+-            int mrow = MIN(top + LIBRAW_AHD_TILE, height - 3);
+-            int mcol = MIN(left + LIBRAW_AHD_TILE, width - 3);
+-            for (int row = top; row < mrow; row++)
+-                for (int col = left; col < mcol; col++)
+-                    memcpy(rgb[0][row - top][col - left], image[row * width + col], 6);
+-            int c;
+-            FORC3 memcpy(rgb[c + 1], rgb[0], sizeof * rgb);
+-
+-            /* Interpolate green horizontally, vertically, and along both diagonals:
+-             */
+-            int color[3][8];
+-            for (int row = top; row < mrow; row++)
+-                for (int col = left; col < mcol; col++)
+-                {
+-                    int f;
+-                    if ((f = fcol(row, col)) == 1)
+-                        continue;
+-                    ushort (*pix)[4] = image + row * width + col;
+-                    short* hex = allhex[row % 3][col % 3][0];
+-                    color[1][0] = 174 * (pix[hex[1]][1] + pix[hex[0]][1]) -
+-                        46 * (pix[2 * hex[1]][1] + pix[2 * hex[0]][1]);
+-                    color[1][1] = 223 * pix[hex[3]][1] + pix[hex[2]][1] * 33 +
+-                        92 * (pix[0][f] - pix[-hex[2]][f]);
+-                    FORC(2)
+-                        color[1][2 + c] = 164 * pix[hex[4 + c]][1] +
+-                        92 * pix[-2 * hex[4 + c]][1] +
+-                        33 * (2 * pix[0][f] - pix[3 * hex[4 + c]][f] -
+-                            pix[-3 * hex[4 + c]][f]);
+-                    FORC4 rgb[c ^ !((row - sgrow) % 3)][row - top][col - left][1] =
+-                        LIM(color[1][c] >> 8, pix[0][1], pix[0][3]);
+-                }
+-
+-            for (int pass = 0; pass < passes; pass++)
+-            {
+-                if (pass == 1)
+-                    memcpy(rgb += 4, buffer, 4 * sizeof * rgb);
+-
+-                /* Recalculate green from interpolated values of closer pixels:	*/
+-                if (pass)
+-                {
+-                    for (int row = top + 2; row < mrow - 2; row++)
+-                        for (int col = left + 2; col < mcol - 2; col++)
+-                        {
+-                            int f;
+-                            if ((f = fcol(row, col)) == 1)
+-                                continue;
+-                            ushort(*pix)[4] = image + row * width + col;
+-                            short* hex = allhex[row % 3][col % 3][1];
+-                            for (int d = 3; d < 6; d++)
+-                            {
+-                                rix =
+-                                    &rgb[(d - 2) ^ !((row - sgrow) % 3)][row - top][col - left];
+-                                int val = rix[-2 * hex[d]][1] + 2 * rix[hex[d]][1] -
+-                                    rix[-2 * hex[d]][f] - 2 * rix[hex[d]][f] + 3 * rix[0][f];
+-                                rix[0][1] = LIM(val / 3, pix[0][1], pix[0][3]);
+-                            }
+-                        }
+-                }
+-
+-                /* Interpolate red and blue values for solitary green pixels:	*/
+-                for (int row = (top - sgrow + 4) / 3 * 3 + sgrow; row < mrow - 2; row += 3)
+-                    for (int col = (left - sgcol + 4) / 3 * 3 + sgcol; col < mcol - 2; col += 3)
+-                {
+-                    rix = &rgb[0][row - top][col - left];
+-                    int h = fcol(row, col + 1);
+-
+-					if (h == 1) // Incorrect pattern
+-                      break;
+-
+-                    float diff[6];
+-                    memset(diff, 0, sizeof diff);
+-                    for (int i = 1, d = 0; d < 6; d++, i ^= LIBRAW_AHD_TILE ^ 1, h ^= 2)
+-                    {
+-                        for (c = 0; c < 2; c++, h ^= 2)
+-                        {
+-                            int g = 2 * rix[0][1] - rix[i << c][1] - rix[-i << c][1];
+-                            color[h][d] = g + rix[i << c][h] + rix[-i << c][h];
+-                            if (d > 1)
+-                                diff[d] += SQR((float)rix[i << c][1] - (float)rix[-i << c][1] -
+-                                    (float)rix[i << c][h] + (float)rix[-i << c][h]) + SQR((float)g);
+-                        }
+-                        if (d > 1 && (d & 1))
+-                            if (diff[d - 1] < diff[d])
+-                                FORC(2) color[c * 2][d] = color[c * 2][d - 1];
+-                        if (d < 2 || (d & 1))
+-                        {
+-                            FORC(2) rix[0][c * 2] = CLIP(color[c * 2][d] / 2);
+-                            rix += LIBRAW_AHD_TILE * LIBRAW_AHD_TILE;
+-                        }
+-                    }
+-                }
+-
+-                /* Interpolate red for blue pixels and vice versa:		*/
+-                for (int row = top + 3; row < mrow - 3; row++)
+-                    for (int col = left + 3; col < mcol - 3; col++)
+-                    {
+-                        int f;
+-                        if ((f = 2 - fcol(row, col)) == 1)
+-                            continue;
+-                        rix = &rgb[0][row - top][col - left];
+-                        c = (row - sgrow) % 3 ? LIBRAW_AHD_TILE : 1;
+-                        int h = 3 * (c ^ LIBRAW_AHD_TILE ^ 1);
+-                        for (int d = 0; d < 4; d++, rix += LIBRAW_AHD_TILE * LIBRAW_AHD_TILE)
+-                        {
+-                            int i = d > 1 || ((d ^ c) & 1) ||
+-                                ((ABS(rix[0][1] - rix[c][1]) +
+-                                    ABS(rix[0][1] - rix[-c][1])) <
+-                                    2 * (ABS(rix[0][1] - rix[h][1]) +
+-                                        ABS(rix[0][1] - rix[-h][1])))
+-                                ? c
+-                                : h;
+-                            rix[0][f] = CLIP((rix[i][f] + rix[-i][f] + 2 * rix[0][1] -
+-                                rix[i][1] - rix[-i][1]) /
+-                                2);
+-                        }
+-                    }
+-
+-                /* Fill in red and blue for 2x2 blocks of green:		*/
+-                for (int row = top + 2; row < mrow - 2; row++)
+-                    if ((row - sgrow) % 3)
+-                        for (int col = left + 2; col < mcol - 2; col++)
+-                            if ((col - sgcol) % 3)
+-                            {
+-                                rix = &rgb[0][row - top][col - left];
+-                                short* hex = allhex[row % 3][col % 3][1];
+-                                for (int d = 0; d < 8;
+-                                    d += 2, rix += LIBRAW_AHD_TILE * LIBRAW_AHD_TILE)
+-                                    if (hex[d] + hex[d + 1])
+-                                    {
+-                                        int g = 3 * rix[0][1] - 2 * rix[hex[d]][1] - rix[hex[d + 1]][1];
+-                                        for (c = 0; c < 4; c += 2)
+-                                            rix[0][c] = CLIP(
+-                                                (g + 2 * rix[hex[d]][c] + rix[hex[d + 1]][c]) / 3);
+-                                    }
+-                                    else
+-                                    {
+-                                        int g = 2 * rix[0][1] - rix[hex[d]][1] - rix[hex[d + 1]][1];
+-                                        for (c = 0; c < 4; c += 2)
+-                                            rix[0][c] =
+-                                            CLIP((g + rix[hex[d]][c] + rix[hex[d + 1]][c]) / 2);
+-                                    }
+-                            }
+-            }
+-            rgb = (ushort(*)[LIBRAW_AHD_TILE][LIBRAW_AHD_TILE][3])buffer;
+-            mrow -= top;
+-            mcol -= left;
+-
+-            /* Convert to CIELab and differentiate in all directions:	*/
+-            // no effect
+-            for (int d = 0; d < ndir; d++)
+-            {
+-                for (int row = 2; row < mrow - 2; row++)
+-                    for (int col = 2; col < mcol - 2; col++)
+-                        cielab(rgb[d][row][col], lab[row][col]);
+-                for (int f = dir[d & 3], row = 3; row < mrow - 3; row++)
+-                    for (int col = 3; col < mcol - 3; col++)
+-                    {
+-                        lix = &lab[row][col];
+-                        int g = 2 * lix[0][0] - lix[f][0] - lix[-f][0];
+-                        drv[d][row][col] =
+-							float(
+-                            SQR(g) +
+-                            SQR((2 * lix[0][1] - lix[f][1] - lix[-f][1] + g * 500 / 232)) +
+-                            SQR((2 * lix[0][2] - lix[f][2] - lix[-f][2] - g * 500 / 580))
+-								);
+-                    }
+-            }
+-
+-            /* Build homogeneity maps from the derivatives:			*/
+-            memset(homo, 0, ndir * LIBRAW_AHD_TILE * LIBRAW_AHD_TILE);
+-            for (int row = 4; row < mrow - 4; row++)
+-                for (int col = 4; col < mcol - 4; col++)
+-                {
+-                    int d;
+-                    float tr;
+-                    for (tr = FLT_MAX, d = 0; d < ndir; d++)
+-                        if (tr > drv[d][row][col])
+-                            tr = drv[d][row][col];
+-                    tr *= 8;
+-                    for (int dd = 0; dd < ndir; dd++)
+-                        for (int v = -1; v <= 1; v++)
+-                            for (int h = -1; h <= 1; h++)
+-                                if (drv[dd][row + v][col + h] <= tr)
+-                                    homo[dd][row][col]++;
+-                }
+-
+-            /* Average the most homogeneous pixels for the final result:	*/
+-            if (height - top < LIBRAW_AHD_TILE + 4)
+-                mrow = height - top + 2;
+-            if (width - left < LIBRAW_AHD_TILE + 4)
+-                mcol = width - left + 2;
+-            for (int row = MIN(top, 8); row < mrow - 8; row++)
+-                for (int col = MIN(left, 8); col < mcol - 8; col++)
+-                {
+-                    int v;
+-                    int hm[8];
+-                    for (int d = 0; d < ndir; d++)
+-                        for (v = -2, hm[d] = 0; v <= 2; v++)
+-                            for (int h = -2; h <= 2; h++)
+-                                hm[d] += homo[d][row + v][col + h];
+-                    for (int d = 0; d < ndir - 4; d++)
+-                        if (hm[d] < hm[d + 4])
+-                            hm[d] = 0;
+-                        else if (hm[d] > hm[d + 4])
+-                            hm[d + 4] = 0;
+-                    ushort max;
+-                    int d;
+-                    for (d = 1, max = hm[0]; d < ndir; d++)
+-                        if (max < hm[d])
+-                            max = hm[d];
+-                    max -= max >> 3;
+-
+-                    int avg[4];
+-                    memset(avg, 0, sizeof avg);
+-                    for (int dd = 0; dd < ndir; dd++)
+-                        if (hm[dd] >= max)
+-                        {
+-                            FORC3 avg[c] += rgb[dd][row][col][c];
+-                            avg[3]++;
+-                        }
+-                    FORC3 destimage[(row + top) * width + col + left][c] = avg[c] / avg[3];
+-                }
+-        }
+-    }
+-  
+-#ifdef LIBRAW_USE_OPENMP
+-#pragma omp barrier
+-#endif
+-
+-    free_omp_buffers(buffers, buffer_count);
++    xtrans_tile(frame, *(XtransScratch *)buffer, 3 + tile / tile_columns * step, 3 + tile % tile_columns * step);
++  }
++  free_omp_buffers(buffers, buffer_count);
++  if (terminate_flag)
++  {
++    free(destimage);
++    throw LIBRAW_EXCEPTION_CANCELLED_BY_CALLBACK;
++  }
+     free(image);
+     image = destimage;
+ 

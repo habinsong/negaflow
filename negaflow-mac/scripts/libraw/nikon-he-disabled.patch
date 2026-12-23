@@ -1,0 +1,46 @@
+diff --git a/src/decoders/nikonhe.cpp b/src/decoders/nikonhe.cpp
+index 2a367aa..df33efe 100644
+--- a/src/decoders/nikonhe.cpp
++++ b/src/decoders/nikonhe.cpp
+@@ -1,2 +1,20 @@
++// Modifications by the Negaflow project (2026), distributed under CDDL-1.0.
++/* Negaflow does not ship the Nikon HE/HE* decoder. The format is JPEG XS, whose essential patents
++   are licensed for royalties through a pool (https://www.jpegxspool.com/), and the project holds no
++   such licence. These files report "unsupported format", as LibRaw did before snapshot 202611.
++   Defining NEGAFLOW_LIBRAW_NIKON_HE builds the upstream decoder below instead. */
++#ifndef NEGAFLOW_LIBRAW_NIKON_HE
++#include "../../internal/libraw_cxx_defs.h"
++
++int LibRaw::nikonhe_decode_loop1_body(int, int, int, const void *, void *) { return -1; }
++int LibRaw::nikonhe_decode_loop2_body(int, int, int, void *) { return -1; }
++int LibRaw::nikonhe_decode_loop3_body(int, int, int, void *) { return -1; }
++int LibRaw::nikonhe_decode_loop1(int, int, const void *, void *) { return -1; }
++int LibRaw::nikonhe_decode_loop2(int, int, void *) { return -1; }
++int LibRaw::nikonhe_decode_loop3(int, int, void *) { return -1; }
++int LibRaw::nikonhe_decode_loop(void *) { return -1; }
++void LibRaw::nikon_he_load_raw() { throw LIBRAW_EXCEPTION_UNSUPPORTED_FORMAT; }
++
++#else
+ /* -*- C++ -*-
+  * File: nikonhe.cpp
+@@ -3038,2 +3056,4 @@ void LibRaw::nikon_he_load_raw()
+       throw LIBRAW_EXCEPTION_DECODE_RAW;
+ }
++
++#endif // NEGAFLOW_LIBRAW_NIKON_HE
+diff --git a/src/utils/decoder_info.cpp b/src/utils/decoder_info.cpp
+index eacf1df..e21d61f 100644
+--- a/src/utils/decoder_info.cpp
++++ b/src/utils/decoder_info.cpp
+@@ -1,2 +1,3 @@
++// Modifications by the Negaflow project (2026), distributed under CDDL-1.0.
+ /* -*- C++ -*-
+  * Copyright 2019-2026 LibRaw LLC (info@libraw.org)
+@@ -121,4 +122,7 @@ int LibRaw::get_decoder_info(libraw_decoder_info_t *d_info)
+   {
+     d_info->decoder_name = "nikon_he_load_raw()";
++#ifndef NEGAFLOW_LIBRAW_NIKON_HE
++    d_info->decoder_flags = LIBRAW_DECODER_UNSUPPORTED_FORMAT;
++#endif
+   }
+   else if (load_raw == &LibRaw::nikon_load_sraw)

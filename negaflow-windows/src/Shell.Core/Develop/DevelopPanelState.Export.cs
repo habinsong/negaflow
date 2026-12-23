@@ -1,5 +1,4 @@
 using Negaflow.Catalog;
-using Negaflow.Interop;
 using Negaflow.Shell.Develop;
 
 namespace Negaflow.Shell;
@@ -7,23 +6,7 @@ namespace Negaflow.Shell;
 /// <summary>Export 몫입니다.</summary>
 public sealed partial class DevelopPanelState
 {
-    public CatalogStoreError Save() => exports.Save();
-
-    public Task<bool> ExportAsync(
-        string destinationPath,
-        DevelopExportFormat format,
-        Action<DevelopExportOutcome> onCompleted,
-        ExportEncodingOptions? encoding = null,
-        Action<double>? onProgress = null)
-    {
-        return exports.ExportAsync(
-            SelectedFrame,
-            destinationPath,
-            format,
-            onCompleted,
-            encoding,
-            onProgress);
-    }
+    public CatalogStoreError Save() => host.Save();
 
     /// <summary>
     /// 결과를 <b>기록용</b> 한 줄로 만듭니다. 실패는 어느 단계에서 왜 멈췄는지를 남깁니다 —

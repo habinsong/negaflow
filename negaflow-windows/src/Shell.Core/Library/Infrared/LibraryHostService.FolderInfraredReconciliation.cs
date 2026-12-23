@@ -38,12 +38,18 @@ public sealed partial class LibraryHostService
             {
                 expected = null;
             }
+            // 짝이 보이지 않으면 적힌 경로를 그대로 둡니다. 디스크를 뽑았거나 잠시 옮긴 것일 수
+            // 있어, 여기서 떼면 IR 로 만든 결함 편집이 함께 사라집니다. IR 이 없던 사진에 새 파일을
+            // 붙이는 일은 가져오기와 새로고침이 합니다.
+            if (expected is null || frame.InfraredPath is null)
+            {
+                continue;
+            }
             bool samePath = string.Equals(
                     NormalizeFilePath(frame.InfraredPath),
                     NormalizeFilePath(expected),
                     StringComparison.OrdinalIgnoreCase);
-            bool infraredContentChanged = expected is not null &&
-                changedPaths.Contains(NormalizeFilePath(expected) ?? string.Empty);
+            bool infraredContentChanged = changedPaths.Contains(NormalizeFilePath(expected) ?? string.Empty);
             if (samePath && !infraredContentChanged)
             {
                 continue;
@@ -60,14 +66,7 @@ public sealed partial class LibraryHostService
                 : open.EditFrameRecord(frame.Id, record =>
             {
                 JsonObject updated = (JsonObject)record.DeepClone();
-                if (expected is null)
-                {
-                    updated.Remove(LibraryFrameReader.InfraredPathName);
-                }
-                else
-                {
-                    updated[LibraryFrameReader.InfraredPathName] = expected;
-                }
+                updated[LibraryFrameReader.InfraredPathName] = expected;
                 return DefectReviewTrackingCodec.Apply(updated, mark: null);
             });
             if (edit != LibraryFrameError.None)
@@ -78,10 +77,7 @@ public sealed partial class LibraryHostService
             infraredCleanAttempted.Remove(frame.Id);
             invalidated.Add(frame.Id);
             changedAny = true;
-            if (expected is not null)
-            {
-                OnImportedInfraredAttached(frame.Id);
-            }
+            OnImportedInfraredAttached(frame.Id);
         }
         return changedAny;
 

@@ -73,6 +73,20 @@ extension AppModel {
         }
     }
 
+    /// 여러 사진을 함께 바꾸기 직전에 부른다. 지금 상태가 되돌리기 한 칸이 된다.
+    func registerFrameEditUndo(_ frames: [ScanFrame]) {
+        catalogUndoManager?.beginUndoGrouping()
+        defer { catalogUndoManager?.endUndoGrouping() }
+        for frame in frames { registerFrameEditUndo(frame, snapshot: frameEditSnapshot(frame)) }
+    }
+
+    /// 이미 되돌리기에 담은 변화이므로 재현상 길목에서 한 칸을 더 만들지 않게 한다.
+    func settleFrameEditBaseline(_ frame: ScanFrame) {
+        frameEditCoalesceTasks[frame.id]?.cancel()
+        frameEditCoalesceTasks[frame.id] = nil
+        noteFrameEditBaseline(frame)
+    }
+
     private func registerFrameEditUndo(_ frame: ScanFrame, snapshot: FrameEditSnapshot) {
         guard let undoManager = catalogUndoManager else { return }
         undoManager.registerUndo(withTarget: self) { model in

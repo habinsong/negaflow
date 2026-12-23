@@ -13,7 +13,7 @@ using negaflow::core::Rgba32F;
 }
 
 [[nodiscard]] std::optional<ClearSample> nearest_clear(
-    const std::vector<Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int height,
@@ -47,7 +47,7 @@ using negaflow::core::Rgba32F;
 }
 
 [[nodiscard]] float ridge_support(
-    const std::vector<Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int height,

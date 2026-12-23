@@ -58,6 +58,7 @@ public static class SourceMovePlanner
 
         List<SourceFileMove> moves = [];
         List<SourceRelinkMapping> mappings = [];
+        List<SourceRelinkMapping> companions = [];
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -90,6 +91,7 @@ public static class SourceMovePlanner
             if (!PathsEqual(infrared, infraredDestination))
             {
                 moves.Add(new SourceFileMove(infrared, infraredDestination));
+                companions.Add(new SourceRelinkMapping(infrared, infraredDestination));
             }
         }
 
@@ -105,7 +107,10 @@ public static class SourceMovePlanner
             return new SourceMovePlanResult(null, SourceMovePlanError.Collision);
         }
         return new SourceMovePlanResult(
-            new SourceMovePlan(moves, new SourceRelinkPlan(mappings, []), mappings.Count),
+            new SourceMovePlan(moves, new SourceRelinkPlan(mappings, [])
+            {
+                CompanionMappings = companions,
+            }, mappings.Count),
             SourceMovePlanError.None);
     }
 

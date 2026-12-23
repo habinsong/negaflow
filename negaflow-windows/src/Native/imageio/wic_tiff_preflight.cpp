@@ -6,6 +6,7 @@
 #include <wincodec.h>
 
 #include <limits>
+#include <utility>
 
 namespace negaflow::imageio::wic_tiff_detail {
 
@@ -15,22 +16,32 @@ WicTiffDecodeStatus preflight_tiff_source(
     const WicTiffDecodeControl& control,
     TiffPreflight& preflight,
     WicTiffDecodeResult& result) {
-    Microsoft::WRL::ComPtr<IStream> stream{};
-    const HRESULT status = SHCreateStreamOnFileEx(
-        path.c_str(),
-        STGM_READ | STGM_SHARE_DENY_WRITE,
-        FILE_ATTRIBUTE_NORMAL,
-        FALSE,
-        nullptr,
-        &stream);
-    if (FAILED(status)) {
-        return WicTiffDecodeStatus::stream_open_failed;
+    auto bytes = TiffFileBytes::load(path, control.stop_token);
+    if (control.stop_token.stop_requested()) {
+        return WicTiffDecodeStatus::cancelled;
+    }
+    Microsoft::WRL::ComPtr<IStream> stream = bytes ? bytes->open_stream() : nullptr;
+    if (!stream) {
+        bytes.reset();
+        if (FAILED(SHCreateStreamOnFileEx(
+                path.c_str(),
+                STGM_READ | STGM_SHARE_DENY_WRITE,
+                FILE_ATTRIBUTE_NORMAL,
+                FALSE,
+                nullptr,
+                &stream))) {
+            return WicTiffDecodeStatus::stream_open_failed;
+        }
     }
 
-    const IStreamTiffReader reader{stream.Get(), path};
-    if (!reader.valid()) {
+    const IStreamTiffReader stream_reader{stream.Get(), path};
+    if (!stream_reader.valid()) {
         return WicTiffDecodeStatus::stream_open_failed;
     }
+    const TiffFileBytesReader bytes_reader{bytes};
+    const negaflow::core::TiffRandomAccessReader& reader = bytes
+        ? static_cast<const negaflow::core::TiffRandomAccessReader&>(bytes_reader)
+        : stream_reader;
     negaflow::core::TiffProbeControl probe_control{};
     probe_control.select_first_directory = control.select_first_frame;
     const negaflow::core::TiffProbeResult probe =
@@ -101,6 +112,7 @@ WicTiffDecodeStatus preflight_tiff_source(
         return WicTiffDecodeStatus::decoder_initialization_failed;
     }
 
+    preflight.bytes = std::move(bytes);
     preflight.stream = stream;
     preflight.info = probe.info;
     preflight.stride_bytes = expected_stride_bytes;

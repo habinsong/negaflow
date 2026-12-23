@@ -8,11 +8,11 @@
          2.x release. Referencing .Core with the config + native packages separately is the
          SQLitePCLRaw 3.0 documented shape and lets the native SQLite version move on its
          own. See docs/decisions/0025-managed-sqlite-catalog-provider.md. -->
-    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
     <PackageVersion Include="SQLitePCLRaw.config.e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="SourceGear.sqlite3" Version="3.53.4" />
     <PackageVersion Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7705" />
     <PackageVersion Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.3.1" />
-    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="1.8.260710003" />
+    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
   </ItemGroup>
 </Project>

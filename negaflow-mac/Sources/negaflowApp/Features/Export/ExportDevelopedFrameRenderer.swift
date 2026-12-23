@@ -198,16 +198,7 @@ enum ExportDevelopedFrameRenderer {
         let developInput = downscaledIfNeeded(rawInput, longEdge: proxyLongEdge)
         let engine = ChromabaseEngine()
         let base = snapshot.format != .rawScanTIFF && snapshot.filmType.requiresInversion
-            ? snapshot.cachedBase ?? engine.estimateFilmBase(
-                in: developInput,
-                mode: snapshot.baseMode,
-                manual: snapshot.manualBaseRGB,
-                filmStockDminID: snapshot.params.filmStockDminID,
-                lightSourceProfileID: snapshot.params.lightSourceProfileID,
-                filmType: snapshot.filmType,
-                analysisRegion: AnalysisRegion(transform: snapshot.params.imageTransform,
-                                               imageSize: developInput.extent.size)
-            )
+            ? try snapshot.cachedBase ?? DevelopFrameRenderer.settledBase(for: snapshot.settledDevelopSnapshot)
             : nil
         var measurements = DevelopSceneMeasurements()
         if snapshot.format != .rawScanTIFF {

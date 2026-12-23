@@ -22,6 +22,9 @@ internal sealed class PrintSourceController
     private LibraryHostService? libraryHost;
     private ThumbnailService? thumbnails;
 
+    /// <summary>숨어 있는 동안 선택이나 썸네일이 바뀌었습니다. 다시 보일 때 한 번에 맞춥니다.</summary>
+    private bool isStale;
+
     internal PrintSourceController(PrintSourceSurface surface, Action redraw)
     {
         this.surface = surface;
@@ -69,6 +72,7 @@ internal sealed class PrintSourceController
         }
         libraryHost = host;
         host.SelectionChanged += OnSelectionChanged;
+        isStale = false;
         // 고른 사진의 썸네일이 아직 없을 수 있습니다. 미리보기가 그림 없이 시작하지 않도록
         // 여기서 한 번 청합니다.
         foreach (LibraryFrameSnapshot frame in Sources)
@@ -131,6 +135,11 @@ internal sealed class PrintSourceController
 
     private void OnThumbnailReady(string frameId)
     {
+        if (!surface.IsShown())
+        {
+            isStale = true;
+            return;
+        }
         long now = Environment.TickCount64 * TimeSpan.TicksPerMillisecond;
         if (lastRedrawTicks.TryGetValue(frameId, out long last) &&
             now - last < RedrawIntervalTicks)
@@ -161,6 +170,32 @@ internal sealed class PrintSourceController
     {
         _ = sender;
         _ = args;
+        // 현상·라이브러리에서 사진을 넘길 때마다 숨은 스트립·트리·판을 다시 세우면 그 값이
+        // 그대로 화면 스레드 비용입니다(실측 한 장에 29~34ms).
+        if (!surface.IsShown())
+        {
+            isStale = true;
+            return;
+        }
+        SynchronizeSelection();
+    }
+
+    /// <summary>인화뷰가 다시 보일 때입니다. 숨은 동안 바뀐 선택과 썸네일을 한 번에 맞춥니다.</summary>
+    /// <returns>맞춘 것이 있으면 <see langword="true"/> 이며, 판도 이미 다시 그렸습니다.</returns>
+    internal bool SynchronizeIfStale()
+    {
+        if (!isStale || libraryHost is null)
+        {
+            return false;
+        }
+        isStale = false;
+        PreviewImageArrived?.Invoke(this, EventArgs.Empty);
+        SynchronizeSelection();
+        return true;
+    }
+
+    private void SynchronizeSelection()
+    {
         Negaflow.Shell.PreviewTrace.Write("print.selection");
         // 고른 사진이 바뀌면 파일 목록의 강조도 따라가야 합니다 — 목록을 통째로 다시 짓지
         // 않고 강조만 옮깁니다.

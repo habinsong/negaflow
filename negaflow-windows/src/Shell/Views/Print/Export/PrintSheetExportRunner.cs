@@ -27,7 +27,7 @@ internal sealed class PrintSheetExportRunner
     private readonly Func<IReadOnlyList<LibraryFrameSnapshot>> sources;
     private readonly Func<WorkspacePresentationState?> state;
     private readonly Panel textRasterHost;
-    private readonly Action<string> report;
+    private readonly Action<string?> reportFailure;
     private readonly Action<bool, ExportProgress> progress;
     private readonly Func<string, System.Text.Json.Nodes.JsonObject?> frameParameters;
     private readonly Func<string> engineVersion;
@@ -40,11 +40,14 @@ internal sealed class PrintSheetExportRunner
     /// <summary>인화 패키지를 쓰는 중인지입니다. 카탈로그 수동 복구·재설치가 이 동안 기다립니다.</summary>
     internal bool IsRunning => isRunning || outputTasks.IsRunning;
 
+    /// <param name="reportFailure">
+    /// 판을 내지 못한 이유를 받습니다. 새로 내보내기 시작하면 빈 값으로 앞 실패를 거둡니다.
+    /// </param>
     internal PrintSheetExportRunner(
         Func<IReadOnlyList<LibraryFrameSnapshot>> sources,
         Func<WorkspacePresentationState?> state,
         Panel textRasterHost,
-        Action<string> report,
+        Action<string?> reportFailure,
         Action<bool, ExportProgress>? progress = null,
         Func<string, System.Text.Json.Nodes.JsonObject?>? frameParameters = null,
         Func<string>? engineVersion = null,
@@ -53,7 +56,7 @@ internal sealed class PrintSheetExportRunner
         this.sources = sources;
         this.state = state;
         this.textRasterHost = textRasterHost;
-        this.report = report;
+        this.reportFailure = reportFailure;
         this.progress = progress ?? ((_, _) => { });
         this.frameParameters = frameParameters ?? (_ => null);
         this.engineVersion = engineVersion ?? (() => "unknown");
@@ -93,7 +96,7 @@ internal sealed class PrintSheetExportRunner
         if (string.IsNullOrWhiteSpace(destinationFolder))
         {
             // 폴더를 한 번도 고르지 않았습니다. 어디로 나갈지 모르는 채로 쓰지 않습니다.
-            report(AppResources.Get("developExportFolderFailed", "Text"));
+            reportFailure(AppResources.Get("developExportFolderFailed", "Text"));
             return;
         }
 
@@ -104,7 +107,7 @@ internal sealed class PrintSheetExportRunner
             : PrintOutputProfile.For(selection, presentation.Current.Print, presentation.Current.SoftProof);
         if (profile.Missing)
         {
-            report(AppResources.Get("printOutputProfileRequired", "Text"));
+            reportFailure(AppResources.Get("printOutputProfileRequired", "Text"));
             return;
         }
 
@@ -116,7 +119,7 @@ internal sealed class PrintSheetExportRunner
             PrintSheetArtifactPolicy.For(settings, quick, package);
 
         isRunning = true;
-        report(string.Empty);
+        reportFailure(null);
         // 판을 쓰는 동안 도구 모음의 원형 표시를 돌립니다. 장수를 알고 있으므로 현상뷰와
         // 같은 방식으로 0/장수 에서 시작합니다.
         progress(quick, new ExportProgress(0, selection.Count));
@@ -169,12 +172,11 @@ internal sealed class PrintSheetExportRunner
                 ? await WriteArtifactsAsync(
                     selection, result.Paths, artifactSettings, profile.Profile)
                 : null;
-            report(result.IsSuccess && artifactFailure is null
-                ? AppResources
-                    .Get("printExportDone", "Text")
-                    .Replace("{0}", destinationFolder, StringComparison.Ordinal)
-                : AppResources.Get("printExportFailed", "Text") + " - " +
+            if (!result.IsSuccess || artifactFailure is not null)
+            {
+                reportFailure(AppResources.Get("printExportFailed", "Text") + " - " +
                     (artifactFailure ?? result.Status.ToString()));
+            }
         }
         finally
         {

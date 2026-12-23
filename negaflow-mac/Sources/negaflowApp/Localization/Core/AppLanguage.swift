@@ -11,6 +11,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// 언어의 제 이름. 시스템 항목은 화면 언어로 옮겨 써야 하므로 쓰는 쪽이 따로 적는다.
     var displayName: String {
         switch self {
         case .system: return "System"

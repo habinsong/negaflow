@@ -28,6 +28,7 @@ Les captures de scanner sont différentes : type de film, procédé et cible son
 - Les états replié et déplié persistent. Créer un dossier ou rouvrir l'application ne déplie pas les autres dossiers.
 - Chaque ligne de dossier a la même commande `×`. Elle retire ce dossier et ses photos **de la bibliothèque seulement**. Les fichiers sources restent dans le Finder.
 - La liste des photos d'un dossier dans Développement a sa propre zone de défilement à hauteur limitée : une longue liste ou une petite fenêtre ne repousse pas le reste de la barre latérale.
+- Une recherche enregistrée ou une collection dynamique peut changer de critères : clic droit, puis **Mettre à jour avec la recherche actuelle**. Son nom et sa place dans la liste ne changent pas.
 - Dans la bibliothèque et la pellicule, les vues prennent aussi en charge les notes par étoiles (`1`–`5`), les drapeaux Retenue/Rejetée (Pick/Reject), les copies virtuelles, les piles, les collections, les instantanés et l'historique des retouches, les sauvegardes du catalogue et les archives portables `.negaflowarchive`.
 
 ### Déplacer des photos vers un autre dossier
@@ -42,11 +43,12 @@ negaflow surveille les dossiers sources physiques enregistrés. Après un court 
 
 - Le déplacement ou le renommage d'un fichier source
 - Le déplacement ou le renommage d'un dossier enregistré
-- Une nouvelle image directement dans un dossier enregistré
 
-Sur macOS, quand le signet persistant de la source retrouve le nouvel emplacement, la vue existante est rattachée de nouveau. Sous Windows, `FileSystemWatcher` surveille chaque dossier enregistré et réconcilie les déplacements, renommages et nouvelles images avec le catalogue. Un dossier déplacé garde son identifiant et sa date d'ajout. Un fichier nouvellement ajouté est importé sans créer de doublon pour les fichiers déjà connus.
+Quand une source n'est plus au chemin enregistré, negaflow cherche le même fichier : par son signet persistant sur macOS, par le numéro de série du volume et l'identifiant du fichier sous Windows. S'il le retrouve ailleurs sur le même volume, la vue existante est rattachée de nouveau, et le fichier IR déplacé dans le même dossier suit. Un dossier déplacé garde son identifiant et sa date d'ajout. Si le fichier reste introuvable, la vue et ses réglages restent dans la bibliothèque et la vue est affichée hors ligne.
 
-C'est une surveillance de dossiers pilotée par les événements, pas un balayage périodique de toute la bibliothèque. Les vues qui ont le même parent physique partagent une seule surveillance, et seuls les dossiers qui signalent un changement sont examinés.
+La surveillance n'importe jamais de nouveaux fichiers. Ils arrivent par l'import d'un dossier ou l'actualisation de la bibliothèque (`⌘R` sur macOS, `Ctrl+R` sous Windows).
+
+C'est une surveillance de dossiers pilotée par les événements, pas un balayage périodique de toute la bibliothèque. Les vues qui ont le même parent physique partagent une seule surveillance, et seuls les dossiers qui signalent un changement sont examinés. La surveillance d'un dossier ne signale pas le renommage d'un dossier situé au-dessus : Windows vérifie donc aussi les sources déplacées au démarrage de l'application et au retour dans sa fenêtre.
 
 ## Développement par dossier
 
@@ -83,6 +85,8 @@ Un collage complet ou un préréglage utilisateur remplace les réglages de dév
 Le collage et les préréglages utilisateur s'appliquent à toutes les photos sélectionnées. Une seule annulation ou un seul rétablissement couvre toute la sélection, et Windows valide chaque destination avant d'en modifier une. Les vignettes et l'aperçu actif se rafraîchissent d'après la nouvelle recette. Les fichiers d'origine, les notes et les retouches de défauts liées à la source ne sont pas copiés.
 
 Chaque préréglage utilisateur enregistre l'état de développement complet et la géométrie. Les préréglages plus anciens ou les portées de collage sans Géométrie l'incluent par compatibilité. Un nom vide reçoit le premier nom numéroté libre, et l'enregistrement n'écrase jamais un préréglage existant du seul fait que le nom est identique.
+
+Avec deux photos ou plus sélectionnées, **Ajuster les photos choisies ensemble** apparaît dans l'onglet Paramètres prédéfinis. Les curseurs Exposition, Densité, Température et Teinte affichent les valeurs de la photo à l'écran. En déplacer un décale les autres photos sélectionnées de la même quantité, et les écarts entre elles restent. Un glissement correspond à une seule annulation.
 
 ## Sans module scanner
 
@@ -127,6 +131,10 @@ Le profil d'épreuve C-print est l'aperçu du procédé fourni par le laboratoir
 Le DNG écrit l'image développée en fichier RVB linéaire 16 bits non compressé (`PhotometricInterpretation = LinearRaw`) dans l'espace colorimétrique de sortie que vous choisissez : sRGB, Display P3 ou Adobe RGB. La tonalité et la couleur sont déjà incrustées, donc les autres applications le lisent comme un fichier référencé en sortie. Le fichier porte le copyright, le scanner, le logiciel, la date et les notes de film selon la même politique de métadonnées que le TIFF. L'EXIF, l'IPTC et le GPS de l'appareil source ne sont pas copiés. Il faut 6 octets par pixel : une vue de 24 mégapixels fait environ 144 Mo.
 
 Outre les formats JPEG, PNG, TIFF 8 bits/16 bits et Raw TIFF, le DNG est proposé pour les sources non compressées : TIFF, BMP, RAW d'appareil et DNG. Toutes les vues de la sélection doivent être éligibles pour que le DNG soit proposé ; les sources JPEG, PNG et HEIC/HEIF, ainsi que WebP, AVIF et GIF, ne peuvent pas être exportées en DNG. Le développement, la cible `PRINT` et les mises en page de tirage prennent tous en charge le DNG. Le DNG de tirage enregistre la page composée en RVB standard avec une ColorMatrix, et la conversion ICC imprimante est sautée. L'export DNG emploie le dossier choisi dans Exportation et garde l'extension `.dng`. L'opération n'est terminée que lorsque le fichier final est publié et vérifié. exiftool et le décodeur d'images d'Apple lisent le fichier. Le rendu dans d'autres éditeurs RAW n'a pas été mesuré.
+
+## Quand un export échoue
+
+Si quelques photos d'un lot ne peuvent pas être écrites, les autres sont exportées jusqu'au bout. Les photos en échec sont listées avec la raison, et **Réessayer les échecs** ne réexporte que celles-là. Un fichier déjà présent dans le dossier n'est jamais remplacé, le nouveau reçoit un numéro.
 
 ## Ce qui modifie la source
 

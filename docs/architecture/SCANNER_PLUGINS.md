@@ -64,6 +64,7 @@ A plugin opens only when the manifest and the executable both check out. Older o
 - The SHA-256 of the manifest and the executable is recorded on both platforms.
 - The user approves it the first time it is used.
 - Changed file bytes void the approval.
+- **Revoke Approval** in the scanner settings withdraws it. The plugin does not run again until it is approved again.
 - The hashes and IDs are recomputed right before running.
 
 ## Commands
@@ -127,6 +128,8 @@ Once the checks pass, the app records its own scanner ID and request ID instead 
 
 In v1, `ScanResult.resolution` and `bitDepth` may fall back to the requested values. The fields that show the origin, `reportedResolution` and `reportedBitDepth`, take only correct values the result reported itself.
 
+A failed infrared pass is the one exception to the IR rule. The app runs the plugin with `NEGAFLOW_ACCEPT_IR_FAILURE=1`. When only the infrared pass fails, a plugin may then return the color result with `hasInfrared: false`, `appliedOptions.infrared: false` and `infraredFailure` set to the reason. The app keeps the color scan and reports that reason. A result that drops the requested infrared without `infraredFailure` is refused.
+
 ## Positioned flatbed scan area
 
 The preview for this workflow asks for an explicit resolution, the closest supported value to 300 dpi, instead of leaving it to the device. A device default can be as low as 25 dpi, which is far too coarse to place frames on or to detect them. A preview that carries a resolution is an ordinary scan, so it does not use the plugin's preview path.
@@ -147,6 +150,11 @@ The app expands the chosen area outward to the plugin's step size and makes one 
 - Windows caps: stdout 4 MiB for `detect` and `capabilities`, 8 MiB for `scan` (256 KiB per stdout line), stderr 512 KiB; timeouts are 15 s for `detect`, 180 s for `capabilities` and 2 hours for `scan`, with v2 stream validation after process exit.
 
 Going over the cap ends the process and fails. During cleanup, only the bytes that already arrived are read. Even if a child process inherited the pipe, nothing waits for EOF.
+
+How a plugin is asked to stop:
+
+- macOS: `SIGTERM`, then `SIGKILL` after a grace period (2 s for `detect` and `capabilities`, 5 s for `scan`).
+- Windows: for each run the app creates two named events and puts the first name in `NEGAFLOW_CANCEL_EVENT`. A plugin that listens signals `<name>.ready`. To cancel, the app then signals `<name>` and waits up to 3 s (`detect`, `capabilities`) or 20 s (`scan`) before it ends the process tree. A plugin that never signalled `.ready` is ended right away. Console control events are not used.
 
 `cancelScan()` returns after the plugin has ended, the pipe handlers are closed and the slot for the next job is free.
 

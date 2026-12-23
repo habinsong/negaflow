@@ -43,10 +43,11 @@ namespace {
     if (values.empty()) {
         return 0.0;
     }
-    std::sort(values.begin(), values.end());
     const std::size_t index = std::min(
         values.size() - 1U,
         static_cast<std::size_t>(static_cast<double>(values.size() - 1U) * fraction));
+    // 읽는 자리는 하나뿐이라 전체를 정렬하지 않습니다. 고른 값은 정렬한 것과 같습니다.
+    std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(index), values.end());
     return values[index];
 }
 
@@ -54,19 +55,37 @@ namespace {
     if (values.empty()) {
         return 0.0;
     }
-    std::sort(values.begin(), values.end());
     const std::size_t middle = values.size() / 2U;
+    const auto center = values.begin() + static_cast<std::ptrdiff_t>(middle);
+    std::nth_element(values.begin(), center, values.end());
+    // 가운데를 제자리에 놓으면 그 앞은 모두 그보다 크지 않으므로, 앞쪽의 최댓값이 바로 앞 순위입니다.
     return values.size() % 2U == 0U
-        ? (values[middle - 1U] + values[middle]) * 0.5
-        : values[middle];
+        ? (*std::max_element(values.begin(), center) + *center) * 0.5
+        : *center;
 }
 
 [[nodiscard]] double upper_median(std::vector<double> values) {
     if (values.empty()) {
         return 0.0;
     }
-    std::sort(values.begin(), values.end());
-    return values[values.size() / 2U];
+    const auto center = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2U);
+    std::nth_element(values.begin(), center, values.end());
+    return *center;
+}
+
+void keep_brighter_half(const SampleGrid& grid, std::vector<std::size_t>& cells) {
+    std::vector<std::pair<double, std::size_t>> ordered;
+    ordered.reserve(cells.size());
+    for (const std::size_t cell : cells) {
+        ordered.emplace_back(grid.lumas[cell], cell);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const auto& left, const auto& right) {
+        return left.first > right.first;
+    });
+    cells.resize(std::max(cells.size() / 2U, std::min(cells.size(), std::size_t{24U})));
+    for (std::size_t index = 0U; index < cells.size(); ++index) {
+        cells[index] = ordered[index].second;
+    }
 }
 
 [[nodiscard]] bool finite_rgb(const negaflow::core::Rgba32F& pixel) noexcept {
@@ -518,11 +537,8 @@ SampleGrid keeping_interior(const SampleGrid& grid, const AnalysisRegion& region
             members.insert(members.end(), component.cells.begin(), component.cells.end());
         }
     }
-    std::sort(members.begin(), members.end(), [&grid](const std::size_t left, const std::size_t right) {
-        return grid.lumas[left] > grid.lumas[right];
-    });
     const std::size_t member_count = members.size();
-    members.resize(std::max(members.size() / 2U, std::min(members.size(), std::size_t{24U})));
+    keep_brighter_half(grid, members);
     return build_film_base_measurement(
         FilmBaseMeasurementMethod::connected_component,
         static_cast<int>(count),

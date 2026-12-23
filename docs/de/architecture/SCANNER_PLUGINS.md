@@ -64,6 +64,7 @@ Ein Plug-in öffnet sich nur, wenn Manifest und ausführbare Datei beide stimmen
 - Der SHA-256 von Manifest und ausführbarer Datei wird auf beiden Plattformen festgehalten.
 - Der Benutzer gibt das Plug-in bei der ersten Verwendung frei.
 - Geänderte Dateibytes heben die Freigabe auf.
+- **Genehmigung widerrufen** in den Scannereinstellungen nimmt die Freigabe zurück. Bis zur erneuten Freigabe läuft das Plug-in nicht.
 - Hashes und IDs werden unmittelbar vor der Ausführung neu berechnet.
 
 ## Befehle
@@ -127,6 +128,8 @@ Bestehen die Prüfungen, hält die App statt der Plug-in-ID ihre eigene Scanner-
 
 In v1 dürfen `ScanResult.resolution` und `bitDepth` auf die angeforderten Werte zurückfallen. Die Felder, die die Herkunft zeigen, `reportedResolution` und `reportedBitDepth`, übernehmen nur richtige Werte, die das Ergebnis selbst gemeldet hat.
 
+Ein fehlgeschlagener Infrarotdurchlauf ist die einzige Ausnahme von der IR-Regel. Die App startet das Plug-in mit `NEGAFLOW_ACCEPT_IR_FAILURE=1`. Schlägt nur der Infrarotdurchlauf fehl, darf das Plug-in das Farbergebnis mit `hasInfrared: false`, `appliedOptions.infrared: false` und `infraredFailure` mit dem Grund liefern. Die App behält den Farbscan und meldet den Grund. Ein Ergebnis ohne das angeforderte Infrarot und ohne `infraredFailure` wird abgelehnt.
+
 ## Positionierter Scanbereich am Flachbettscanner
 
 Die Vorschau dieses Ablaufs fordert eine ausdrückliche Auflösung an, den unterstützten Wert, der 300 dpi am nächsten liegt, statt sie dem Gerät zu überlassen. Ein Gerätestandard kann bis auf 25 dpi sinken, viel zu grob, um Bilder zu platzieren oder zu erkennen. Eine Vorschau mit Auflösung ist ein gewöhnlicher Scan und nutzt deshalb nicht den Vorschaupfad des Plug-ins.
@@ -147,6 +150,11 @@ Die App erweitert den gewählten Bereich nach außen auf die Schrittweite des Pl
 - Obergrenzen unter Windows: stdout 4 MiB für `detect` und `capabilities`, 8 MiB für `scan` (256 KiB je stdout-Zeile), stderr 512 KiB; Zeitgrenzen sind 15 s für `detect`, 180 s für `capabilities` und 2 Stunden für `scan`, mit Prüfung des v2-Datenstroms nach Prozessende.
 
 Wird die Grenze überschritten, endet der Prozess mit einem Fehler. Beim Aufräumen werden nur die bereits eingetroffenen Bytes gelesen. Auch wenn ein Kindprozess die Pipe geerbt hat, wartet nichts auf EOF.
+
+So wird ein Plug-in zum Anhalten aufgefordert:
+
+- macOS: `SIGTERM`, nach einer Frist `SIGKILL` (2 s bei `detect` und `capabilities`, 5 s bei `scan`).
+- Windows: Für jeden Lauf legt die App zwei benannte Ereignisse an und schreibt den ersten Namen in `NEGAFLOW_CANCEL_EVENT`. Ein Plug-in, das darauf hört, signalisiert `<Name>.ready`. Zum Abbrechen signalisiert die App dann `<Name>` und wartet bis zu 3 s (`detect`, `capabilities`) oder 20 s (`scan`), bevor sie den Prozessbaum beendet. Ein Plug-in, das `.ready` nie signalisiert hat, wird sofort beendet. Konsolensteuerereignisse werden nicht verwendet.
 
 `cancelScan()` kehrt erst zurück, wenn das Plug-in beendet ist, die Pipe-Handler geschlossen sind und der Platz für den nächsten Auftrag frei ist.
 

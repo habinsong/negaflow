@@ -170,16 +170,16 @@ internal static class ChannelRangeRollCalibrationTests
         // 측정 요청 표시는 캐시 식별(= 그림)에 들어가지 않는다. 교정값은 OFF 에서만 들어간다.
         DevelopExportRequest measureOn = DevelopRequestFactory.Create(Read(false, false, false), dest, measureRangeShape: true).Request!;
         DevelopExportRequest measureOff = DevelopRequestFactory.Create(Read(false, false, false), dest).Request!;
-        Check(DevelopedPreviewCacheRecipeCodec.Compose(measureOn, null).AsSpan()
-                .SequenceEqual(DevelopedPreviewCacheRecipeCodec.Compose(measureOff, null)),
+        Check(DevelopedPreviewCacheRecipeCodec.Compose(measureOn, null)
+                .Matches(DevelopedPreviewCacheRecipeCodec.Compose(measureOff, null)),
             "cache_identity_ignores_the_measurement_flag");
-        Check(!DevelopedPreviewCacheRecipeCodec.Compose(off, null).AsSpan()
-                .SequenceEqual(DevelopedPreviewCacheRecipeCodec.Compose(measureOff, null)),
+        Check(!DevelopedPreviewCacheRecipeCodec.Compose(off, null)
+                .Matches(DevelopedPreviewCacheRecipeCodec.Compose(measureOff, null)),
             "cache_identity_changes_with_the_channel_range_when_off");
         DevelopExportRequest onWith = DevelopRequestFactory.Create(Read(true, true, false), dest).Request!;
         DevelopExportRequest onWithout = DevelopRequestFactory.Create(Read(true, false, false), dest).Request!;
-        Check(DevelopedPreviewCacheRecipeCodec.Compose(onWith, null).AsSpan()
-                .SequenceEqual(DevelopedPreviewCacheRecipeCodec.Compose(onWithout, null)),
+        Check(DevelopedPreviewCacheRecipeCodec.Compose(onWith, null)
+                .Matches(DevelopedPreviewCacheRecipeCodec.Compose(onWithout, null)),
             "cache_identity_ignores_the_channel_range_when_on");
     }
 }

@@ -64,6 +64,7 @@ negaflow 的默认输入是导入图像。只有存在外部插件时，才会�
 - 两个平台都会记录清单和可执行文件的 SHA-256。
 - 首次使用时由用户批准。
 - 文件字节变化会使批准失效。
+- 在扫描仪设置里点**撤销批准**可以收回批准。再次批准之前，该插件不会运行。
 - 哈希与 ID 在运行前重新计算。
 
 ## 命令
@@ -127,6 +128,8 @@ v2 的 `result` 必须带有 `appliedOptions`：
 
 在 v1 中，`ScanResult.resolution` 和 `bitDepth` 可能回退为请求值。表示来源的 `reportedResolution` 和 `reportedBitDepth` 只接受结果自己报告的正确值。
 
+红外扫描失败是 IR 规则唯一的例外。应用以 `NEGAFLOW_ACCEPT_IR_FAILURE=1` 运行插件。仅红外扫描失败时，插件可以返回彩色结果，并带 `hasInfrared: false`、`appliedOptions.infrared: false` 和写明原因的 `infraredFailure`。应用保留彩色扫描并报告该原因。缺少 `infraredFailure` 却丢掉所请求红外的结果会被拒绝。
+
 ## 指定位置的平板扫描区域
 
 这个工作流的预览会明确请求一个分辨率（最接近 300 dpi 的受支持值），而不是交给设备决定。设备默认值可能低至 25 dpi，对摆放画幅和检测画幅来说都太粗。带分辨率的预览属于普通扫描，所以不走插件的预览路径。
@@ -147,6 +150,11 @@ v2 的 `result` 必须带有 `appliedOptions`：
 - Windows 上限：`detect` 与 `capabilities` 的 stdout 为 4 MiB，`scan` 为 8 MiB（单行上限 256 KiB），stderr 512 KiB；超时时间为 `detect` 15 秒、`capabilities` 180 秒、`scan` 2 小时，进程退出后验证 v2 事件流。
 
 超过上限会结束进程并判定失败。清理时只读取已经到达的字节。即使子进程继承了管道，也不会等待 EOF。
+
+通知插件停止的方式：
+
+- macOS：发送 `SIGTERM`，宽限期过后发送 `SIGKILL`（`detect` 和 `capabilities` 为 2 秒，`scan` 为 5 秒）。
+- Windows：应用每次运行会创建两个命名事件，并把第一个名称放入 `NEGAFLOW_CANCEL_EVENT`。支持此通道的插件会将 `<名称>.ready` 置为有信号。取消时应用将 `<名称>` 置为有信号，最多等待 3 秒（`detect`、`capabilities`）或 20 秒（`scan`），然后结束进程树。从未发出 `.ready` 的插件会被立即结束。不使用控制台控制事件。
 
 `cancelScan()` 要等插件结束、管道处理器关闭、下一个任务的位置空出之后才返回。
 

@@ -3,10 +3,13 @@ import Foundation
 private struct LibraryFileSystemFrameLocation: Sendable {
     let oldURL: URL
     let bookmarkData: Data?
+    let infraredURL: URL?
 }
 
 private struct LibraryFileSystemRefreshPreparation: Sendable {
     let mappings: [SourceRelinkPlan.Mapping]
+    /// 원본과 같은 폴더로 함께 옮겨진 IR 파일.
+    let companionMappings: [SourceRelinkPlan.Mapping]
     /// 사라졌지만 새 위치를 찾지 못한 원본이 있는지. 있으면 오프라인 표시를 갱신해야 한다.
     let hasMissingSources: Bool
 
@@ -93,7 +96,8 @@ extension AppModel {
         .map {
             LibraryFileSystemFrameLocation(
                 oldURL: $0.rawScanURL.standardizedFileURL,
-                bookmarkData: $0.rawScanBookmarkData
+                bookmarkData: $0.rawScanBookmarkData,
+                infraredURL: $0.infraredScanURL?.standardizedFileURL
             )
         }
         guard !locations.isEmpty else { return }
@@ -140,6 +144,7 @@ extension AppModel {
                 }
             let plan = SourceRelinkPlan(
                 mappings: mappings,
+                companionMappings: preparation.companionMappings,
                 oldFolderURL: registeredFolderWasMoved ? oldFolder : nil,
                 newFolderURL: registeredFolderWasMoved
                     ? mappings[0].newSourceURL.deletingLastPathComponent()
@@ -166,6 +171,7 @@ extension AppModel {
         locations: [LibraryFileSystemFrameLocation]
     ) -> LibraryFileSystemRefreshPreparation {
         var mappings: [SourceRelinkPlan.Mapping] = []
+        var companionMappings: [SourceRelinkPlan.Mapping] = []
         var hasMissingSources = false
         for location in locations {
             guard !FileManager.default.fileExists(atPath: location.oldURL.path) else { continue }
@@ -180,10 +186,18 @@ extension AppModel {
                 oldSourceURL: location.oldURL,
                 newSourceURL: resolved
             ))
+            if let companion = SourceRelinkPlanner.movedCompanionMapping(
+                location.infraredURL,
+                besideMovedSource: resolved,
+                fileExists: { FileManager.default.fileExists(atPath: $0.path) }
+            ) {
+                companionMappings.append(companion)
+            }
         }
 
         return LibraryFileSystemRefreshPreparation(
             mappings: mappings,
+            companionMappings: companionMappings,
             hasMissingSources: hasMissingSources
         )
     }

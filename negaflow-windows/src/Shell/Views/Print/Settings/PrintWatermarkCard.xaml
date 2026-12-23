@@ -55,6 +55,7 @@
                 </Grid>
                 <Slider
                     x:Name="BandHeightSlider"
+                    AutomationProperties.LabeledBy="{Binding ElementName=BandHeightText}"
                     Margin="0,-6,0,0"
                     AutomationProperties.AutomationId="negaflow.print.watermark.band-height"
                     Maximum="25"

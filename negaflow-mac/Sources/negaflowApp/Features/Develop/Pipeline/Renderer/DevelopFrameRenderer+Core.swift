@@ -23,12 +23,15 @@ extension DevelopFrameRenderer {
             // 크롭한 사진 영역 — 장면 측정은 그 안에서, 베이스는 그 바깥 띠에서 찾는다.
             let analysisRegion = AnalysisRegion(transform: snapshot.imageTransform,
                                                 imageSize: rawInput.extent.size)
-            let base = developBase(for: snapshot, input: rawInput, engine: engine,
+            let measured = input.settledImage ?? rawInput
+            let base = developBase(for: snapshot, input: measured, engine: engine,
                                    analysisRegion: analysisRegion)
+            let baseIsProvisional = input.settledImage == nil && usesReducedInput(rawInput, snapshot: snapshot)
+            // 롤 교정의 재료도 같은 까닭으로 정착 입력에서만 잰다.
             let rangeShapeAttempted = snapshot.needsRangeShape && snapshot.filmType == .colorNegative
-                && base != nil
+                && base != nil && !baseIsProvisional
             let rangeShape = rangeShapeAttempted
-                ? base.flatMap { ChannelRangeCalibration.measure(in: rawInput, base: $0, region: analysisRegion) }
+                ? base.flatMap { ChannelRangeCalibration.measure(in: measured, base: $0, region: analysisRegion) }
                 : nil
             var measurements = snapshot.cachedSceneMeasurements
             measurements.analysisRegion = analysisRegion
@@ -120,9 +123,16 @@ extension DevelopFrameRenderer {
                 previewRaw: input.generatedPreviewRaw,
                 sceneMeasurements: measurements,
                 rangeShape: rangeShape,
-                rangeShapeAttempted: rangeShapeAttempted
+                rangeShapeAttempted: rangeShapeAttempted,
+                baseIsProvisional: baseIsProvisional
             )
         }
+    }
+
+    /// 정착 렌더보다 작은 입력으로 그리는가. 원본이 요청 치수보다 작으면 정착도 같은 화상을 쓴다.
+    static func usesReducedInput(_ image: CIImage, snapshot: DevelopFrameSnapshot) -> Bool {
+        snapshot.proxyMaxDimension < fullMaxDimension - 0.5
+            && max(image.extent.width, image.extent.height) >= snapshot.proxyMaxDimension - 1
     }
 
     /// 반전 기준 베이스 — 캐시가 있으면 그대로, 없으면 크롭 바깥 띠에서 잰다. 포지티브는 nil.
@@ -164,12 +174,16 @@ extension DevelopFrameRenderer {
                 params: effectiveParams, measurements: &measurements)
             try InputGammaRenderReference.prepare(source: snapshot.rawScanURL,
                 params: effectiveParams, measurements: &measurements)
-            let baseImage = engine.developScannerPreview(
-                image: input.image,
-                base: snapshot.cachedBase,
-                params: effectiveParams,
-                maxDimension: snapshot.proxyMaxDimension,
-                measurements: &measurements
+            let baseImage = workingRaster(
+                engine.developScannerPreview(
+                    image: input.image,
+                    base: snapshot.cachedBase,
+                    params: effectiveParams,
+                    maxDimension: snapshot.proxyMaxDimension,
+                    measurements: &measurements
+                ),
+                context: context,
+                isReused: snapshot.needsThumbnail
             )
             let previewImage = snapshot.imageTransform.isIdentity
                 ? baseImage
@@ -217,12 +231,16 @@ extension DevelopFrameRenderer {
         neutral.channelRange = snapshot.params.channelRange
         neutral.scannerProfileID = nil
         neutral.imageTransform = .identity
-        let baseImage = engine.developScannerPreview(
-            image: input,
-            base: base,
-            params: neutral,
-            maxDimension: snapshot.proxyMaxDimension,
-            measurements: &measurements
+        let baseImage = workingRaster(
+            engine.developScannerPreview(
+                image: input,
+                base: base,
+                params: neutral,
+                maxDimension: snapshot.proxyMaxDimension,
+                measurements: &measurements
+            ),
+            context: context,
+            isReused: !snapshot.imageTransform.isIdentity
         )
         guard let baseCG = renderDisplayCGImage(
             baseImage,
@@ -264,12 +282,16 @@ extension DevelopFrameRenderer {
         main.filmType = snapshot.filmType
         main.developTarget = .main
         main.imageTransform = .identity
-        let baseImage = engine.developScannerPreview(
-            image: input,
-            base: base,
-            params: main,
-            maxDimension: snapshot.proxyMaxDimension,
-            measurements: &measurements
+        let baseImage = workingRaster(
+            engine.developScannerPreview(
+                image: input,
+                base: base,
+                params: main,
+                maxDimension: snapshot.proxyMaxDimension,
+                measurements: &measurements
+            ),
+            context: context,
+            isReused: !snapshot.imageTransform.isIdentity
         )
         guard let baseCG = renderDisplayCGImage(
             baseImage,

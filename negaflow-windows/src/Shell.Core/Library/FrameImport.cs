@@ -221,6 +221,7 @@ public static class FrameImport
             {
                 record[LibraryFrameReader.SourceMetadataName] = LibrarySourceMetadataJson.Write(metadata);
             }
+            RecordFileReference(record, path);
             if (pendingInfrared.TryGetValue(
                     identities.Identity(path),
                     out string? infraredPath))
@@ -347,6 +348,7 @@ public static class FrameImport
             record[LibraryFrameReader.SourceMetadataName] =
                 LibrarySourceMetadataJson.Write(scannedMetadata);
         }
+        RecordFileReference(record, scan.VisiblePath);
         DevelopRouteWriteResult written = DevelopRouteWriter.Apply(
             record,
             DevelopRouteSelection.FromProcess(scan.Process));
@@ -473,6 +475,14 @@ public static class FrameImport
             }
         }
         return maximum + 1;
+    }
+
+    private static void RecordFileReference(JsonObject record, string path)
+    {
+        if (SourceFileReference.Capture(path) is { } reference)
+        {
+            record[LibraryFrameReader.SourceFileReferenceName] = reference;
+        }
     }
 
     private static string FolderOf(string path) =>

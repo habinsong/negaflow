@@ -90,10 +90,12 @@ std::optional<DevelopExportOutcome> decode_source(
     // 풀면 같은 파일을 두 번 풀고(실기: 1,982 ms + 2,047 ms), 캐시에도 두 벌이 남아
     // 프레임당 메모리가 두 배가 됩니다. 정착 크기 한 벌만 두면 인터랙티브는 그것을
     // 줄여 쓰면 됩니다 — `preview_proxy_materialize` 가 이미 Lanczos 로 줄입니다.
-    // 프리뷰는 정착 크기 한 벌로 접고, 판 프록시는 호출자가 판 크기에서 구해 온 값을
-    // 그대로 씁니다 — 판마다 칸 크기가 다르므로 여기서 다시 고르지 않습니다.
-    const std::uint32_t proxy_box =
-        proxy_decode ? request.proxy_input_long_edge : preview_full_max_dimension;
+    // **판 프록시도 정착 크기보다 작게 풀지 않습니다.** 베이스는 화상 크기에 따라 답이 달라집니다
+    // (사용자 스캔에서 긴 변 400 으로 줄여 재면 0.357 이 0.144 로, RAW 2048 에서는 0.249 가 0.183 으로
+    // 나왔습니다). 화면과 같은 입력에서 베이스를 잰 뒤 호출자가 판 크기로 줄입니다.
+    const std::uint32_t proxy_box = proxy_decode
+        ? std::max(request.proxy_input_long_edge, preview_full_max_dimension)
+        : preview_full_max_dimension;
     const std::uint32_t box_width = decodes_full_resolution ? 0U : proxy_box;
     const std::uint32_t box_height = decodes_full_resolution ? 0U : proxy_box;
     // 잠금은 참조를 꺼낼 때만 잡습니다. 277MB 복사를 잠금 안에서 하면 다른 스레드가
@@ -310,24 +312,6 @@ std::optional<DevelopExportOutcome> decode_source(
         }
         decoded_image = std::move(working.image);
         provisional_decode = decoded.info.provisional_raw;
-    }
-
-    // 디코더가 줄여 주지 못한 형식은 **여기서** 줄입니다.
-    //
-    // 비압축 48bpp RGB 스캐너 TIFF 는 WIC 스케일러를 쓸 수 없어(`wic_tiff_decoder.cpp`
-    // 의 `allow_scaler`) 상한을 줘도 원본 크기로 나옵니다. 그러면 뒤따르는 파이프라인
-    // 전부가 18MP 로 도는데, 판에 놓일 자리는 268 px 입니다. macOS 는 이 자리에서
-    // `proxyLongEdge` 로 이미 줄어든 그림을 현상하므로 같은 결론에 맞춥니다.
-    //
-    // 실측(사용자 스캔 5136x3543, 판 한 칸 335 px): 줄이지 않으면 937 ms.
-    //
-    // **결함 편집이 있으면 여기서 줄이지 않습니다.** 마스크가 원본 화소 좌표로 적혀 있어서,
-    // 먼저 줄이면 마스크가 그림 밖을 가리키고 `DefectComponentRepair` 가
-    // `invalid_argument` 로 멈춥니다. 그 경우는 결함을 다 지운 뒤에
-    // `shrink_to_proxy_long_edge` 로 줄입니다 (`develop_export.cpp`).
-    if (request.defect_recipe.order.empty()) {
-        shrink_to_proxy_long_edge(
-            decoded_image, proxy_decode ? request.proxy_input_long_edge : 0U);
     }
 
     const negaflow::imageio::ImageFileObservationResult after =

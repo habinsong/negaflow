@@ -127,6 +127,8 @@
                 x:Name="ExportProgress"
                 Margin="8,0,0,0"
                 AutomationProperties.AutomationId="negaflow.export.progress" />
+            <!-- 내보내기가 실패했을 때만 나옵니다. 이유와 재시도가 들어 있습니다. -->
+            <controls:ExportFailureIndicator x:Name="ExportFailures" Margin="8,0,0,0" />
         </StackPanel>
 
         <!--  사진 이름·별점·플래그·제외는 둘째 줄의 정확한 가운데에 둡니다.  -->

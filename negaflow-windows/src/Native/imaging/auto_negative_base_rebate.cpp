@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <deque>
 #include <limits>
 #include <vector>
 
@@ -43,25 +42,29 @@ constexpr std::size_t measurement_sample_cap = 50000U;
 /// 창 크기 <paramref name="window"/> 안 최솟값들의 최댓값입니다.
 ///
 /// 후보가 아닌 칸은 0 으로 들어오므로 그 칸을 품은 창은 전부 0 이 되어 탈락합니다. 단조
-/// 덱이라 줄 길이에 선형이고 분기가 없습니다.
+/// 덱이라 줄 길이에 선형입니다. 덱에는 줄 길이보다 많이 들어가지 않으므로 <paramref name="ascending"/>
+/// 버퍼 하나를 줄마다 다시 씁니다.
 [[nodiscard]] double sustained_level(
     const std::vector<double>& line,
-    const std::size_t window) noexcept {
+    const std::size_t window,
+    std::vector<std::size_t>& ascending) {
     if (window == 0U || line.size() < window) {
         return 0.0;
     }
-    std::deque<std::size_t> ascending;
+    ascending.resize(line.size());
+    std::size_t front = 0U;
+    std::size_t back = 0U;
     double best = 0.0;
     for (std::size_t index = 0U; index < line.size(); ++index) {
-        while (!ascending.empty() && line[ascending.back()] >= line[index]) {
-            ascending.pop_back();
+        while (back > front && line[ascending[back - 1U]] >= line[index]) {
+            --back;
         }
-        ascending.push_back(index);
-        if (ascending.front() + window <= index) {
-            ascending.pop_front();
+        ascending[back++] = index;
+        if (ascending[front] + window <= index) {
+            ++front;
         }
         if (index + 1U >= window) {
-            best = std::max(best, line[ascending.front()]);
+            best = std::max(best, line[ascending[front]]);
         }
     }
     return best;
@@ -100,6 +103,7 @@ struct Band final {
     std::optional<Band> best;
     std::vector<double> line;
     std::vector<double> levels;
+    std::vector<std::size_t> ascending;
     for (const bool horizontal : {true, false}) {
         const std::uint32_t count = horizontal ? grid.height : grid.width;
         const std::uint32_t length = horizontal ? grid.width : grid.height;
@@ -108,7 +112,7 @@ struct Band final {
         levels.assign(count, 0.0);
         for (std::uint32_t position = 0U; position < count; ++position) {
             fill_line(grid, film_type, horizontal, position, line);
-            levels[position] = sustained_level(line, window);
+            levels[position] = sustained_level(line, window, ascending);
         }
         const auto peak = std::max_element(levels.begin(), levels.end());
         if (peak == levels.end() || *peak <= 0.0) {

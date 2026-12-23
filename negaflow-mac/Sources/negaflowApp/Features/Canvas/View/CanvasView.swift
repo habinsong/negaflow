@@ -198,8 +198,9 @@ struct CanvasView: View {
         .environment(\.colorScheme, model.canvasBackground.hudColorScheme)
         .onAppear { updateCompareGating() }
         .onDisappear {
-            model.beforeAfterCompareActive = false
-            model.beforeAfterMainCompareActive = false
+            // 이미 꺼진 값을 다시 끄면 사진을 넘길 때마다 창 전체가 두 번 더 계산된다.
+            if model.beforeAfterCompareActive { model.beforeAfterCompareActive = false }
+            if model.beforeAfterMainCompareActive { model.beforeAfterMainCompareActive = false }
         }
         .onChange(of: beforeContentRaw) { _, _ in updateCompareGating() }
         .onChange(of: cropMode) { _, isOn in

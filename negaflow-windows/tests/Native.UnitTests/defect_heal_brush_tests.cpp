@@ -44,8 +44,8 @@ void expect(const bool condition, const char* const message) {
 }
 
 [[nodiscard]] bool same_pixels(
-    const std::vector<negaflow::core::Rgba32F>& left,
-    const std::vector<negaflow::core::Rgba32F>& right) noexcept {
+    const auto& left,
+    const auto& right) noexcept {
     return left.size() == right.size() &&
         std::memcmp(
             left.data(),

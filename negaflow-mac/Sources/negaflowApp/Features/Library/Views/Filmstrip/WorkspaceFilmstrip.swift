@@ -62,6 +62,9 @@ struct WorkspaceFilmstrip: View {
                                 ForEach(visibleFrames) { frame in
                                     FrameStripItemView(
                                         frame: frame,
+                                        context: FrameCardContext(
+                                            model: model, frame: frame, orderedFrameIDs: orderedFrameIDs
+                                        ),
                                         isSelected: model.isFrameSelected(frame),
                                         itemSize: itemSize,
                                         presentationPolicy: Self.presentationPolicy(
@@ -70,6 +73,7 @@ struct WorkspaceFilmstrip: View {
                                         thumbnailAspectRatio: FilmstripSizing.thumbnailAspectRatio,
                                         onSelect: { model.selectFrame(frame, orderedFrameIDs: orderedFrameIDs) }
                                     )
+                                    .equatable()
                                     .id(frame.id)
                                     .contextMenu {
                                         LibraryFrameContextMenu(

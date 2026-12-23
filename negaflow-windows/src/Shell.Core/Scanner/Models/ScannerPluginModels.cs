@@ -225,7 +225,8 @@ public sealed record ScannerPluginScanResult(
     ScannerPluginStreamStatus? ProtocolStatus,
     ScannerArtifactCommitResult? ArtifactCommit,
     ScannerPluginScanArea? AppliedScanArea = null,
-    string? FailureDetail = null)
+    string? FailureDetail = null,
+    string? InfraredFailure = null)
 {
     public bool IsSuccess => Status == ScannerPluginScanStatus.Completed &&
         ArtifactCommit is { IsSuccess: true };

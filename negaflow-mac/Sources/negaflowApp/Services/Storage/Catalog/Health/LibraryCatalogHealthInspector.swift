@@ -130,6 +130,7 @@ enum LibraryCatalogHealthInspector {
         inspectScanWorkflow(
             catalog,
             rollMemberships: rollMemberships,
+            validatedSessions: validatedPreviousCatalog?.scanSessions ?? [],
             issues: &issues
         )
 

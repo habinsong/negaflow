@@ -144,6 +144,11 @@ struct LibraryOrganizerSection: View {
                     initialName: collection.name
                 )
             }
+            Button(model.text(AppLocalizedPhrase.libraryUpdateStoredSearch)) {
+                _ = model.updateSmartCollection(id: collection.id, definition: currentSearchDefinition)
+            }
+            // 자기 자신을 보고 있을 때의 "현재 검색" 은 저장된 그 조건이라 바꿀 것이 없다.
+            .disabled(selection == .smart(collection.id))
             Button(model.text(AppLocalizedPhrase.delete), role: .destructive) {
                 _ = model.deleteSmartCollection(id: collection.id)
             }
@@ -172,6 +177,11 @@ struct LibraryOrganizerSection: View {
                     initialName: savedSearch.name
                 )
             }
+            Button(model.text(AppLocalizedPhrase.libraryUpdateStoredSearch)) {
+                _ = model.updateSavedSearch(id: savedSearch.id, definition: currentSearchDefinition)
+            }
+            // 자기 자신을 보고 있을 때의 "현재 검색" 은 저장된 그 조건이라 바꿀 것이 없다.
+            .disabled(selection == .savedSearch(savedSearch.id))
             Button(model.text(AppLocalizedPhrase.delete), role: .destructive) {
                 _ = model.deleteSavedSearch(id: savedSearch.id)
             }

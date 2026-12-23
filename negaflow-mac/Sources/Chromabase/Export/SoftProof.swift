@@ -14,7 +14,7 @@ public enum SoftProofSimulation: String, CaseIterable, Codable, Sendable {
     }
 }
 
-public struct SoftProofSettings: Sendable {
+public struct SoftProofSettings: Sendable, Equatable {
     public var isEnabled: Bool
     public var colorSpace: ExportColorSpace
     public var simulation: SoftProofSimulation

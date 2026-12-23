@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 
 namespace negaflow::pipeline::defect_patch_detail {
@@ -9,9 +8,9 @@ namespace negaflow::pipeline::defect_patch_detail {
 // Core Image materializes every GrainMend patch as linear RGBA16 before the
 // layer strength is composited. Keep this boundary shared by Region and IR.
 [[nodiscard]] inline std::uint16_t encode_linear16(const float value) noexcept {
-    const double encoded = std::floor(
-        static_cast<double>(std::clamp(value, 0.0F, 1.0F)) * 65'535.0 + 0.5);
-    return static_cast<std::uint16_t>(encoded);
+    // 0 이상이라 정수로 자르는 것이 내림과 같습니다.
+    return static_cast<std::uint16_t>(static_cast<std::int32_t>(
+        static_cast<double>(std::clamp(value, 0.0F, 1.0F)) * 65'535.0 + 0.5));
 }
 
 [[nodiscard]] inline float decode_linear16(const std::uint16_t value) noexcept {

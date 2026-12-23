@@ -90,7 +90,7 @@ void for_each_component(
 }
 
 std::vector<std::uint8_t> refine_broad_damage_mask(
-    const std::vector<Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int height) {

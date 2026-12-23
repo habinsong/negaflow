@@ -22,6 +22,13 @@ const KernelAccelerator* kernel_accelerator() noexcept {
     return installed.load(std::memory_order_acquire);
 }
 
+void flush_resident_host(const void* const pixels) noexcept {
+    if (const KernelAccelerator* const table = kernel_accelerator();
+        table != nullptr && table->resident_flush != nullptr) {
+        table->resident_flush(static_cast<const float*>(pixels));
+    }
+}
+
 ApproximateAcceleratorScope::ApproximateAcceleratorScope() noexcept { ++approximate_depth; }
 
 ApproximateAcceleratorScope::~ApproximateAcceleratorScope() { --approximate_depth; }

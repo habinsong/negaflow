@@ -7,4 +7,8 @@ internal sealed record LibraryCollectionRow(
     string CountText,
     string Glyph,
     bool IsStoredSearch = false,
-    bool IsGroupLabel = false);
+    bool IsGroupLabel = false)
+{
+    /// <summary>목록 항목의 접근성 이름이 됩니다. 내레이터가 이 글자를 읽습니다.</summary>
+    public override string ToString() => Name;
+}

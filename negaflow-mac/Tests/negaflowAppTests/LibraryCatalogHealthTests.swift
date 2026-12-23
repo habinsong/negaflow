@@ -815,6 +815,36 @@ final class LibraryCatalogHealthTests: XCTestCase {
         })
     }
 
+    /// 지난 저장에서 통과한 스캔 기록은 안쪽 규칙을 다시 보지 않는다. 그래도 기록끼리의 관계와
+    /// 새로 바뀐 기록은 그대로 걸러야 한다.
+    func testUnchangedScanSessionsKeepCrossRecordChecksWithoutRevalidation() throws {
+        let workflow = try makeSucceededWorkflow()
+        let valid = LibraryCatalog(
+            frames: [workflow.rootRecord, workflow.virtualRecord],
+            rolls: [workflow.roll],
+            scanSessions: [workflow.session],
+            scanRollAssignments: [workflow.assignment]
+        )
+        let full = LibraryCatalogHealthInspector.inspect(valid, includeWarnings: false)
+        let incremental = LibraryCatalogHealthInspector.inspect(
+            valid, includeWarnings: false, validatedPreviousCatalog: valid
+        )
+        XCTAssertEqual(full.errorCount, 0)
+        XCTAssertEqual(incremental.errorCount, 0)
+
+        var orphaned = valid
+        orphaned.scanRollAssignments = []
+        XCTAssertTrue(LibraryCatalogHealthInspector.inspect(
+            orphaned, includeWarnings: false, validatedPreviousCatalog: valid
+        ).issues.contains { $0.code == .missingScanRollAssignment })
+
+        var duplicated = valid
+        duplicated.scanSessions.append(workflow.session)
+        XCTAssertTrue(LibraryCatalogHealthInspector.inspect(
+            duplicated, includeWarnings: false, validatedPreviousCatalog: valid
+        ).issues.contains { $0.code == .duplicateScanSessionID })
+    }
+
     func testScanRollAssignmentsAreUniqueValidAndOwnedByOneSession() throws {
         let first = try makeQueuedWorkflow()
         let second = try makeQueuedWorkflow()

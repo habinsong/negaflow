@@ -65,12 +65,21 @@ extension ScanFrame {
         cachedInteractivePreviewRawDimension = 0
         cachedSettledPreviewRaw = nil
         cachedSettledPreviewRawRevision = -1
+        provisionalPreviewInput = nil
     }
 
     /// 현상/변형 결과의 픽셀 크기를 레이아웃 기준으로 기록한다.
     /// - authoritative: 정착(풀해상도)·변형 fast-path 결과. 항상 채택한다.
     /// - 비-authoritative(인터랙티브 프록시): 종횡비가 실제로 바뀐 경우(>0.5%)에만 채택해
     ///   반올림 수준의 차이로 레이아웃이 흔들리지 않게 한다.
+    /// 값이 달라질 때만 넣는다. `@Published` 는 같은 값을 넣어도 알리고, 사진을 보는 화면은 그때마다
+    /// 다시 계산된다. 현상 결과를 반영하는 자리에는 대부분의 사진에서 늘 같은 값이 여럿 있다.
+    func setIfChanged<Value: Equatable>(
+        _ keyPath: ReferenceWritableKeyPath<ScanFrame, Value>, _ value: Value
+    ) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
     func noteDevelopedDisplaySize(_ size: CGSize, authoritative: Bool) {
         guard size.width > 0, size.height > 0 else { return }
         if authoritative || Self.aspectDiffers(displayPixelSize, from: size) {

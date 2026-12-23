@@ -45,7 +45,8 @@ struct WicStandardImageDecodeControl final {
     bool prefer_speed{false};
     bool scene_linear_raw{false}; // Negative film: camera RGB, unit WB, deferred color matrix.
     // 카메라 RAW 음화의 임시 첫 화면(macOS `beginProgressivePreview` 의 `.first`). 0 이 아니면
-    // 긴 변의 절반이 이 값 이상일 때 반 크기로(X-Trans 는 선형 보간으로) 처리하고
+    // 긴 변의 절반이 이 상자에 차면(256 화소 한 단계까지 모자라도) 반 크기로, X-Trans 는 선형
+    // 보간으로 처리하고
     // `provisional_raw` 를 세웁니다. 빨리 만들 길이 없으면 여느 때처럼 정착 디코드를 합니다.
     std::uint32_t raw_first_preview_edge{0U};
     // 임시 첫 화면을 만든 unpack 결과를 남겨 바로 뒤 정착 디코드가 이어 쓰게 합니다. 한 장만

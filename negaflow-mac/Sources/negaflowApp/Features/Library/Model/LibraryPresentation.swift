@@ -98,6 +98,9 @@ enum LibraryPresentation {
         ascending: Bool
     ) -> [ScanFrame] {
         let frames = uniqueFramesPreservingOrder(frames)
+        if key == .inputOrder {
+            return ascending ? frames : frames.reversed()
+        }
         let order = Dictionary(uniqueKeysWithValues: frames.enumerated().map { ($0.element.id, $0.offset) })
         if key == .fileSize {
             return frames.sorted { lhs, rhs in
@@ -113,17 +116,13 @@ enum LibraryPresentation {
                 }
             }
         }
-        let sorted = frames.sorted { lhs, rhs in
+        return frames.sorted { lhs, rhs in
             let comparison = compare(lhs, rhs, key: key, order: order)
             if comparison == .orderedSame {
                 return (order[lhs.id] ?? 0) < (order[rhs.id] ?? 0)
             }
             return ascending ? comparison == .orderedAscending : comparison == .orderedDescending
         }
-        if key == .inputOrder {
-            return ascending ? frames : frames.reversed()
-        }
-        return sorted
     }
 
     static func folderSections(
@@ -136,9 +135,8 @@ enum LibraryPresentation {
         let sortedFolders = folders.sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
-        let framesByFolderPath = Dictionary(grouping: frames) {
-            normalizedFolderPath(folderURL(for: $0))
-        }
+        var folderPaths = SourceFolderPathResolver()
+        let framesByFolderPath = Dictionary(grouping: frames) { folderPaths.path(for: $0) }
         var seenPaths = Set<String>()
         var sections: [LibraryFolderSection] = []
 

@@ -156,7 +156,7 @@ Several virtual copies can share one original. References to an original are che
 
 Edits are preserved when an external disk is disconnected. The original is marked offline and you relink it by file or by folder. If the ID is not the one expected, nothing is swapped automatically.
 
-Each registered physical source folder has one file-system watcher. Events are coalesced briefly, then only the changed folder is rescanned. Bookmark-based relinking preserves the catalog folder ID when Finder moves or renames a source, and newly added direct-child images are imported without polling or rescanning the whole library.
+Each registered physical source folder has one file-system watcher. Events are coalesced briefly, then only the changed folder is rescanned. When a source moves or is renamed, it is found again by its bookmark on macOS and by its volume serial number and file ID on Windows, and the catalog folder ID is preserved. The watcher never imports new images; those come from a folder import or a library refresh.
 
 ## Develop and GrainMend
 

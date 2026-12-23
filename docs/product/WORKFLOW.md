@@ -28,6 +28,7 @@ Scanner captures differ: film type, process and target are chosen during the sca
 - Collapsed and expanded states persist. Creating a folder or reopening the app does not expand the other folders.
 - Every folder row has the same `×` control. It removes that folder and its photos from the **library only**. Source files remain in Finder.
 - The photo list inside a folder in Develop has its own height-limited scroll area, so a long list or a small window does not push the rest of the sidebar away.
+- A saved search or smart collection can take new conditions. Right-click it and choose **Update with Current Search**. Its name and place in the list stay the same.
 - In the library and filmstrip, frames also support star ratings (`1`–`5`) and Pick/Reject flags, Virtual Copies and Stacks, Collections, Snapshots and edit History, plus catalog backups and portable `.negaflowarchive` archives.
 
 ### Moving photos to another folder
@@ -42,11 +43,12 @@ negaflow watches the registered physical source folders. After a short debounce,
 
 - A source file move or rename
 - A registered folder move or rename
-- A new image directly inside a registered folder
 
-On macOS, when the source's persistent bookmark resolves the new location, the existing frame is relinked. On Windows, `FileSystemWatcher` monitors each registered folder and reconciles file moves, renames and new images against the catalog. A moved folder keeps its folder ID and added date. A newly added file is imported without creating duplicates for files that are already known.
+When a source is no longer at its recorded path, negaflow looks for the same file: by its persistent bookmark on macOS, by its volume serial number and file ID on Windows. If it turns up at another path on the same volume, the existing frame is relinked, and an IR companion that moved into the same folder follows it. A moved folder keeps its folder ID and added date. If the file is not found, the frame and its edits stay in the library and the frame is shown as offline.
 
-This is event-driven folder monitoring, not a periodic full-library scan. Frames with the same physical parent share one watch, and only folders that report a change are inspected.
+New files are never imported by the watcher. They come in through a folder import or a library refresh (`⌘R` on macOS, `Ctrl+R` on Windows).
+
+This is event-driven folder monitoring, not a periodic full-library scan. Frames with the same physical parent share one watch, and only folders that report a change are inspected. Windows also checks for moved sources when the app starts and when its window becomes active again, because a watch on a folder does not report that a folder above it was renamed.
 
 ## Development by folder
 
@@ -83,6 +85,8 @@ A full paste or user preset replaces the destination's develop settings. A scope
 Paste and user presets apply to every selected photo. One Undo or Redo covers the whole selection, and Windows validates every destination before changing any. Thumbnails and the active preview refresh from the new recipe. Original files, ratings and source-bound defect edits are not copied.
 
 User presets save the complete develop state and geometry. Older presets or paste scopes without Geometry include it for compatibility. A blank name gets the first free numbered name, and saving never overwrites an existing preset just because its name matches.
+
+With two or more photos selected, **Adjust Selected Photos Together** appears in the Presets tab. Its Exposure, Density, Warmth and Tint sliders show the photo on screen. Dragging one moves the other selected photos by the same amount, so the differences between them stay. One drag is one undo step.
 
 ## Without a scanner plugin
 
@@ -127,6 +131,10 @@ The C-print proof profile is the lab-supplied process preview. It is never silen
 DNG writes the developed picture as an uncompressed 16-bit linear RGB file (`PhotometricInterpretation = LinearRaw`) in the output color space you pick: sRGB, Display P3 or Adobe RGB. Tone and color are already baked in, so other apps read it as an output-referred file. The file carries copyright and scanner data, plus software, date and film notes under the same metadata policy as TIFF. Source camera EXIF, IPTC and GPS are not copied. It takes 6 bytes per pixel, so a 24-megapixel frame is about 144 MB.
 
 Aside from JPEG, PNG, 8-bit/16-bit TIFF and Raw TIFF, negaflow offers DNG export for uncompressed sources: TIFF, BMP, camera RAW and DNG. All frames in the current selection must be eligible for DNG to be offered; JPEG, PNG and HEIC/HEIF, as well as WebP, AVIF and GIF sources, cannot be exported to DNG. Develop, the `PRINT` target and Print layouts all support DNG. Print DNG records the composed page in standard RGB with a ColorMatrix, and printer ICC conversion is skipped. DNG export uses the folder selected in Export and keeps the `.dng` extension. Completion requires the final file to be published and checked. exiftool and Apple’s image decoder read the file. Rendering in other raw editors has not been measured.
+
+## When an export fails
+
+If some photos in a batch cannot be written, the rest still finish. The failed photos are listed with the reason, and **Retry Failed** exports only those again. A file already in the folder is never overwritten. The new one gets a number.
 
 ## What changes the source
 

@@ -1,6 +1,8 @@
 #include "icm_rgb16_parallel.h"
 #include "scanner_to_working_detail.h"
 
+#include "negaflow/core/parallel_rows.h"
+
 #include "negaflow/color/icc_profile.h"
 #include "negaflow/color/icm_transform.h"
 
@@ -402,37 +404,42 @@ EncodedSrgb16Result convert_embedded_icc_to_srgb16(
                 decoded.layout == negaflow::imageio::DecodedPixelLayout::rgba16;
             const negaflow::imageio::RgbSampleOffsets rgb =
                 negaflow::imageio::rgb_sample_offsets(decoded.layout);
-            for (std::uint32_t row = 0U; row < decoded.height; ++row) {
-                const std::uint16_t* const source =
-                    decoded.samples.data() + static_cast<std::size_t>(row) * decoded_stride;
-                std::uint16_t* const destination =
-                    packed_rgb.data() + static_cast<std::size_t>(row) * decoded.width * 3U;
-                for (std::uint32_t column = 0U; column < decoded.width; ++column) {
-                    const std::size_t source_offset =
-                        static_cast<std::size_t>(column) * source_channels;
-                    const std::size_t destination_offset = static_cast<std::size_t>(column) * 3U;
-                    const bool associated =
-                        decoded.alpha_mode == negaflow::imageio::AlphaMode::associated;
-                    const std::uint16_t alpha = source_has_alpha
-                        ? source[source_offset + 3U]
-                        : std::uint16_t{65'535U};
-                    destination[destination_offset] = associated
-                        ? unassociate_component(source[source_offset + rgb.red], alpha)
-                        : source[source_offset + rgb.red];
-                    destination[destination_offset + 1U] = associated
-                        ? unassociate_component(source[source_offset + rgb.green], alpha)
-                        : source[source_offset + rgb.green];
-                    destination[destination_offset + 2U] = associated
-                        ? unassociate_component(source[source_offset + rgb.blue], alpha)
-                        : source[source_offset + rgb.blue];
-                    if (!sample_table.empty()) {
-                        for (std::size_t channel = 0; channel < 3U; ++channel) {
-                            auto& sample = destination[destination_offset + channel];
-                            sample = sample_table[sample];
+            negaflow::core::for_each_row_block(
+                decoded.height,
+                static_cast<std::uint64_t>(decoded.width) * decoded.height * source_channels,
+                [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
+                    for (std::uint32_t row = first_row; row < first_row + row_count; ++row) {
+                        const std::uint16_t* const source =
+                            decoded.samples.data() + static_cast<std::size_t>(row) * decoded_stride;
+                        std::uint16_t* const destination =
+                            packed_rgb.data() + static_cast<std::size_t>(row) * decoded.width * 3U;
+                        for (std::uint32_t column = 0U; column < decoded.width; ++column) {
+                            const std::size_t source_offset =
+                                static_cast<std::size_t>(column) * source_channels;
+                            const std::size_t destination_offset = static_cast<std::size_t>(column) * 3U;
+                            const bool associated =
+                                decoded.alpha_mode == negaflow::imageio::AlphaMode::associated;
+                            const std::uint16_t alpha = source_has_alpha
+                                ? source[source_offset + 3U]
+                                : std::uint16_t{65'535U};
+                            destination[destination_offset] = associated
+                                ? unassociate_component(source[source_offset + rgb.red], alpha)
+                                : source[source_offset + rgb.red];
+                            destination[destination_offset + 1U] = associated
+                                ? unassociate_component(source[source_offset + rgb.green], alpha)
+                                : source[source_offset + rgb.green];
+                            destination[destination_offset + 2U] = associated
+                                ? unassociate_component(source[source_offset + rgb.blue], alpha)
+                                : source[source_offset + rgb.blue];
+                            if (!sample_table.empty()) {
+                                for (std::size_t channel = 0; channel < 3U; ++channel) {
+                                    auto& sample = destination[destination_offset + channel];
+                                    sample = sample_table[sample];
+                                }
+                            }
                         }
                     }
-                }
-            }
+                });
             source_samples = packed_rgb.data();
             source_stride_bytes = static_cast<std::uint32_t>(rgb_stride_bytes);
         }

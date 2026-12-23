@@ -204,6 +204,21 @@ final class ExportRecipeTests: XCTestCase {
         XCTAssertEqual(model.currentExportRecipeIdentity()?.presetID, recipeID)
     }
 
+    func testApplyingAPNGRecipeRestoresItsBitDepth() throws {
+        let model = makeModel()
+        configure(model, with: makeSettings())
+        model.exportFormat = .png
+        model.exportPNGBitDepth = .eight
+        let recipeID = try XCTUnwrap(model.saveCurrentExportRecipe(name: "PNG"))
+        let recipe = try XCTUnwrap(model.exportRecipes.first)
+
+        model.exportPNGBitDepth = .sixteen
+        model.applyExportRecipe(recipe)
+
+        XCTAssertEqual(model.exportPNGBitDepth, .eight)
+        XCTAssertEqual(model.currentExportRecipeIdentity()?.presetID, recipeID)
+    }
+
     func testExportPersistsRecipeIdentityInCatalogAndSidecars() async throws {
         let model = makeModel()
         configure(model, with: makeSettings())

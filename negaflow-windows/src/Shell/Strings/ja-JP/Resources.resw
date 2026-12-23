@@ -860,8 +860,13 @@
   <data name="developExportRunning.Text" xml:space="preserve"><value>現像中…</value></data>
   <data name="developExportSaveFailed.Text" xml:space="preserve"><value>カタログを保存できませんでした。</value></data>
   <data name="developExportFolderFailed.Text" xml:space="preserve"><value>そのフォルダーは使えません。</value></data>
+  <data name="exportFailuresFormat.Text" xml:space="preserve"><value>書き出しの失敗: %d</value><comment>Windows only: export failure button in the toolbar.</comment></data>
+  <data name="exportRetryFailed.Content" xml:space="preserve"><value>失敗項目を再試行</value><comment>BatchExportLocalizedText.retryFailed</comment></data>
+  <data name="exportArtifactsFailed.Text" xml:space="preserve"><value>写真は書き出しましたが、一緒に置くファイルを書き込めませんでした。</value><comment>Windows only: sidecar, original copy or MAIN copy failed.</comment></data>
   <data name="developExportCompleteFormat.Text" xml:space="preserve"><value>%d×%d を %d ms で書き出しました</value></data>
   <data name="developExportFailedFormat.Text" xml:space="preserve"><value>書き出しに失敗しました: %@</value></data>
+  <data name="libraryRefreshStatusFormat.Text" xml:space="preserve"><value>ライブラリを更新: 新規%d件 · 再接続%d件 · オフライン%d件</value><comment>AppLocalizedPhrase.libraryRefreshStatusFormat</comment></data>
+  <data name="sourceOfflineDevelopFormat.Text" xml:space="preserve"><value>元のファイルが見つかりません: %@ — 「オリジナルを指定」で再リンクしてください。</value><comment>AppLocalizedPhrase.sourceOfflineDevelopFormat</comment></data>
   <data name="developExportEngineFailedFormat.Text" xml:space="preserve"><value>エンジンが失敗しました: %@</value></data>
   <data name="developExportBusy.Text" xml:space="preserve"><value>すでに現像中です。</value></data>
   <data name="developExportNoResult.Text" xml:space="preserve"><value>現像は結果を返しませんでした。</value></data>
@@ -905,6 +910,7 @@
   <data name="developPasteHelp.Value" xml:space="preserve"><value>コピーした現像設定をペーストします。</value></data>
   <data name="developPasteScope.Text" xml:space="preserve"><value>ペースト範囲</value></data>
   <data name="developPasteScopeHelp.Value" xml:space="preserve"><value>ペーストする現像設定を選択します。</value></data>
+  <data name="relativeAdjustTitle.Text" xml:space="preserve"><value>選択した写真をまとめて調整</value><comment>AppLocalizedPhrase.relativeAdjustTitle</comment></data>
   <data name="developPasteScopeAll.Text" xml:space="preserve"><value>すべての設定</value></data>
   <data name="developPasteScopeNone.Text" xml:space="preserve"><value>なし</value></data>
   <data name="developScopeBase.Text" xml:space="preserve"><value>ベース</value></data>
@@ -1030,6 +1036,7 @@
   <data name="scanNext.Content" xml:space="preserve"><value>次をスキャン</value><comment>AppLocalizedPhrase.scanNext</comment></data>
   <data name="scanPluginApprovalTitle.Text" xml:space="preserve"><value>スキャナープラグインの承認</value><comment>AppLocalizedPhrase.scannerPluginApprovalTitle</comment></data>
   <data name="scanPluginApprove.Content" xml:space="preserve"><value>承認</value><comment>AppLocalizedPhrase.scannerPluginApprove</comment></data>
+  <data name="scannerPluginRevokeApproval.Content" xml:space="preserve"><value>承認を取り消す</value><comment>AppLocalizedPhrase.scannerPluginRevokeApproval</comment></data>
   <data name="scanPluginMissingBody.Text" xml:space="preserve"><value>フィルムスキャナーはライセンス分離のため別プラグインとして提供されます。インストールするとここでスキャンできます。まずは画像の読み込みから現像を始められます。</value><comment>AppLocalizedPhrase.scannerPluginMissingBody</comment></data>
   <data name="scanPluginMissingTitle.Text" xml:space="preserve"><value>スキャナープラグインがインストールされていません。</value><comment>AppLocalizedPhrase.scannerPluginMissingTitle</comment></data>
   <data name="scanPreview.Content" xml:space="preserve"><value>プレビュー</value><comment>AppLocalizedPhrase.preview</comment></data>
@@ -1101,6 +1108,7 @@
   <data name="scanRemoveFrame.Text" xml:space="preserve"><value>コマを削除</value><comment>AppLocalizedPhrase.flatbedRemoveFrame</comment></data>
   <data name="libraryNewSmartCollection.Content" xml:space="preserve"><value>新規スマートコレクション</value><comment>AppLocalizedPhrase.libraryNewSmartCollection</comment></data>
   <data name="librarySaveCurrentSearch.Content" xml:space="preserve"><value>現在の検索を保存</value><comment>AppLocalizedPhrase.librarySaveCurrentSearch</comment></data>
+  <data name="libraryUpdateStoredSearch.Content" xml:space="preserve"><value>現在の検索で更新</value><comment>AppLocalizedPhrase.libraryUpdateStoredSearch</comment></data>
   <data name="librarySavedSearches.Text" xml:space="preserve"><value>保存済みの検索</value><comment>AppLocalizedPhrase.librarySavedSearches</comment></data>
   <data name="librarySearchName.Text" xml:space="preserve"><value>検索名</value><comment>AppLocalizedPhrase.librarySearchName</comment></data>
   <data name="librarySmartCollections.Text" xml:space="preserve"><value>スマートコレクション</value><comment>AppLocalizedPhrase.librarySmartCollections</comment></data>

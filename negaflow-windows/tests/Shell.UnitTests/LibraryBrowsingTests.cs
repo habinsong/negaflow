@@ -71,6 +71,11 @@ internal static class LibraryBrowsingTests
             byName[1].DisplayName == "사진 2" &&
             byName[2].DisplayName == "사진 10",
             "library_sort_name_reads_numbers_as_numbers");
+        // 목록 항목의 접근성 이름은 ToString 에서 옵니다. 클래스 이름이 읽히면 안 됩니다.
+        Check(source[1].ToString() == "사진 2", "library_item_announces_its_display_name");
+        Check(
+            new LibraryBrowserFolderSection("id", null, "여행", false, true, source).ToString() == "여행",
+            "library_folder_section_announces_its_title");
 
         IReadOnlyList<LibraryFrameListItem> byRating = LibrarySorter.Sort(
             source, LibrarySortKey.Rating, ascending: false);

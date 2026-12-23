@@ -8,6 +8,7 @@
 // 와 `tanh` 입니다(D3D11 이 상대오차 2^-21 을 허용). 그 1~2 ulp 가 계수 a = v/(v+0.01) 에서
 // 최대 100 배쯤 커지므로 허용치를 2e-4 로 둡니다 — 8 비트 한 단계(3.9e-3)의 1/20 입니다.
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_local_contrast.h"
 
 #include <algorithm>
@@ -45,8 +46,8 @@ using negaflow::gpu::GpuWorkingImage;
 constexpr float tolerance = 2.0e-4F;
 
 // 매끈한 기울기 + 질감 + 큰 경계 + 0 근처 암부 + 1 넘는 명부. 알파도 일부 바꿉니다.
-[[nodiscard]] std::vector<Rgba32F> make_scene(const std::uint32_t width, const std::uint32_t height) {
-    std::vector<Rgba32F> pixels(static_cast<std::size_t>(width) * height);
+[[nodiscard]] negaflow::core::PixelBuffer make_scene(const std::uint32_t width, const std::uint32_t height) {
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height);
     for (std::uint32_t y = 0U; y < height; ++y) {
         for (std::uint32_t x = 0U; x < width; ++x) {
             const float u = static_cast<float>(x) / static_cast<float>(width - 1U);
@@ -81,7 +82,7 @@ void matches_cpu(
         expect(false, "local contrast kernels must be creatable");
         return;
     }
-    const std::vector<Rgba32F> source = make_scene(width, height);
+    const negaflow::core::PixelBuffer source = make_scene(width, height);
     GpuWorkingImage input{};
     GpuWorkingImage output{};
     if (GpuWorkingImage::upload(device, source.data(), width, height, width, input) !=
@@ -98,7 +99,7 @@ void matches_cpu(
             expect(false, "local contrast dispatch must succeed");
             continue;
         }
-        std::vector<Rgba32F> gpu_pixels(source.size());
+        negaflow::core::PixelBuffer gpu_pixels(source.size(), negaflow::core::Rgba32F{});
         if (output.download(device, gpu_pixels.data(), width) != GpuImageStatus::ok) {
             expect(false, "local contrast download must succeed");
             continue;

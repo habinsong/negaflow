@@ -245,6 +245,24 @@ RetainedUnpack& retained_unpack() noexcept {
 
 std::atomic<std::uint64_t> g_retained_bytes{0U};
 
+/// 반 크기 첫 화면을 허락하는 긴 변입니다. 첫 화면 상자는 표시 화소를 256 단위로 **올린** 값이라
+/// (`DevelopPreviewProxy.InteractiveDimensionStep`), 반 크기가 그 한 단계 안에서 모자라면 표시 크기와
+/// 거의 같습니다. 상자를 그대로 넘기면 4K 창(상자 3072)에서 24 MP 원본(반 크기 3000)이 72 화소가 모자라
+/// 원본 처리를 끝까지 기다렸습니다 — 이 기계 실측 첫 화면 700~870 ms. macOS 도 같은 값을 넘깁니다.
+[[nodiscard]] int half_size_first_preview_edge(const std::uint32_t first_box) noexcept {
+    constexpr std::uint32_t box_step = 256U;
+    const std::uint32_t bounded = std::min<std::uint32_t>(first_box, 65535U);
+    return static_cast<int>(bounded > box_step ? bounded - (box_step - 1U) : bounded);
+}
+
+/// 머리만 읽은 핸들이 X-Trans 인지. 상자를 끝없이 크게 물으면 반 크기는 언제나 모자라므로 남는 답은
+/// "선형 보간으로 빨리 낼 수 있는 배열"(X-Trans) 하나입니다. 처리한 뒤에는 LibRaw 가 배열을 지우므로
+/// 처리 전에만 묻습니다.
+[[nodiscard]] bool is_xtrans(const Api& functions, void* const handle) noexcept {
+    return functions.first_preview_possible != nullptr &&
+        functions.first_preview_possible(handle, std::numeric_limits<int>::max()) == 1;
+}
+
 struct FittedPreview final {
     std::uint32_t width{0U};
     std::uint32_t height{0U};
@@ -523,7 +541,7 @@ bool libraw_first_preview_possible(
         // 헤더만 읽습니다(크기 프로브와 같은 자리에서 멈춥니다).
         return handle.get() != nullptr && functions.open_wfile(handle.get(), path.c_str()) == 0 &&
             functions.first_preview_possible(
-                handle.get(), static_cast<int>(std::min<std::uint32_t>(maximum_dimension, 65535U))) == 1;
+                handle.get(), half_size_first_preview_edge(maximum_dimension)) == 1;
     } catch (...) {
         return false;
     }
@@ -707,8 +725,8 @@ LibRawDecodeResult decode_raw_with_libraw(
             return result;
         }
         // 사진을 넘기면 이 디코드를 끊습니다(macOS `negaflow_libraw_cancel`). LibRaw 는 unpack 의
-        // 디코더와 X-Trans 디모자이크의 타일 사이(`xtrans-parallel-rows.patch`)에서 이 표시를
-        // 봅니다 — 실측: RAF 원본 처리 1,174 ms 를 150 ms 에 끊으면 216 ms 에 돌아옵니다. 콜백은
+        // 디코더와 디모자이크의 타일 앞(`xtrans-parallel-tiles.patch`·`ahd-parallel-tiles.patch`)에서
+        // 이 표시를 봅니다 — 실측: RAF 원본 처리 1,174 ms 를 150 ms 에 끊으면 216 ms 에 돌아옵니다. 콜백은
         // 핸들보다 먼저 사라지도록 핸들 뒤에 둡니다.
         void* const cancel_target = handle.get();
         const auto cancel_handle = [&functions, cancel_target]() noexcept {
@@ -717,7 +735,7 @@ LibRawDecodeResult decode_raw_with_libraw(
             }
         };
         const std::stop_callback cancel_on_stop{stop_token, cancel_handle};
-        // 위 표시를 보지 않는 단계도 있습니다 — Bayer 의 AHD 보간은 LibRaw 의 진행 콜백만 보고 멈춥니다.
+        // 위 표시를 보지 않고 LibRaw 의 진행 콜백만 보는 단계도 있습니다.
         // 실기(2026-10-31): 52 MP CR2 의 정착 처리가 취소된 뒤에도 690 ms 를 더 돌아 다음 사진의 첫
         // 화면이 1.5 초 늦었습니다. 진행 콜백이 취소를 알리게 합니다. 취소가 없으면 늘 0 이라 결과는
         // 그대로입니다. 핸들을 남길 때는 이 함수의 stop_token 을 가리키지 않도록 먼저 떼고(아래), 그 밖의
@@ -740,6 +758,7 @@ LibRawDecodeResult decode_raw_with_libraw(
                 const_cast<std::stop_token*>(&stop_token));
         }
 
+        bool linear_demosaic = false;
         if (adopted != nullptr) {
             timer.route = "adopted";
         }
@@ -768,9 +787,11 @@ LibRawDecodeResult decode_raw_with_libraw(
                 functions.set_gamma(handle.get(), 0, 1.0F);
                 functions.set_gamma(handle.get(), 1, 1.0F);
             }
-            // 디지털 프리뷰만 선형 보간을 사용합니다. 음화는 프리뷰와 내보내기의
-            // 채널 값이 같도록 양쪽 모두 LibRaw 기본 보간을 유지합니다.
-            if (control.prefer_speed && !control.scene_linear_raw && functions.set_demosaic != nullptr) {
+            // 디지털 X-Trans 프리뷰만 선형 보간을 사용합니다(3 패스는 24 MP 한 장 처리에 0.7 초). 음화와
+            // 베이어 디지털은 프리뷰와 내보내기의 화소가 같도록 양쪽 모두 LibRaw 기본 보간을 유지합니다.
+            linear_demosaic = control.prefer_speed && !control.scene_linear_raw &&
+                functions.set_demosaic != nullptr && is_xtrans(functions, handle.get());
+            if (linear_demosaic) {
                 functions.set_demosaic(handle.get(), 0);
             }
 
@@ -927,11 +948,10 @@ LibRawDecodeResult decode_raw_with_libraw(
             }
         }
 
-        // macOS `negaflow_libraw_preview_mode`: 긴 변의 절반이 첫 화면 상자 이상이면 반 크기,
+        // macOS `negaflow_libraw_preview_mode`: 긴 변의 절반이 첫 화면 상자에 차면 반 크기,
         // X-Trans 는 선형 보간. 이 기계 실측으로 RAF 처리 1,207 ms 가 55 ms 가 됩니다. 빨리 만들
         // 길이 없으면(0) 여느 정착 디코드로 이어 갑니다.
-        const int first_edge = static_cast<int>(
-            std::min<std::uint32_t>(control.raw_first_preview_edge, 65535U));
+        const int first_edge = half_size_first_preview_edge(control.raw_first_preview_edge);
         result.provisional = wants_first && functions.preview_mode(handle.get(), first_edge) == 1;
 
         if (result.provisional) {
@@ -1030,10 +1050,9 @@ LibRawDecodeResult decode_raw_with_libraw(
         if (result.provisional && control.retain_unpacked_raw && observed) {
             functions.free_image(handle.get());
             (void)functions.preview_mode(handle.get(), 0);
-            // `preview_mode(0)` 은 보간을 LibRaw 기본으로 되돌립니다. 디지털 프리뷰는 처음에 선형
-            // 보간을 골랐으므로(아래 `prefer_speed`) 그대로 다시 겁니다 — 안 그러면 이어 쓴 정착이
-            // X-Trans 3 패스로 돌아 1.4 초가 됩니다(실측 X-T30 III).
-            if (control.prefer_speed && !control.scene_linear_raw && functions.set_demosaic != nullptr) {
+            // `preview_mode(0)` 은 보간을 LibRaw 기본으로 되돌립니다. 처음에 선형 보간을 골랐으면
+            // 그대로 다시 겁니다 — 이어 쓴 정착이 처음부터 푼 정착과 같습니다.
+            if (linear_demosaic) {
                 functions.set_demosaic(handle.get(), 0);
             }
             functions.recycle_datastream(handle.get());

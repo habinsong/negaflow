@@ -1,5 +1,6 @@
 #include "manual_negative_test_support.h"
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/core/negative_inversion.h"
 #include "negaflow/imaging/auto_negative_base_resolver.h"
 #include "negaflow/imaging/film_stock_base_resolver.h"
@@ -33,8 +34,8 @@ void expect(const bool condition, const char* const message) {
 }
 
 [[nodiscard]] bool images_equal(
-    const std::vector<negaflow::core::Rgba32F>& left,
-    const std::vector<negaflow::core::Rgba32F>& right) noexcept {
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) noexcept {
     if (left.size() != right.size()) {
         return false;
     }

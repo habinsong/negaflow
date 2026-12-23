@@ -95,6 +95,7 @@ public sealed partial class WorkspaceShellView : UserControl
         Microsoft.UI.WindowId? windowId = hostWindowId;
         WireFilesTab(PrintWorkspace.FilesTab);
         PrintWorkspace.ExportProgressChanged += OnExportProgressChanged;
+        PrintWorkspace.ExportFailuresChanged += OnExportFailuresChanged;
         PrintWorkspace.Filmstrip.FrameMenuRequested += OnFilmstripMenuRequested;
         PrintWorkspace.Initialize(state, nativeEngineStatus);
         if (thumbnails is not null)
@@ -174,6 +175,7 @@ public sealed partial class WorkspaceShellView : UserControl
             libraryHost.SelectionChanged += OnLibrarySelectionChanged;
             libraryHost.FrameEdited += OnLibraryFrameEdited;
             libraryHost.LibraryContentChanged += OnLibraryContentChanged;
+            libraryHost.LibraryRefreshed += OnLibraryRefreshed;
             state.SetActiveFrame(libraryHost.ActiveFrameId);
         }
         NativeEngineStatus nativeEngineStatus = nativeEngineStatusService.Probe();
@@ -185,6 +187,7 @@ public sealed partial class WorkspaceShellView : UserControl
         // macOS 는 `AppModel` 하나가 `showScannerControls` 와 스캐너 세션을 들고 라이브러리·
         // 현상 사이드바가 같은 `LibrarySourceSection` 을 냅니다. 두 벌을 만들면 현상뷰 쪽은
         // 아무도 열어 주지 않아 스캔 자리가 늘 비어 있습니다.
+        state.AttachScanSessionHost(scanSessionHost);
         LibraryWorkspace.AttachScanSessionHost(scanSessionHost);
         DevelopWorkspace.AttachScanSessionHost(scanSessionHost);
         if (thumbnails is not null)
@@ -219,6 +222,7 @@ public sealed partial class WorkspaceShellView : UserControl
         Toolbar.ExportRequested += OnToolbarExportRequested;
         // 현상뷰든 인화뷰든 내보내는 동안 위 막대에 같은 진행이 보입니다.
         DevelopWorkspace.ExportProgressChanged += OnExportProgressChanged;
+        DevelopWorkspace.ExportFailuresChanged += OnExportFailuresChanged;
         // 두 필름스트립의 우클릭 메뉴는 라이브러리가 들고 있는 그 하나를 그대로 씁니다.
         DevelopWorkspace.Filmstrip.FrameMenuRequested += OnFilmstripMenuRequested;
         Toolbar.ScannerCommandRequested += OnAppMenuCommandRequested;
@@ -308,6 +312,13 @@ public sealed partial class WorkspaceShellView : UserControl
         // 인화 미리보기는 현상뷰와 같은 그림이어야 합니다. macOS 는 프레임 관찰로 저절로
         // 따라오지만 WinUI 는 알려 주지 않으면 옛 그림에 멈춰 있습니다.
         PrintWorkspace.NotifyFrameEdited();
+    }
+
+    private void OnLibraryRefreshed(object? sender, LibraryRefreshSummary summary)
+    {
+        _ = sender;
+        Diagnostics.AppStatusMessage.Shared.Post(Localization.AppResources.FormatIntegers(
+            "libraryRefreshStatusFormat", "Text", summary.Imported, summary.Relinked, summary.Offline));
     }
 
     private void OnLibraryContentChanged(
@@ -554,6 +565,14 @@ public sealed partial class WorkspaceShellView : UserControl
         Toolbar.SetExportProgress(progress);
     }
 
+    private void OnExportFailuresChanged(
+        object? sender,
+        Negaflow.Shell.Develop.ExportFailureReport? report)
+    {
+        _ = sender;
+        Toolbar.SetExportFailures(report);
+    }
+
     private void OnQuickExportAvailabilityChanged(object? sender, EventArgs args)
     {
         _ = sender;
@@ -615,6 +634,8 @@ public sealed partial class WorkspaceShellView : UserControl
         Toolbar.ExportRequested -= OnToolbarExportRequested;
         DevelopWorkspace.ExportProgressChanged -= OnExportProgressChanged;
         PrintWorkspace.ExportProgressChanged -= OnExportProgressChanged;
+        DevelopWorkspace.ExportFailuresChanged -= OnExportFailuresChanged;
+        PrintWorkspace.ExportFailuresChanged -= OnExportFailuresChanged;
         DevelopWorkspace.Filmstrip.FrameMenuRequested -= OnFilmstripMenuRequested;
         PrintWorkspace.Filmstrip.FrameMenuRequested -= OnFilmstripMenuRequested;
         Toolbar.TitleBarInteractiveRegionsChanged -= OnToolbarTitleBarInteractiveRegionsChanged;
@@ -632,6 +653,7 @@ public sealed partial class WorkspaceShellView : UserControl
             libraryHost.SelectionChanged -= OnLibrarySelectionChanged;
             libraryHost.FrameEdited -= OnLibraryFrameEdited;
             libraryHost.LibraryContentChanged -= OnLibraryContentChanged;
+            libraryHost.LibraryRefreshed -= OnLibraryRefreshed;
         }
     }
 }

@@ -860,8 +860,13 @@ Load a scanner from Library to scan film.</value>
   <data name="developExportRunning.Text" xml:space="preserve"><value>Developing…</value></data>
   <data name="developExportSaveFailed.Text" xml:space="preserve"><value>Could not save the catalog.</value></data>
   <data name="developExportFolderFailed.Text" xml:space="preserve"><value>Could not use that folder.</value></data>
+  <data name="exportFailuresFormat.Text" xml:space="preserve"><value>Export Failures: %d</value><comment>Windows only: export failure button in the toolbar.</comment></data>
+  <data name="exportRetryFailed.Content" xml:space="preserve"><value>Retry Failed</value><comment>BatchExportLocalizedText.retryFailed</comment></data>
+  <data name="exportArtifactsFailed.Text" xml:space="preserve"><value>The photo was exported, but a file that goes beside it could not be written.</value><comment>Windows only: sidecar, original copy or MAIN copy failed.</comment></data>
   <data name="developExportCompleteFormat.Text" xml:space="preserve"><value>Exported %d×%d in %d ms</value></data>
   <data name="developExportFailedFormat.Text" xml:space="preserve"><value>Export failed: %@</value></data>
+  <data name="libraryRefreshStatusFormat.Text" xml:space="preserve"><value>Library refreshed: %d new · %d reconnected · %d offline</value><comment>AppLocalizedPhrase.libraryRefreshStatusFormat</comment></data>
+  <data name="sourceOfflineDevelopFormat.Text" xml:space="preserve"><value>Original file is missing: %@ — use Locate Original to reconnect it.</value><comment>AppLocalizedPhrase.sourceOfflineDevelopFormat</comment></data>
   <data name="developExportEngineFailedFormat.Text" xml:space="preserve"><value>The engine failed: %@</value></data>
   <data name="developExportBusy.Text" xml:space="preserve"><value>A develop is already running.</value></data>
   <data name="developExportNoResult.Text" xml:space="preserve"><value>The develop produced no result.</value></data>
@@ -905,6 +910,7 @@ Load a scanner from Library to scan film.</value>
   <data name="developPasteHelp.Value" xml:space="preserve"><value>Paste copied develop settings.</value></data>
   <data name="developPasteScope.Text" xml:space="preserve"><value>Paste Scope</value></data>
   <data name="developPasteScopeHelp.Value" xml:space="preserve"><value>Choose which develop settings to paste.</value></data>
+  <data name="relativeAdjustTitle.Text" xml:space="preserve"><value>Adjust Selected Photos Together</value><comment>AppLocalizedPhrase.relativeAdjustTitle</comment></data>
   <data name="developPasteScopeAll.Text" xml:space="preserve"><value>All Settings</value></data>
   <data name="developPasteScopeNone.Text" xml:space="preserve"><value>None</value></data>
   <data name="developScopeBase.Text" xml:space="preserve"><value>Base</value></data>
@@ -1030,6 +1036,7 @@ Load a scanner from Library to scan film.</value>
   <data name="scanNext.Content" xml:space="preserve"><value>Scan Next</value><comment>AppLocalizedPhrase.scanNext</comment></data>
   <data name="scanPluginApprovalTitle.Text" xml:space="preserve"><value>Scanner Plug-in Approval</value><comment>AppLocalizedPhrase.scannerPluginApprovalTitle</comment></data>
   <data name="scanPluginApprove.Content" xml:space="preserve"><value>Approve</value><comment>AppLocalizedPhrase.scannerPluginApprove</comment></data>
+  <data name="scannerPluginRevokeApproval.Content" xml:space="preserve"><value>Revoke Approval</value><comment>AppLocalizedPhrase.scannerPluginRevokeApproval</comment></data>
   <data name="scanPluginMissingBody.Text" xml:space="preserve"><value>Film scanners are provided as separate plug-ins for license separation. Once installed, you can scan here. For now, start developing with image import.</value><comment>AppLocalizedPhrase.scannerPluginMissingBody</comment></data>
   <data name="scanPluginMissingTitle.Text" xml:space="preserve"><value>No scanner plug-in is installed.</value><comment>AppLocalizedPhrase.scannerPluginMissingTitle</comment></data>
   <data name="scanPreview.Content" xml:space="preserve"><value>Preview</value><comment>AppLocalizedPhrase.preview</comment></data>
@@ -1101,6 +1108,7 @@ Load a scanner from Library to scan film.</value>
   <data name="scanRemoveFrame.Text" xml:space="preserve"><value>Remove Frame</value><comment>AppLocalizedPhrase.flatbedRemoveFrame</comment></data>
   <data name="libraryNewSmartCollection.Content" xml:space="preserve"><value>New Smart Collection</value><comment>AppLocalizedPhrase.libraryNewSmartCollection</comment></data>
   <data name="librarySaveCurrentSearch.Content" xml:space="preserve"><value>Save Current Search</value><comment>AppLocalizedPhrase.librarySaveCurrentSearch</comment></data>
+  <data name="libraryUpdateStoredSearch.Content" xml:space="preserve"><value>Update with Current Search</value><comment>AppLocalizedPhrase.libraryUpdateStoredSearch</comment></data>
   <data name="librarySavedSearches.Text" xml:space="preserve"><value>Saved Searches</value><comment>AppLocalizedPhrase.librarySavedSearches</comment></data>
   <data name="librarySearchName.Text" xml:space="preserve"><value>Search Name</value><comment>AppLocalizedPhrase.librarySearchName</comment></data>
   <data name="librarySmartCollections.Text" xml:space="preserve"><value>Smart Collections</value><comment>AppLocalizedPhrase.librarySmartCollections</comment></data>

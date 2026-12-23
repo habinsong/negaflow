@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Negaflow.Shell.Views.Controls.ExportFailureIndicator"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    VerticalAlignment="Center"
+    Visibility="Collapsed">
+    <Button
+        x:Name="FailureButton"
+        AutomationProperties.AutomationId="negaflow.export.failures"
+        Style="{StaticResource NegaflowToolbarActionButtonStyle}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+            <FontIcon
+                FontSize="13"
+                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                Glyph="&#xE7BA;" />
+            <TextBlock
+                x:Name="TitleText"
+                VerticalAlignment="Center"
+                AutomationProperties.LiveSetting="Assertive"
+                FontSize="12"
+                FontWeight="SemiBold" />
+        </StackPanel>
+        <Button.Flyout>
+            <Flyout x:Name="FailureFlyout" Placement="BottomEdgeAlignedLeft">
+                <StackPanel Width="320" Spacing="12">
+                    <ScrollViewer MaxHeight="280">
+                        <StackPanel x:Name="ItemList" Spacing="8" />
+                    </ScrollViewer>
+                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                        <Button
+                            x:Name="DismissButton"
+                            AutomationProperties.AutomationId="negaflow.export.failures.dismiss"
+                            Click="OnDismissClick" />
+                        <Button
+                            x:Name="RetryButton"
+                            AutomationProperties.AutomationId="negaflow.export.failures.retry"
+                            Click="OnRetryClick"
+                            Style="{StaticResource AccentButtonStyle}" />
+                    </StackPanel>
+                </StackPanel>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

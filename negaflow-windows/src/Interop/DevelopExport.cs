@@ -78,7 +78,22 @@ public sealed class DevelopExportRequest
 
     /// <summary>이 프레임의 채널 밀도 범위 모양을 재서 결과로 돌려 달라고 요청합니다(롤 교정의 재료).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool MeasureRangeShape { get; init; }
+    public bool MeasureRangeShape
+    {
+        get => measureRangeShape;
+        init => measureRangeShape = value;
+    }
+
+    private bool measureRangeShape;
+
+    /// <summary>채널 범위 모양을 재지 않는 같은 요청입니다. 정착 전 첫 화면이 씁니다.</summary>
+    public DevelopExportRequest WithoutRangeShape()
+    {
+        if (!measureRangeShape) { return this; }
+        DevelopExportRequest copy = (DevelopExportRequest)MemberwiseClone();
+        copy.measureRangeShape = false;
+        return copy;
+    }
 
     public bool AutoLevels { get; init; }
 
@@ -232,7 +247,7 @@ public sealed class DevelopExportRequest
     /// </summary>
     /// <remarks>
     /// <see cref="OutputLongEdge"/> 는 <b>다 만든 뒤</b> 줄이는 상한이고 이것은 <b>풀 때</b>
-    /// 의 상한입니다. macOS 는 판을 만들 때
+    /// 의 상한입니다. 네거티브 베이스는 줄이기 전, 화면의 정착과 같은 입력에서 잽니다. macOS 는 판을 만들 때
     /// <c>ExportDevelopedFrameRenderer.proxyInputLongEdge(outputLongEdge:…)</c> 로 이 값을
     /// 구해 <c>prepareForPrintComposite(_:proxyLongEdge:)</c> 에 넘깁니다 — 콘택트 시트 한
     /// 칸이 268 px 인데 5136x3543 을 통째로 푸는 일이 맥에는 없는 이유입니다.

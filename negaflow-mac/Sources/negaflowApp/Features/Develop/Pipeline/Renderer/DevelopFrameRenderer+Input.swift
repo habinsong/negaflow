@@ -36,9 +36,26 @@ extension DevelopFrameRenderer {
         }
     }
 
+    /// 화면의 정착 패스가 재는 것과 같은 베이스. 한 번도 열지 않은 사진을 내보낼 때 쓴다 — 내보내는
+    /// 크기에서 재면 같은 사진이 콘택트 시트·축소본·원본 크기마다 다른 색이 된다.
+    static func settledBase(for snapshot: DevelopFrameSnapshot) throws -> FilmBase? {
+        try autoreleasepool {
+            let engine = ChromabaseEngine()
+            guard let input = try resolveRenderInput(snapshot, engine: engine, context: renderContext()) else {
+                throw loadError(for: snapshot)
+            }
+            return developBase(for: snapshot, input: input.image, engine: engine,
+                               analysisRegion: AnalysisRegion(transform: snapshot.imageTransform,
+                                                              imageSize: input.image.extent.size))
+        }
+    }
+
     struct RenderInput {
         let image: CIImage
         let generatedPreviewRaw: DevelopFramePreviewRaw?
+        /// `image` 를 줄여 만든 원래의 정착 입력. 베이스 측정은 화상 크기에 따라 답이 달라지므로(실측
+        /// 카메라 RAW 51장 중 16장이 1% 넘게, 넷은 5% 넘게) 정착과 같은 화상에서 잰다.
+        var settledImage: CIImage? = nil
     }
 
     /// 입력을 못 구한 이유를 가른다. cleaned raw 를 기다리는 중이면 실패가 아니라 보류다 —
@@ -83,7 +100,7 @@ extension DevelopFrameRenderer {
                 context: rawProxyContext(usesLinearSRGB: full.usesLinearSRGB),
                 extendedRange: snapshot.params.isDigitalSource == true
             ) {
-                return RenderInput(image: ciImage(from: proxy), generatedPreviewRaw: proxy)
+                return RenderInput(image: ciImage(from: proxy), generatedPreviewRaw: proxy, settledImage: fullImage)
             }
         }
         if !snapshot.requiresCleanedRaw, let source = snapshot.inputGammaPreviewSource,
@@ -171,11 +188,29 @@ extension DevelopFrameRenderer {
         )
     }
 
+    /// 정착 입력은 어느 경로로 오든 같은 디코드를 쓴다. ImageIO 축소로 만들면 세션 디코드와 화소가
+    /// 달라, 같은 사진의 베이스가 여는 순서에 따라 최대 2.4% 갈렸다.
+    private static func settledPreviewSession(
+        for snapshot: DevelopFrameSnapshot, cleanedRawURL: URL?
+    ) -> ImagePreviewSession? {
+        guard snapshot.proxyMaxDimension >= fullMaxDimension - 0.5 else { return nil }
+        let rendering = ImageLoader.RAWRendering.forDigitalSource(
+            snapshot.params.isDigitalSource, filmType: snapshot.filmType)
+        if let cleanedRawURL {
+            return ImagePreviewSession(url: cleanedRawURL, inputGamma: .automatic, rawRendering: rendering,
+                                       applyOrientation: false, interpretInputGamma: false)
+        }
+        guard ImagePreviewSession.canShareDecode(snapshot.rawScanURL, rawRendering: rendering) else { return nil }
+        return ImagePreviewSession(url: snapshot.rawScanURL, inputGamma: snapshot.params.inputGamma,
+                                   rawRendering: rendering, applyOrientation: snapshot.sourceKind == .importedFile)
+    }
+
     private static func resolvePreviewInput(
         _ snapshot: DevelopFrameSnapshot,
         cleanedRawURL: URL?
     ) throws -> ImageLoader.PreviewImage? {
-        if let session = snapshot.inputPreviewSession,
+        if let session = snapshot.inputPreviewSession
+            ?? settledPreviewSession(for: snapshot, cleanedRawURL: cleanedRawURL),
            session.url == (cleanedRawURL ?? snapshot.rawScanURL),
            let preview = try session.preview(maxDimension: snapshot.proxyMaxDimension) {
             return preview

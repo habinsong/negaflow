@@ -76,6 +76,12 @@ public sealed partial class LibraryCollectionsPanel : UserControl
             LibraryStoredSearchKind.SavedSearch,
             "librarySavedSearches",
             "\uE721");
+        // 되돌리기로 사라진 항목을 계속 고른 것으로 두면 이름 변경·삭제가 없는 것을 가리킵니다.
+        if (!rows.Any(row => row.Id == (selectedStoredSearchId ?? selectedCollectionId)))
+        {
+            selectedStoredSearchId = null;
+            selectedCollectionId = null;
+        }
         isSynchronizing = true;
         try
         {
@@ -90,10 +96,30 @@ public sealed partial class LibraryCollectionsPanel : UserControl
         {
             isSynchronizing = false;
         }
-        CollectionRenameButton.IsEnabled = selectedCollectionId is not null;
-        CollectionDeleteButton.IsEnabled =
-            selectedCollectionId is not null || selectedStoredSearchId is not null;
+        ShowSelectionActions();
     }
+
+    /// <summary>
+    /// 고른 항목에 할 수 있는 일만 켭니다. 조건 갱신은 지금 필터가 저장된 조건과 다를 때만
+    /// 누를 수 있습니다.
+    /// </summary>
+    public void ShowSelectionActions()
+    {
+        bool hasSelection = selectedCollectionId is not null || selectedStoredSearchId is not null;
+        CollectionRenameButton.IsEnabled = hasSelection;
+        CollectionDeleteButton.IsEnabled = hasSelection;
+        LibraryStoredSearchSnapshot? stored = SelectedStoredSearch();
+        StoredSearchUpdateButton.Visibility =
+            stored is null ? Visibility.Collapsed : Visibility.Visible;
+        StoredSearchUpdateButton.IsEnabled =
+            stored is not null && currentQuery is not null && currentQuery() != stored.Query;
+    }
+
+    private LibraryStoredSearchSnapshot? SelectedStoredSearch() =>
+        selectedStoredSearchId is not { } searchId
+            ? null
+            : libraryHost?.StoredSearches.FirstOrDefault(search =>
+                string.Equals(search.Id, searchId, StringComparison.Ordinal));
 
     /// <summary>고른 묶음이 격자를 좁힙니다. "전체 보기" 는 좁히지 않습니다.</summary>
     public IReadOnlyList<LibraryFrameListItem> Apply(IReadOnlyList<LibraryFrameListItem> items)
@@ -116,6 +142,9 @@ public sealed partial class LibraryCollectionsPanel : UserControl
     {
         SetButtonText(CollectionRenameButton, AppResources.Get("libraryRename", "Content"));
         SetButtonText(CollectionDeleteButton, AppResources.Get("libraryDelete", "Content"));
+        SetButtonText(
+            StoredSearchUpdateButton,
+            AppResources.Get("libraryUpdateStoredSearch", "Content"));
         string name = AppResources.Get("libraryCollectionName", "Text");
         CollectionNameBox.PlaceholderText = name;
         AutomationProperties.SetName(CollectionNameBox, name);
@@ -187,15 +216,12 @@ public sealed partial class LibraryCollectionsPanel : UserControl
         }
         selectedCollectionId = row.IsStoredSearch ? null : row.Id;
         selectedStoredSearchId = row.IsStoredSearch ? row.Id : null;
-        CollectionRenameButton.IsEnabled = selectedCollectionId is not null;
-        CollectionDeleteButton.IsEnabled = row.Id is not null;
+        ShowSelectionActions();
         if (row.Id is not null)
         {
             CollectionNameBox.Text = row.Name;
         }
-        if (row.IsStoredSearch &&
-            libraryHost?.StoredSearches.FirstOrDefault(search =>
-                string.Equals(search.Id, row.Id, StringComparison.Ordinal)) is { } stored)
+        if (SelectedStoredSearch() is { } stored)
         {
             // 저장한 조건을 그대로 겁니다 — 고른 것과 걸리는 것이 갈라지면 안 됩니다.
             StoredQueryApplied?.Invoke(this, stored.Query);
@@ -249,11 +275,32 @@ public sealed partial class LibraryCollectionsPanel : UserControl
     {
         _ = sender;
         _ = args;
-        if (libraryHost is null || selectedCollectionId is not { } collectionId)
+        if (libraryHost is null)
         {
             return;
         }
-        _ = libraryHost.RenameCollection(collectionId, CollectionNameBox.Text);
+        if (selectedStoredSearchId is { } searchId)
+        {
+            _ = libraryHost.RenameStoredSearch(searchId, CollectionNameBox.Text);
+        }
+        else if (selectedCollectionId is { } collectionId)
+        {
+            _ = libraryHost.RenameCollection(collectionId, CollectionNameBox.Text);
+        }
+        Rebuild();
+    }
+
+    private void OnUpdateStoredSearchClicked(object sender, RoutedEventArgs args)
+    {
+        _ = sender;
+        _ = args;
+        if (libraryHost is null ||
+            currentQuery is null ||
+            selectedStoredSearchId is not { } searchId)
+        {
+            return;
+        }
+        _ = libraryHost.UpdateStoredSearch(searchId, currentQuery());
         Rebuild();
     }
 

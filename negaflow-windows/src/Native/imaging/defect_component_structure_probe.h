@@ -57,7 +57,7 @@ inline constexpr std::array<Direction, 8U> thin_directions{{
 
 // 한 방향으로 걸으며 처음 만나는 성한 화소를 냅니다. 가장자리를 넘으면 답하지 않습니다.
 [[nodiscard]] std::optional<ClearSample> nearest_clear(
-    const std::vector<negaflow::core::Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     int width,
     int height,
@@ -70,7 +70,7 @@ inline constexpr std::array<Direction, 8U> thin_directions{{
 // 끝점이 구조선(모서리·경계) 위에 있는지의 세기입니다. 진행 방향의 수직으로 세 걸음까지
 // 훑어 색이 얼마나 갈리는지 봅니다 - 갈릴수록 구조선입니다.
 [[nodiscard]] float ridge_support(
-    const std::vector<negaflow::core::Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     int width,
     int height,

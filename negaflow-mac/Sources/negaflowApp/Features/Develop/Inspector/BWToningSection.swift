@@ -87,6 +87,7 @@ struct BWToningSection: View {
                 )
             }
             ResettableSlider(value: value, in: 0...360, resetValue: 0)
+                .accessibilityLabel(title)
         }
     }
 

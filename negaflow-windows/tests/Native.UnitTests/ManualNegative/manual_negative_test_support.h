@@ -3,6 +3,7 @@
 /* 수동 네거티브 현상 suite 가 공유하는 fixture 와 선언입니다. */
 
 #include "negaflow/core/pixel.h"
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/manual_negative_developer.h"
 
 #include <array>
@@ -21,8 +22,8 @@ void expect(bool condition, const char* message);
     const negaflow::core::Rgba32F& right) noexcept;
 
 [[nodiscard]] bool images_equal(
-    const std::vector<negaflow::core::Rgba32F>& left,
-    const std::vector<negaflow::core::Rgba32F>& right) noexcept;
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) noexcept;
 
 // 합성 프레임들입니다. 자동 베이스 판정이 어느 경로로 가는지 보려면 서로 다른
 // 가장자리·띠·장면 배치가 필요합니다.

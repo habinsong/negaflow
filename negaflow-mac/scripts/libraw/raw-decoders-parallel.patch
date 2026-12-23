@@ -1,11 +1,11 @@
 diff --git a/src/decoders/decoders_dcraw.cpp b/src/decoders/decoders_dcraw.cpp
-index d293c23..4373785 100644
+index f5b2833..63f7ec8 100644
 --- a/src/decoders/decoders_dcraw.cpp
 +++ b/src/decoders/decoders_dcraw.cpp
 @@ -1,3 +1,4 @@
 +// Modifications by the Negaflow project (2026), distributed under CDDL-1.0.
  /* -*- C++ -*-
-  * Copyright 2019-2025 LibRaw LLC (info@libraw.org)
+  * Copyright 2019-2026 LibRaw LLC (info@libraw.org)
   *
 @@ -540,6 +541,11 @@ ushort *LibRaw::ljpeg_row_unrolled(int jrow, struct jhead *jh)
    return row[2];
@@ -18,11 +18,11 @@ index d293c23..4373785 100644
 +
  void LibRaw::lossless_jpeg_load_raw()
  {
-   int jwide, jhigh, jrow, jcol, val, jidx, i, j, row = 0, col = 0;
-@@ -560,6 +566,34 @@ void LibRaw::lossless_jpeg_load_raw()
-   if (jh.clrs == 4 && jwide >= raw_width * 2)
-     jhigh *= 2;
+   int jwide, jrow, jcol, val, jidx, i, j, row = 0, col = 0;
+@@ -556,6 +562,33 @@ void LibRaw::lossless_jpeg_load_raw()
+     throw LIBRAW_EXCEPTION_IO_CORRUPT;
  
+   jwide = jh.wide * jh.clrs;
 +  /* A plain scan - one Huffman table for every component, predictor 1, no restart interval,
 +     no sRAW, rows in order - is decoded on every core and gives the same raw_image as the
 +     loop below. For anything else, or any sign of damage, it returns 0 and the loop runs from
@@ -50,11 +50,10 @@ index d293c23..4373785 100644
 +      ifp->seek(scan_start, SEEK_SET);
 +    }
 +  }
-+
    
    try
    {
-@@ -868,6 +902,11 @@ void LibRaw::nikon_read_curve()
+@@ -864,6 +897,11 @@ void LibRaw::nikon_read_curve()
      read_shorts(curve, max = csize);
  }
  
@@ -66,7 +65,7 @@ index d293c23..4373785 100644
  void LibRaw::nikon_load_raw()
  {
    static const uchar nikon_tree[][32] = {
-@@ -913,6 +952,21 @@ void LibRaw::nikon_load_raw()
+@@ -909,6 +947,21 @@ void LibRaw::nikon_load_raw()
    huff = make_decoder(nikon_tree[tree]);
    fseek(ifp, data_offset, SEEK_SET);
    getbits(-1);
@@ -88,7 +87,7 @@ index d293c23..4373785 100644
    try
    {
      for (min = row = 0; row < height; row++)
-@@ -1385,18 +1439,15 @@ void LibRaw::sony_arw_load_raw()
+@@ -1381,18 +1434,15 @@ void LibRaw::sony_arw_load_raw()
  
  void LibRaw::sony_arw2_load_raw()
  {
@@ -116,7 +115,7 @@ index d293c23..4373785 100644
        {
          max = 0x7ff & (val = sget4(dp));
          min = 0x7ff & val >> 11;
-@@ -1486,6 +1537,43 @@ void LibRaw::sony_arw2_load_raw()
+@@ -1482,6 +1532,43 @@ void LibRaw::sony_arw2_load_raw()
              RAW(row, col) = curve[pix[i] << 1];
          col -= col & 1 ? 1 : 31;
        }

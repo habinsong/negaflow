@@ -53,6 +53,7 @@ struct LibraryQueryContext: Equatable, Sendable {
         }
         let profileGroups = Dictionary(grouping: scannerProfiles, by: \.id)
 
+        var folderPaths = SourceFolderPathResolver()
         let facts = frames.map { frame -> LibraryFrameQueryFacts in
             let roll = rollIndex.rollByFrameID[frame.id]
             let profile = profileResolution(for: frame, groups: profileGroups)
@@ -66,9 +67,7 @@ struct LibraryQueryContext: Equatable, Sendable {
                 frame.sourceMetadata,
                 overlay: frame.appMetadataOverlay
             )
-            let folderPath = LibraryPresentation.normalizedFolderPath(
-                LibraryPresentation.folderURL(for: frame)
-            )
+            let folderPath = folderPaths.path(for: frame)
             let displayNames = searchLanguages.map { frame.displayName(language: $0) }
             let filmNames = [frame.filmType.rawValue, frame.filmType.displayName]
                 + searchLanguages.map { frame.filmType.displayName(language: $0) }

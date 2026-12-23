@@ -422,6 +422,12 @@ public sealed partial class LibraryDocument : IDisposable
         LibraryStoredQuery query)
         => organization.CreateStoredSearch(name, kind, query);
 
+    public bool RenameStoredSearch(string searchId, string name)
+        => organization.RenameStoredSearch(searchId, name);
+
+    public bool UpdateStoredSearch(string searchId, LibraryStoredQuery query)
+        => organization.UpdateStoredSearch(searchId, query);
+
     public bool DeleteStoredSearch(string searchId)
         => organization.DeleteStoredSearch(searchId);
 

@@ -25,28 +25,27 @@ third-party native binaries ship alongside the engine:
 
 ## 1. Microsoft Windows App SDK (WinUI 3)
 
-- Packages: `Microsoft.WindowsAppSDK.Runtime` 1.8.260710003,
-  `Microsoft.WindowsAppSDK.WinUI` 1.8.260709004, and their pinned transitive
-  packages `Microsoft.WindowsAppSDK.Base` 1.8.251216001,
-  `Microsoft.WindowsAppSDK.Foundation` 1.8.260709000,
-  `Microsoft.WindowsAppSDK.InteractiveExperiences` 1.8.260708001,
-  `Microsoft.WindowsAppSDK.AI` 1.8.79,
-  `Microsoft.WindowsAppSDK.DWrite` 1.8.25122902,
-  `Microsoft.WindowsAppSDK.ML` 1.8.2197,
-  `Microsoft.WindowsAppSDK.Widgets` 1.8.251231004.
+- Packages, all at version 2.7.2: `Microsoft.WindowsAppSDK.Runtime`,
+  `Microsoft.WindowsAppSDK.WinUI`, and their pinned transitive packages
+  `Microsoft.WindowsAppSDK.Base`, `Microsoft.WindowsAppSDK.Foundation`,
+  `Microsoft.WindowsAppSDK.InteractiveExperiences`, `Microsoft.WindowsAppSDK.AI`,
+  `Microsoft.WindowsAppSDK.DWrite`, `Microsoft.WindowsAppSDK.ML`,
+  `Microsoft.WindowsAppSDK.Search`, `Microsoft.WindowsAppSDK.Widgets`.
+  `Microsoft.WindowsAppSDK.ML` also brings `Microsoft.Windows.AI.MachineLearning`
+  2.5.103, which carries its own Windows ML Runtime terms.
 - License: **MICROSOFT SOFTWARE LICENSE TERMS, MICROSOFT WINDOWS APP SDK**
   (proprietary; not an open-source license).
 - Redistribution basis: Section 3(a)(i) of those terms states that files
   binplaced with the application by the Windows App SDK NuGet package are
   permitted to be redistributed, for both framework-dependent and self-contained
   deployment. The installer also chains the Microsoft-signed
-  `WindowsAppRuntime.msix` (1.8) produced by the MSIX build under `Dependencies\`.
+  `WindowsAppRuntime.msix` (2.7.2) produced by the MSIX build under `Dependencies\`.
 - Obligation: the full license terms must accompany the distribution. The
   canonical text ships inside each package as `license.txt`; `scripts/build-release.ps1`
   copies the license files from the restored NuGet package directories into
   `licenses\nuget\` in the installer payload so that the shipped text matches
   the shipped binaries.
-- Reference: <https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/1.8.260709004/License>
+- Reference: <https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.7.2/License>
 
 Note that these terms also carry data-collection provisions (Section 2). The
 current shell does not enable Windows App SDK telemetry features, but this must
@@ -54,7 +53,7 @@ be re-checked before release.
 
 ## 2. Microsoft Edge WebView2, NOT redistributed
 
-- Package: `Microsoft.Web.WebView2` 1.0.3179.45 (transitive, via WinUI).
+- Package: `Microsoft.Web.WebView2` 1.0.3719.77 (transitive, via WinUI).
 - License: **BSD 3-Clause**.
 - **Status: excluded from the distribution.** The shell contains no reference to
   WebView2 and renders no web content. The WinUI package graph used to binplace
@@ -122,13 +121,13 @@ matters here.
 
 | Package | Version | License | Shipped payload |
 |---|---|---|---|
-| `Microsoft.Data.Sqlite.Core` | 10.0.10 | MIT | `Microsoft.Data.Sqlite.dll` |
+| `Microsoft.Data.Sqlite.Core` | 10.0.16 | MIT | `Microsoft.Data.Sqlite.dll` |
 | `SQLitePCLRaw.config.e_sqlite3` | 3.0.5 | Apache-2.0 | `SQLitePCLRaw.batteries_v2.dll` |
 | `SQLitePCLRaw.provider.e_sqlite3` | 3.0.5 | Apache-2.0 | `SQLitePCLRaw.provider.e_sqlite3.dll` |
 | `SQLitePCLRaw.core` | 3.0.5 | Apache-2.0 | `SQLitePCLRaw.core.dll` |
 | `SourceGear.sqlite3` | 3.53.4 | Public Domain | `runtimes\win-x64\native\e_sqlite3.dll`, `runtimes\win-arm64\native\e_sqlite3.dll` |
 | `System.Numerics.Tensors` | 9.0.0 | MIT | `System.Numerics.Tensors.dll` (transitive) |
-| `.NET Runtime (self-contained)` | 10.0 | MIT | `coreclr.dll`, `hostfxr.dll`, `System.*.dll` |
+| `.NET Runtime (self-contained)` | 10.0.16 | MIT | `coreclr.dll`, `hostfxr.dll`, `System.*.dll` |
 
 - **MIT** (`Microsoft.Data.Sqlite.Core`, `System.Numerics.Tensors`, and the
   self-contained `.NET 10` runtime): the licence text and copyright notice
@@ -197,17 +196,21 @@ directly so inversion precedes the camera color matrix.
 
 | Component | Version | License | Shipped payload |
 |---|---|---|---|
-| LibRaw | 0.22.2+df226ea | **LGPL-2.1** or **CDDL-1.0** (dual; we distribute under CDDL-1.0) | `libraw.dll` |
+| LibRaw | 0.23.0-snapshot202611+3ad55c3 | **LGPL-2.1** or **CDDL-1.0** (dual; we distribute under CDDL-1.0) | `libraw.dll` |
 | Microsoft OpenMP runtime | 14.51.36231 (VC++ 2015-2022 redistributable) | Microsoft Visual C++ Redistributable licence (redistributable component) | `vcomp140.dll` |
 
-- Upstream source: <https://github.com/LibRaw/LibRaw/archive/df226ea4178ccd74245f4f13c23adddfa01411c9.tar.gz>
-- Upstream SHA-256: `06a37602a3f80b3e309e7ce704e6bb277c8298e162cde81e925a784ddf0fce21`
-- **This is a pinned upstream commit, not a tagged release.** The newest tagged
-  release, 0.22.2, lists ILCE-7M2/7M3/7M4 but not ILCE-7M5, so a real Sony A7 V
+- Upstream source: <https://github.com/LibRaw/LibRaw/archive/3ad55c348d23749079256c010193b1341343cbf9.tar.gz>
+- Upstream SHA-256: `5ac3144299695d4cf2ae5092e08152425ce6fa6bc195c0fa96d40a18637b046d`
+- **This is a pinned upstream commit, not a tagged release.** The tagged 0.22
+  releases list ILCE-7M2/7M3/7M4 but not ILCE-7M5, so a real Sony A7 V
   file did not open at all. Upstream master carries that camera and libraw.org
   publishes no snapshot tarball, so the pin is the GitHub archive of commit
-  `df226ea4178ccd74245f4f13c23adddfa01411c9` (2026-08-18). The archive was
-  downloaded twice and produced the same SHA-256.
+  `3ad55c348d23749079256c010193b1341343cbf9` (2026-12-20).
+- The Nikon HE/HE* decoder that upstream added in snapshot 202611 is **not** in
+  `libraw.dll`. The format is JPEG XS, whose essential patents are licensed for
+  royalties through a pool (<https://www.jpegxspool.com/>).
+  [`scripts/libraw/nikon-he-disabled.patch`](scripts/libraw/nikon-he-disabled.patch)
+  keeps those files unsupported, as before.
 - Build recipe: [`scripts/build-libraw.ps1`](scripts/build-libraw.ps1). It pins the
   URL and hash above, builds with the `Makefile.msvc` that ships in the LibRaw
   source, and verifies that the required C API entry points negaflow resolves are
@@ -217,12 +220,15 @@ directly so inversion precedes the camera color matrix.
 - Built with `/openmp` and a static C runtime (`/MT`). Microsoft's OpenMP
   runtime, `vcomp140.dll`, is copied from the installed Visual C++ redistributable
   directory and shipped beside `libraw.dll`.
-- Three LibRaw files are modified under CDDL-1.0. The patches in
-  [`scripts/libraw/`](scripts/libraw/) keep X-Trans tiles in serial order while
-  parallelizing rows inside each tile, with LibRaw's own `checkCancel()` between
-  tiles so a cancelled preview stops early, and run the green-bounds pass before
-  the tiles in groups of rows that do not touch each other
-  (`src/demosaic/xtrans_demosaic.cpp`); parallelize the output bitmap copy
+- Eight LibRaw files are modified under CDDL-1.0. Besides the HE patch above, the patches in
+  [`scripts/libraw/`](scripts/libraw/) give each thread one X-Trans tile from
+  start to end, with LibRaw's own `checkCancel()` before each tile so a cancelled
+  preview stops early, and run the green-bounds pass before the tiles in groups of
+  rows that do not touch each other (`src/demosaic/xtrans_demosaic.cpp`); make
+  Bayer tiles 128 pixels wide and hand them out one by one with the same cancel
+  check (`libraw/libraw_const.h`, `src/demosaic/ahd_demosaic.cpp`); keep the two
+  sensor rows of a half-size output row on one thread
+  (`src/preprocessing/raw2image.cpp`); parallelize the output bitmap copy
   (`src/postprocessing/mem_image.cpp`); and hand plain lossless JPEG (CR2) and
   Nikon NEF scans to the bridge's parallel Huffman decoders and decode Sony ARW2
   rows in parallel after reading the frame at once
@@ -232,11 +238,12 @@ directly so inversion precedes the camera color matrix.
   CR2, NEF and ARW files and for damaged copies of them, and unpacking took
   43-195 ms instead of 245-1020 ms for CR2, 15-62 ms instead of 90-401 ms for
   NEF and 20 ms instead of 100 ms for ARW.
-  On four tested RAW files, the patched DLL matches the unpatched serial build
-  bit for bit. The former parallel X-Trans build differed from the serial result.
-  On the Windows validation PC, the minimum of three decode runs changed from
-  5.2 to 3.7 seconds for RAF and 1.81 to 1.50 seconds for ARW; NEF stayed at
-  1.03 seconds. These are decoder timings, not whole-app export timings.
+  The X-Trans, Bayer and half-size patches keep the pixels of an unpatched serial
+  build bit for bit. On the Windows validation PC they gave the same pixels as the
+  DLL before them for 14 RAW files in film and digital colour, and
+  `dcraw_process()` took 680 ms instead of 970 ms for a 24 MP RAF, 208 ms instead
+  of 344 ms for CR2, 65 ms instead of 157-172 ms for 12 MP NEF and 237 ms instead
+  of 365 ms for ARW. These are decoder timings, not whole-app timings.
 - `native-preview-bridge.cpp` (Negaflow contributors, CDDL-1.0) is linked into
   `libraw.dll`, as on macOS. It is the same source as
   `negaflow-mac/scripts/libraw/native-preview-bridge.cpp` with Windows export
@@ -374,7 +381,7 @@ This product includes DNG technology under license by Adobe.
 `scripts/build-release.ps1` builds the shell `--self-contained true` (bundling the
 .NET 10 runtime libraries under the MIT license above) with
 `WindowsAppSDKSelfContained=false`, and includes the Microsoft-signed
-`WindowsAppRuntime.msix` (1.8) inside the NSIS installer so that
+`WindowsAppRuntime.msix` (2.7.2) inside the NSIS installer so that
 `package-registration.ps1` can register the framework dependency for the current
 user before registering the application manifest.
 

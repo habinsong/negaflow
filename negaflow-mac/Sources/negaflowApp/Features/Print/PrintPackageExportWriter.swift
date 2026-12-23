@@ -215,6 +215,7 @@ enum PrintPackageExportWriter {
                 options: request.options,
                 outputProfile: printerOutputProfile
             )
+            ChromabaseEngine.releaseRenderCaches()
             progress(pageIndex + 1, pages.count)
         }
 

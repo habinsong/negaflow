@@ -1,5 +1,8 @@
 #include "negaflow/imaging/mipmap_downsampler.h"
 
+#include "negaflow/core/float4.h"
+#include "negaflow/core/parallel_rows.h"
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/kernel_accelerator.h"
 
 #include <algorithm>
@@ -12,7 +15,7 @@ namespace {
 struct Level final {
     std::uint32_t width{0U};
     std::uint32_t height{0U};
-    std::vector<negaflow::core::Rgba32F> pixels;
+    negaflow::core::PixelBuffer pixels;
 };
 
 [[nodiscard]] Level halve(
@@ -24,28 +27,35 @@ struct Level final {
     level.width = std::max(1U, parent_width / 2U);
     level.height = std::max(1U, parent_height / 2U);
     level.pixels.resize(static_cast<std::size_t>(level.width) * level.height);
-    for (std::uint32_t y = 0U; y < level.height; ++y) {
-        for (std::uint32_t x = 0U; x < level.width; ++x) {
-            const std::uint32_t sx = std::min(x * 2U, parent_width - 1U);
-            const std::uint32_t sy = std::min(y * 2U, parent_height - 1U);
-            const std::uint32_t sx1 = std::min(sx + 1U, parent_width - 1U);
-            const std::uint32_t sy1 = std::min(sy + 1U, parent_height - 1U);
-            const negaflow::core::Rgba32F a =
-                parent[(static_cast<std::size_t>(sy) * parent_stride) + sx];
-            const negaflow::core::Rgba32F b =
-                parent[(static_cast<std::size_t>(sy) * parent_stride) + sx1];
-            const negaflow::core::Rgba32F c =
-                parent[(static_cast<std::size_t>(sy1) * parent_stride) + sx];
-            const negaflow::core::Rgba32F d =
-                parent[(static_cast<std::size_t>(sy1) * parent_stride) + sx1];
-            level.pixels[(static_cast<std::size_t>(y) * level.width) + x] = {
-                (a.red + b.red + c.red + d.red) * 0.25F,
-                (a.green + b.green + c.green + d.green) * 0.25F,
-                (a.blue + b.blue + c.blue + d.blue) * 0.25F,
-                1.0F,
-            };
-        }
-    }
+    negaflow::core::Rgba32F* const output = level.pixels.data();
+    const std::uint32_t level_width = level.width;
+    // 행끼리 독립입니다. 첫 단계는 원본 화소를 모두 읽습니다(5088x3401 이면 277 MB).
+    negaflow::core::for_each_row_block(
+        level.height,
+        static_cast<std::uint64_t>(level.width) * level.height * 4U,
+        [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
+            const negaflow::core::Float4 quarter = negaflow::core::splat4(0.25F);
+            for (std::uint32_t y = first_row; y < first_row + row_count; ++y) {
+                const std::uint32_t sy = std::min(y * 2U, parent_height - 1U);
+                const std::uint32_t sy1 = std::min(sy + 1U, parent_height - 1U);
+                const negaflow::core::Rgba32F* const upper =
+                    parent + static_cast<std::size_t>(sy) * parent_stride;
+                const negaflow::core::Rgba32F* const lower =
+                    parent + static_cast<std::size_t>(sy1) * parent_stride;
+                negaflow::core::Rgba32F* const row =
+                    output + static_cast<std::size_t>(y) * level_width;
+                for (std::uint32_t x = 0U; x < level_width; ++x) {
+                    const std::uint32_t sx = std::min(x * 2U, parent_width - 1U);
+                    const std::uint32_t sx1 = std::min(sx + 1U, parent_width - 1U);
+                    negaflow::core::store4(
+                        row[x],
+                        (negaflow::core::load4(upper[sx]) + negaflow::core::load4(upper[sx1]) +
+                         negaflow::core::load4(lower[sx]) + negaflow::core::load4(lower[sx1])) *
+                            quarter);
+                    row[x].alpha = 1.0F;
+                }
+            }
+        });
     return level;
 }
 
@@ -164,10 +174,7 @@ struct Level final {
 
     if (!used_gpu && is_region && approximate_acceleration_allowed()) {
         // 부분 측정은 호스트에서 읽습니다. 화상이 GPU 에 머물러 있으면 그 전에 내립니다.
-        if (const KernelAccelerator* const table = kernel_accelerator();
-            table != nullptr && table->resident_flush != nullptr) {
-            table->resident_flush(reinterpret_cast<const float*>(source.pixels));
-        }
+        flush_resident_host(source.pixels);
     }
     if (!used_gpu) {
         for (int step = 0; step < wanted; ++step) {

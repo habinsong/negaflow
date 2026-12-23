@@ -120,6 +120,7 @@
                     <!-- 현재 제품 계약: 0은 제거 전 원본, 1은 해당 layer의 전체 기여. -->
                     <Slider
                         Grid.Column="2"
+                        AutomationProperties.Name="{Binding StrengthLabel}"
                         VerticalAlignment="Center"
                         Width="72"
                         Minimum="0.0"

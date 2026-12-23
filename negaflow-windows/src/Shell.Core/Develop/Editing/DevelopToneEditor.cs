@@ -77,6 +77,55 @@ internal sealed class DevelopToneEditor
     public DevelopEditResult SetCurveShadows(LibraryFrameSnapshot? frame, double value) =>
         SetTone(frame, tone => tone with { CurveShadows = limits.ClampToneControl(value) });
 
+    public IReadOnlyList<LibraryFrameSnapshot> SelectionTargets(LibraryFrameSnapshot active) =>
+        DevelopSelectionEdit.Targets(host, active);
+
+    public double RelativeLimit(RelativeAdjustmentKind kind) => RelativeAdjustment.Limit(kind, limits);
+
+    private RelativeAdjustmentGesture? relativeGesture;
+
+    /// <summary>
+    /// 보고 있는 사진을 <paramref name="value"/> 로 옮기고 고른 다른 사진도 같은 양만큼 옮깁니다.
+    /// 끌기 한 번이 되돌리기 한 단계입니다. macOS <c>adjustSelection(of:_:to:)</c>.
+    /// </summary>
+    public DevelopEditResult AdjustSelection(
+        LibraryFrameSnapshot active,
+        RelativeAdjustmentKind kind,
+        double value,
+        DateTime? utcNow = null)
+    {
+        DateTime now = utcNow ?? DateTime.UtcNow;
+        IReadOnlyList<LibraryFrameSnapshot> targets = DevelopSelectionEdit.Targets(host, active);
+        string[] ids = [.. targets.Select(frame => frame.Id)];
+        double[] current = [.. targets.Select(frame => RelativeAdjustment.Value(frame, kind))];
+        RelativeAdjustmentGesture gesture =
+            relativeGesture is { } running && running.Continues(kind, ids, current, now)
+                ? running
+                : new(kind, ids, current);
+
+        double limit = RelativeLimit(kind);
+        double delta = Math.Clamp(value, -limit, limit) -
+            gesture.StartValues[Array.IndexOf(ids, active.Id)];
+        double[] next =
+        [
+            .. gesture.StartValues.Select(start => RelativeAdjustment.Adjusted(start, delta, limit)),
+        ];
+        Dictionary<string, double> byId = ids.Zip(next).ToDictionary(pair => pair.First, pair => pair.Second);
+        DevelopEditResult edit = DevelopSelectionEdit.Apply(
+            host,
+            targets,
+            (record, frame) => LibraryFrameWriter.Apply(
+                record,
+                RelativeAdjustment.Edit(frame, kind, byId[frame.Id])),
+            gesture.Key);
+        if (edit.Error == LibraryFrameError.None)
+        {
+            gesture.Applied(next, now);
+            relativeGesture = gesture;
+        }
+        return edit;
+    }
+
     /// <summary>
     /// macOS <c>DevelopInspectorResetter.reset(.tone)</c> — 일곱 값과 함께
     /// <c>frame.preset = neutralPreset</c> 도 되돌립니다.

@@ -15,6 +15,11 @@ import CryptoKit
 // 스레드 안전하므로 백그라운드 렌더 스레드에서 공유해도 된다(Apple 권장: 생성 비용이 크니 한 번
 // 만들어 재사용). 색공간이 다르면 다운스케일 리샘플링 결과(linear vs sRGB 평균)가 달라지므로
 // 색공간을 키로 분리해 기존 동작을 정확히 보존한다.
+//
+// 중간 결과 캐시를 끄지 않는다. 끄면 Core Image(macOS 27.0 실측)가 약 100MB 를 넘는 3채널 원본을
+// 두 단계 이상으로 줄일 때 타일 하나를 쓰레기 값으로 채운다. 5088×3401 16비트 스캔을 긴 변
+// 2048 로 내보내면 그림이 깨지고, 베이스도 부를 때마다 달랐다. 켜 두면 모두 정확하고 같은 원본을
+// 여러 번 재는 시간도 26ms → 5ms 로 준다. 늘어난 메모리는 `releaseCaches` 로 돌려준다.
 enum SamplingContextPool {
     private final class State: @unchecked Sendable {
         let lock = NSLock()
@@ -47,19 +52,21 @@ enum SamplingContextPool {
         var options: [CIContextOption: Any]
         if let cs {
             options = [
-                .cacheIntermediates: false,
                 .workingColorSpace: cs,
                 .outputColorSpace: cs,
             ]
         } else {
-            options = [
-                .cacheIntermediates: false,
-                .workingColorSpace: NSNull(),
-            ]
+            options = [.workingColorSpace: NSNull()]
         }
         if fullPrecision { options[.workingFormat] = CIFormat.RGBAf.rawValue }
         let ctx = CIContext(options: options)
         state.contexts[key] = ctx
         return ctx
+    }
+
+    /// 한 장을 끝냈거나 메모리가 모자랄 때, 다시 쓰지 않을 원본 텍스처와 중간 결과를 놓는다.
+    static func releaseCaches() {
+        let contexts = state.lock.withLock { Array(state.contexts.values) }
+        contexts.forEach { $0.clearCaches() }
     }
 }

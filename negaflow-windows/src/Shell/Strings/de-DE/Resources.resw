@@ -860,8 +860,13 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
   <data name="developExportRunning.Text" xml:space="preserve"><value>Entwickeln…</value></data>
   <data name="developExportSaveFailed.Text" xml:space="preserve"><value>Der Katalog konnte nicht gespeichert werden.</value></data>
   <data name="developExportFolderFailed.Text" xml:space="preserve"><value>Dieser Ordner kann nicht verwendet werden.</value></data>
+  <data name="exportFailuresFormat.Text" xml:space="preserve"><value>Fehlgeschlagene Exporte: %d</value><comment>Windows only: export failure button in the toolbar.</comment></data>
+  <data name="exportRetryFailed.Content" xml:space="preserve"><value>Fehler erneut versuchen</value><comment>BatchExportLocalizedText.retryFailed</comment></data>
+  <data name="exportArtifactsFailed.Text" xml:space="preserve"><value>Das Foto wurde exportiert, aber eine Begleitdatei konnte nicht geschrieben werden.</value><comment>Windows only: sidecar, original copy or MAIN copy failed.</comment></data>
   <data name="developExportCompleteFormat.Text" xml:space="preserve"><value>%d×%d in %d ms exportiert</value></data>
   <data name="developExportFailedFormat.Text" xml:space="preserve"><value>Export fehlgeschlagen: %@</value></data>
+  <data name="libraryRefreshStatusFormat.Text" xml:space="preserve"><value>Mediathek aktualisiert: %d neu · %d erneut verbunden · %d offline</value><comment>AppLocalizedPhrase.libraryRefreshStatusFormat</comment></data>
+  <data name="sourceOfflineDevelopFormat.Text" xml:space="preserve"><value>Originaldatei fehlt: %@ – mit „Original suchen“ erneut verknüpfen.</value><comment>AppLocalizedPhrase.sourceOfflineDevelopFormat</comment></data>
   <data name="developExportEngineFailedFormat.Text" xml:space="preserve"><value>Die Engine ist fehlgeschlagen: %@</value></data>
   <data name="developExportBusy.Text" xml:space="preserve"><value>Es läuft bereits eine Entwicklung.</value></data>
   <data name="developExportNoResult.Text" xml:space="preserve"><value>Die Entwicklung lieferte kein Ergebnis.</value></data>
@@ -905,6 +910,7 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
   <data name="developPasteHelp.Value" xml:space="preserve"><value>Setzt die kopierten Entwicklungseinstellungen ein.</value></data>
   <data name="developPasteScope.Text" xml:space="preserve"><value>Einfügebereich</value></data>
   <data name="developPasteScopeHelp.Value" xml:space="preserve"><value>Wählen Sie, welche Entwicklungseinstellungen eingesetzt werden.</value></data>
+  <data name="relativeAdjustTitle.Text" xml:space="preserve"><value>Ausgewählte Fotos gemeinsam anpassen</value><comment>AppLocalizedPhrase.relativeAdjustTitle</comment></data>
   <data name="developPasteScopeAll.Text" xml:space="preserve"><value>Alle Einstellungen</value></data>
   <data name="developPasteScopeNone.Text" xml:space="preserve"><value>Keine</value></data>
   <data name="developScopeBase.Text" xml:space="preserve"><value>Filmbasis</value></data>
@@ -1030,6 +1036,7 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
   <data name="scanNext.Content" xml:space="preserve"><value>Nächstes Bild scannen</value><comment>AppLocalizedPhrase.scanNext</comment></data>
   <data name="scanPluginApprovalTitle.Text" xml:space="preserve"><value>Scanner-Plug-in-Genehmigung</value><comment>AppLocalizedPhrase.scannerPluginApprovalTitle</comment></data>
   <data name="scanPluginApprove.Content" xml:space="preserve"><value>Genehmigen</value><comment>AppLocalizedPhrase.scannerPluginApprove</comment></data>
+  <data name="scannerPluginRevokeApproval.Content" xml:space="preserve"><value>Genehmigung widerrufen</value><comment>AppLocalizedPhrase.scannerPluginRevokeApproval</comment></data>
   <data name="scanPluginMissingBody.Text" xml:space="preserve"><value>Filmscanner werden aus Lizenzgründen als separate Plug-ins bereitgestellt. Nach der Installation können Sie hier scannen. Bis dahin starten Sie die Entwicklung über den Bildimport.</value><comment>AppLocalizedPhrase.scannerPluginMissingBody</comment></data>
   <data name="scanPluginMissingTitle.Text" xml:space="preserve"><value>Es ist kein Scanner-Plug-in installiert.</value><comment>AppLocalizedPhrase.scannerPluginMissingTitle</comment></data>
   <data name="scanPreview.Content" xml:space="preserve"><value>Vorschau</value><comment>AppLocalizedPhrase.preview</comment></data>
@@ -1101,6 +1108,7 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
   <data name="scanRemoveFrame.Text" xml:space="preserve"><value>Bild entfernen</value><comment>AppLocalizedPhrase.flatbedRemoveFrame</comment></data>
   <data name="libraryNewSmartCollection.Content" xml:space="preserve"><value>Neue Smart-Sammlung</value><comment>AppLocalizedPhrase.libraryNewSmartCollection</comment></data>
   <data name="librarySaveCurrentSearch.Content" xml:space="preserve"><value>Aktuelle Suche speichern</value><comment>AppLocalizedPhrase.librarySaveCurrentSearch</comment></data>
+  <data name="libraryUpdateStoredSearch.Content" xml:space="preserve"><value>Mit aktueller Suche aktualisieren</value><comment>AppLocalizedPhrase.libraryUpdateStoredSearch</comment></data>
   <data name="librarySavedSearches.Text" xml:space="preserve"><value>Gespeicherte Suchen</value><comment>AppLocalizedPhrase.librarySavedSearches</comment></data>
   <data name="librarySearchName.Text" xml:space="preserve"><value>Suchname</value><comment>AppLocalizedPhrase.librarySearchName</comment></data>
   <data name="librarySmartCollections.Text" xml:space="preserve"><value>Smart-Sammlungen</value><comment>AppLocalizedPhrase.librarySmartCollections</comment></data>

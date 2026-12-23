@@ -64,6 +64,7 @@ Windows에서는 셸이 외부 플러그인용 `ScannerPluginGateway`나 데모 
 - 두 플랫폼 모두 매니페스트와 실행 파일의 SHA-256을 기록합니다.
 - 처음 실행할 때 사용자가 승인합니다.
 - 파일 바이트가 바뀌면 승인이 무효가 됩니다.
+- 스캐너 설정의 **승인 취소**로 승인을 거둘 수 있습니다. 다시 승인할 때까지 그 플러그인은 실행되지 않습니다.
 - 해시와 ID는 실행 직전에 다시 계산합니다.
 
 ## 명령
@@ -127,6 +128,8 @@ v2 `result`에는 `appliedOptions`가 반드시 들어갑니다.
 
 v1에서는 `ScanResult.resolution`과 `bitDepth`가 요청 설정으로 대체될 수 있지만 출처를 표시하는 `reportedResolution`과 `reportedBitDepth`는 결과가 직접 보고한 유효한 수치만 받습니다.
 
+적외선 패스 실패는 IR 규칙의 유일한 예외입니다. 앱은 `NEGAFLOW_ACCEPT_IR_FAILURE=1` 을 주고 플러그인을 실행합니다. 적외선 패스만 실패하면 플러그인은 `hasInfrared: false`, `appliedOptions.infrared: false`, 사유를 담은 `infraredFailure` 와 함께 컬러 결과를 돌려줄 수 있습니다. 앱은 컬러 스캔을 남기고 그 사유를 알립니다. `infraredFailure` 없이 요청한 적외선이 빠진 결과는 거부합니다.
+
 ## 위치를 지정하는 평판 스캔 영역
 
 이 작업 흐름의 미리보기는 장치 기본 설정에 맡기는 대신 300dpi에 가장 가까운 지원 해상도를 명시해 요청하는데 장치 기본 해상도는 25dpi까지 내려갈 수 있어 프레임을 배치하거나 검출하기에 너무 거칠기 때문입니다. 해상도를 지정한 미리보기는 플러그인의 전용 미리보기 경로 대신 일반 스캔 경로로 실행됩니다.
@@ -147,6 +150,11 @@ v1에서는 `ScanResult.resolution`과 `bitDepth`가 요청 설정으로 대체�
 - Windows 상한: stdout은 `detect`와 `capabilities` 4MiB, `scan` 8MiB(줄당 256KiB), stderr 512KiB, 제한 시간은 `detect` 15초, `capabilities` 180초, `scan` 2시간이며 프로세스가 끝난 뒤 v2 스트림을 살핍니다.
 
 상한을 넘으면 프로세스를 즉시 종료하고 실패로 처리합니다. 이때 정리 과정에서는 이미 파이프에 도착한 바이트만 읽고, 자식 프로세스가 파이프를 물려받았더라도 EOF를 기다리는 대신 바로 핸들을 닫습니다.
+
+플러그인에 멈추라고 알리는 방법:
+
+- macOS: `SIGTERM` 을 보내고 유예가 지나면 `SIGKILL` 을 보냅니다(`detect`·`capabilities` 2초, `scan` 5초).
+- Windows: 앱은 실행마다 이름 있는 이벤트 둘을 만들고 첫 이름을 `NEGAFLOW_CANCEL_EVENT` 에 넣습니다. 이 통로를 아는 플러그인은 `<이름>.ready` 를 신호합니다. 취소할 때 앱은 `<이름>` 을 신호하고 최대 3초(`detect`·`capabilities`) 또는 20초(`scan`)를 기다린 뒤 프로세스 트리를 끝냅니다. `.ready` 를 신호하지 않은 플러그인은 바로 끝냅니다. 콘솔 제어 이벤트는 쓰지 않습니다.
 
 `cancelScan()`은 플러그인이 끝나고 파이프 핸들러가 닫히고 다음 작업의 자리가 비어야 복귀합니다.
 

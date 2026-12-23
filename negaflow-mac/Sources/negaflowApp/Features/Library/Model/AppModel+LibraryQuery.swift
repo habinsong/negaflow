@@ -94,6 +94,8 @@ private struct LibraryFrameWorkflowQueryStates {
 
 struct LibraryFrameQueryObservation {
     let values: AnyCancellable
+    let params: AnyCancellable
+    let transform: AnyCancellable
     let sourceLocation: AnyCancellable
 }
 
@@ -259,6 +261,12 @@ extension AppModel {
         advanceLibraryQueryGeneration()
     }
 
+    func invalidateLibraryQueryContextWhileAdjusting() {
+        libraryQueryContextCache = nil
+        libraryBrowserProjectionCache = nil
+        advanceLibraryQueryGenerationWhileAdjusting()
+    }
+
     func refreshLibraryFrameQueryObservations(_ currentFrames: [ScanFrame]) {
         rebuildLibraryFrameIdentitySnapshot(currentFrames)
         var observations: [UUID: LibraryFrameQueryObservation] = [:]
@@ -285,10 +293,6 @@ extension AppModel {
                 .map { _ in () }.eraseToAnyPublisher(),
             frame.$preset.map { $0?.id }.removeDuplicates().dropFirst()
                 .map { _ in () }.eraseToAnyPublisher(),
-            frame.$params.removeDuplicates().dropFirst()
-                .map { _ in () }.eraseToAnyPublisher(),
-            frame.$imageTransform.removeDuplicates().dropFirst()
-                .map { _ in () }.eraseToAnyPublisher(),
             frame.$libraryWorkflowTrackingState.removeDuplicates().dropFirst()
                 .map { _ in () }.eraseToAnyPublisher(),
             frame.$rating.removeDuplicates().dropFirst()
@@ -304,6 +308,23 @@ extension AppModel {
             guard let self else { return }
             MainActor.assumeIsolated { self.invalidateLibraryQueryContext() }
         }
+        var settings = frame.params.settingsWithoutAdjustments
+        let paramsChanges = frame.$params.removeDuplicates().dropFirst().sink { [weak self] params in
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                let next = params.settingsWithoutAdjustments
+                guard next != settings else {
+                    self.invalidateLibraryQueryContextWhileAdjusting()
+                    return
+                }
+                settings = next
+                self.invalidateLibraryQueryContext()
+            }
+        }
+        let transformChanges = frame.$imageTransform.removeDuplicates().dropFirst().sink { [weak self] _ in
+            guard let self else { return }
+            MainActor.assumeIsolated { self.invalidateLibraryQueryContextWhileAdjusting() }
+        }
         let frameID = frame.id
         let sourceLocationChanges = frame.$rawScanURL.dropFirst().sink { [weak self] url in
             guard let self else { return }
@@ -315,6 +336,8 @@ extension AppModel {
         }
         return LibraryFrameQueryObservation(
             values: valueChanges,
+            params: paramsChanges,
+            transform: transformChanges,
             sourceLocation: sourceLocationChanges
         )
     }

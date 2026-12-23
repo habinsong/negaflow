@@ -265,6 +265,39 @@ bool GpuAccelerator::apply_resident_local_contrast(
     return false;
 }
 
+bool GpuAccelerator::apply_resident_bw_toning(
+    const float* const pixels,
+    const std::uint32_t width,
+    const std::uint32_t height,
+    const imaging::BwToningSetup& setup) noexcept {
+    if (!available() || pixels == nullptr) {
+        return false;
+    }
+    const std::lock_guard<std::recursive_mutex> guard{state_->lock};
+    if (!state_->resident_matches(pixels, width, height)) {
+        return false;
+    }
+    gpu::GpuBwToningSetup parameters{};
+    std::copy_n(setup.shadow_tint, 3, parameters.shadow_tint);
+    std::copy_n(setup.highlight_tint, 3, parameters.highlight_tint);
+    parameters.strength = setup.strength;
+    parameters.mode = setup.mode;
+    parameters.tone = setup.tone;
+    const int read_slot = state_->resident.read_slot;
+    const int write_slot = read_slot == 0 ? 1 : 0;
+    if (state_->bw_toning_ready && state_->pool.ensure(state_->device, width, height, 2)) {
+        gpu::GpuWorkingImage* const pool = state_->pool.images();
+        if (state_->bw_toning.dispatch(
+                state_->device, pool[read_slot], pool[write_slot], parameters) ==
+            gpu::GpuKernelStatus::ok) {
+            state_->bind_resident(pixels, width, height, state_->resident.stride, write_slot);
+            return true;
+        }
+    }
+    flush_resident();
+    return false;
+}
+
 bool GpuAccelerator::sample_resident_points(
     const float* const pixels,
     const std::uint32_t width,

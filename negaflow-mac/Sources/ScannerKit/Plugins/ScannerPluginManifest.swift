@@ -361,4 +361,7 @@ public struct PluginScanEvent: Codable, Sendable, Equatable {
     public var warnings: [String]?
     /// protocol v2 result에서 필수. v1 wire 호환을 위해 optional로 decode한다.
     public var appliedOptions: PluginAppliedScanOptions?
+    /// result 전용. 적외선을 요청했지만 플러그인이 컬러 결과만 돌려줄 때의 사유다. host가
+    /// `NEGAFLOW_ACCEPT_IR_FAILURE=1`로 받겠다고 알린 때에만 온다.
+    public var infraredFailure: String?
 }

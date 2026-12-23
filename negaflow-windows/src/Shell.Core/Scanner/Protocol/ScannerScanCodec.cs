@@ -195,8 +195,10 @@ internal static class ScannerScanCodec
         out string? infraredPath,
         out ScannerArtifactRequirements? artifactRequirements,
         out ScannerPluginScanArea? appliedScanArea,
-        out string? mismatch)
+        out string? mismatch,
+        out string? infraredFailure)
     {
+        infraredFailure = null;
         infraredPath = null;
         artifactRequirements = null;
         appliedScanArea = null;
@@ -229,12 +231,19 @@ internal static class ScannerScanCodec
                 mismatch = depth;
                 return false;
             }
-            if (Differs("hasInfrared", result.HasInfrared, wire.Infrared) is { } ir)
+            // 적외선만 실패한 결과는 컬러를 받습니다. 플러그인은 `NEGAFLOW_ACCEPT_IR_FAILURE=1` 을
+            // 받은 때에만 이렇게 답하고, 사유가 없거나 적용값이 요청 그대로면 어긋난 결과입니다.
+            bool infraredDropped = wire.Infrared && result.HasInfrared == false &&
+                result.AppliedOptions?.Infrared == false &&
+                !string.IsNullOrWhiteSpace(result.InfraredFailure);
+            ScannerPluginClient.ScanWire expected =
+                infraredDropped ? wire with { Infrared = false } : wire;
+            if (Differs("hasInfrared", result.HasInfrared, expected.Infrared) is { } ir)
             {
                 mismatch = ir;
                 return false;
             }
-            if (AppliedOptionsMismatch(result.AppliedOptions, wire) is { } applied)
+            if (AppliedOptionsMismatch(result.AppliedOptions, expected) is { } applied)
             {
                 mismatch = applied;
                 return false;
@@ -253,13 +262,14 @@ internal static class ScannerScanCodec
                 wire.BitDepth,
                 wire.ColorMode);
             appliedScanArea = result.AppliedOptions!.ScanArea;
-            if (!wire.Infrared)
+            if (!expected.Infrared)
             {
                 if (result.IrPath is not null)
                 {
                     mismatch = $"irPath: infrared was not requested but got {result.IrPath}";
                     return false;
                 }
+                infraredFailure = infraredDropped ? result.InfraredFailure : null;
                 return true;
             }
             if (string.IsNullOrWhiteSpace(result.IrPath) ||
@@ -397,7 +407,8 @@ internal static class ScannerScanCodec
         int? BitDepth,
         string? IrPath,
         bool? HasInfrared,
-        AppliedScanOptionsResponse? AppliedOptions);
+        AppliedScanOptionsResponse? AppliedOptions,
+        string? InfraredFailure);
 
     private sealed record AppliedScanOptionsResponse(
         [property: JsonPropertyName("deviceID")] string? DeviceId,

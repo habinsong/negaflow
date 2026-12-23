@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_color_kernels.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_working_image.h"
@@ -54,7 +55,7 @@ void grade_matches_cpu(const GpuDevice& device, const char* const label) {
         return;
     }
 
-    const std::vector<Rgba32F> source = make_ramp();
+    const negaflow::core::PixelBuffer source = make_ramp();
     GpuWorkingImage input{};
     if (GpuWorkingImage::upload(device, source.data(), width, height, width, input) !=
         GpuImageStatus::ok) {
@@ -85,13 +86,13 @@ void grade_matches_cpu(const GpuDevice& device, const char* const label) {
             expect(false, "grade dispatch must succeed");
             continue;
         }
-        std::vector<Rgba32F> gpu_pixels(source.size());
+        negaflow::core::PixelBuffer gpu_pixels(source.size(), negaflow::core::Rgba32F{});
         if (output.download(device, gpu_pixels.data(), width) != GpuImageStatus::ok) {
             expect(false, "grade download must succeed");
             continue;
         }
 
-        std::vector<Rgba32F> cpu_pixels(source.size());
+        negaflow::core::PixelBuffer cpu_pixels(source.size(), negaflow::core::Rgba32F{});
         const negaflow::core::ConstImageView view{
             source.data(), source.size(), width, height, width};
         const negaflow::core::ImageView out{

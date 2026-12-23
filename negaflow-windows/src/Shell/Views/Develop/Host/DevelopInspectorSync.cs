@@ -25,6 +25,7 @@ internal sealed class DevelopInspectorSync
         view.GeometryCard.AspectLockToggled += view.cropSession.OnAspectLockToggled;
         view.HistogramView.ValueChanged += OnHistogramValueChanged;
         view.LeftPanel.PresetsPanel.RecipeReplaced += OnPresetRecipeReplaced;
+        view.LeftPanel.PresetsPanel.SelectionAdjusted += OnRefreshRequested;
         view.LeftPanel.VersionsPanel.VersionRestored += OnVersionRestored;
         view.LeftPanel.FilmLookPanel.LookChanged += OnFilmLookChanged;
         view.LeftPanel.DevelopDefaultsChanged += OnDevelopDefaultsChanged;
@@ -135,6 +136,8 @@ internal sealed class DevelopInspectorSync
     {
         _ = sender;
         _ = args;
+        // 같은 값을 보여 주는 함께 조절 슬라이더도 따라 움직입니다.
+        view.LeftPanel.PresetsPanel.UpdateSelection();
         view.RequestPreview();
     }
 

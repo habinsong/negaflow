@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Negaflow.Catalog;
 
@@ -14,6 +13,7 @@ internal sealed class LibraryDocumentProjection
     private readonly LibraryDefectRevisionTracker defectRevisions;
     private readonly HashSet<string> defectRestorePending;
     private readonly Action markDirty;
+    private readonly LibraryFrameProjectionCache frameCache = new();
 
     internal LibraryDocumentProjection(
         CatalogSession session,
@@ -59,70 +59,46 @@ internal sealed class LibraryDocumentProjection
         Repairs.Clear();
         for (int index = 0; index < payloads.Count; index++)
         {
-            using JsonDocument document = JsonDocument.Parse(
-                CatalogJson.SerializeCanonical(payloads[index]));
-            LibraryFrameReadResult read = LibraryFrameReader.Read(document.RootElement);
-            // 필드 하나가 규격을 벗어났다고 사진이 목록에서 사라져서는 안 됩니다. macOS 처럼
-            // 그 필드만 되돌리고 다시 읽습니다 - 되돌린 값은 payload 에 남아 다음 저장에
-            // 그대로 실립니다.
-            if (read.Frame is null &&
-                LibraryFrameRepair.TryRepair(payloads[index], read.Error, out string action))
+            LibraryFrameProjectionCache.Entry entry = frameCache.Read(payloads[index], Repairs);
+            if (entry.Read.Frame is not { } frame)
             {
-                using JsonDocument repaired = JsonDocument.Parse(
-                    CatalogJson.SerializeCanonical(payloads[index]));
-                LibraryFrameReadResult second = LibraryFrameReader.Read(repaired.RootElement);
-                if (second.Frame is not null)
-                {
-                    Repairs.Add(action);
-                    read = second;
-                }
-            }
-            if (read.Frame is { } frame)
-            {
-                if (DeclaresDefectEdits(payloads[index]))
-                {
-                    // 기록을 읽지 못한 사진도 목록에 둡니다(macOS defectEditsNeedRestore). 예전에는
-                    // "읽지 못한 사진" 으로 빠져 라이브러리에서 사라졌습니다.
-                    DefectRecipeSnapshot? recipe = null;
-                    if (!defectRestorePending.Contains(rowIds[index]) &&
-                        !defectRecipes.TryGetValue(rowIds[index], out recipe))
-                    {
-                        recipe = Guid.TryParseExact(rowIds[index], "D", out Guid frameId)
-                            ? session.ReadDefectRecipe(frameId).Snapshot
-                            : null;
-                        if (recipe is not null)
-                        {
-                            defectRecipes[rowIds[index]] = recipe;
-                        }
-                        else
-                        {
-                            defectRestorePending.Add(rowIds[index]);
-                        }
-                    }
-                    if (recipe is not null)
-                    {
-                        defectRevisions.Observe(rowIds[index], recipe.RecipeRevision);
-                    }
-                    frame = frame with
-                    {
-                        DefectRecipe = recipe,
-                        DefectRestorePending = recipe is null,
-                    };
-                }
-                else
-                {
-                    defectRecipes.Remove(rowIds[index]);
-                    defectRestorePending.Remove(rowIds[index]);
-                }
-                frame = frame with
-                {
-                    DefectRecipeRevision = defectRevisions.Current(rowIds[index]),
-                };
-                Frames.Add(frame);
-                IndexById[frame.Id] = index;
+                Issues.Add(new LibraryFrameIssue(
+                    index, rowIds[index], entry.Read.Error, entry.Read.RouteError));
                 continue;
             }
-            Issues.Add(new LibraryFrameIssue(index, rowIds[index], read.Error, read.RouteError));
+            DefectRecipeSnapshot? recipe = null;
+            if (entry.DeclaresDefectEdits)
+            {
+                // 기록을 읽지 못한 사진도 목록에 둡니다(macOS defectEditsNeedRestore). 예전에는
+                // "읽지 못한 사진" 으로 빠져 라이브러리에서 사라졌습니다.
+                if (!defectRestorePending.Contains(rowIds[index]) &&
+                    !defectRecipes.TryGetValue(rowIds[index], out recipe))
+                {
+                    recipe = Guid.TryParseExact(rowIds[index], "D", out Guid frameId)
+                        ? session.ReadDefectRecipe(frameId).Snapshot
+                        : null;
+                    if (recipe is not null)
+                    {
+                        defectRecipes[rowIds[index]] = recipe;
+                    }
+                    else
+                    {
+                        defectRestorePending.Add(rowIds[index]);
+                    }
+                }
+                if (recipe is not null)
+                {
+                    defectRevisions.Observe(rowIds[index], recipe.RecipeRevision);
+                }
+            }
+            else
+            {
+                defectRecipes.Remove(rowIds[index]);
+                defectRestorePending.Remove(rowIds[index]);
+            }
+            frame = entry.WithDefects(frame, recipe, defectRevisions.Current(rowIds[index]));
+            Frames.Add(frame);
+            IndexById[frame.Id] = index;
         }
     }
 
@@ -199,8 +175,4 @@ internal sealed class LibraryDocumentProjection
             }
         }
     }
-
-    private static bool DeclaresDefectEdits(JsonObject payload) =>
-        payload.TryGetPropertyValue("hasDefectEdits", out JsonNode? node) &&
-        node is JsonValue value && value.TryGetValue(out bool declared) && declared;
 }

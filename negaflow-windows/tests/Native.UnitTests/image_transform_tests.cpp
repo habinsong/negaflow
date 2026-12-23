@@ -1,3 +1,4 @@
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/image_transform.h"
 #include "negaflow/imaging/perspective_geometry.h"
 
@@ -38,8 +39,8 @@ void expect(const bool condition, const char* const message) {
 }
 
 [[nodiscard]] bool same_pixels(
-    const std::vector<negaflow::core::Rgba32F>& left,
-    const std::vector<negaflow::core::Rgba32F>& right) noexcept {
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) noexcept {
     return left.size() == right.size() &&
            std::memcmp(left.data(), right.data(),
                        left.size() * sizeof(left.front())) == 0;

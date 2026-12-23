@@ -18,18 +18,24 @@ public sealed partial class LibraryHostService
     public string? CreateStoredSearch(
         string name,
         LibraryStoredSearchKind kind,
-        LibraryStoredQuery query)
-    {
-        string? id = document?.CreateStoredSearch(name, kind, query);
-        if (id is not null)
-        {
-            _ = SaveIfDirty();
-        }
-        return id;
-    }
+        LibraryStoredQuery query) =>
+        Undoable(
+            kind == LibraryStoredSearchKind.SmartCollection
+                ? UndoActions.CreateSmartCollection
+                : UndoActions.SaveSearch,
+            () => document?.CreateStoredSearch(name, kind, query));
+
+    public bool RenameStoredSearch(string searchId, string name) =>
+        Undoable(UndoActions.RenameCollection, () =>
+            document?.RenameStoredSearch(searchId, name) == true);
+
+    public bool UpdateStoredSearch(string searchId, LibraryStoredQuery query) =>
+        Undoable(UndoActions.UpdateStoredSearch, () =>
+            document?.UpdateStoredSearch(searchId, query) == true);
 
     public bool DeleteStoredSearch(string searchId) =>
-        SavedAfter(document?.DeleteStoredSearch(searchId) == true);
+        Undoable(UndoActions.DeleteCollection, () =>
+            document?.DeleteStoredSearch(searchId) == true);
 
     public string? ActiveRollId => document?.ActiveRollId;
 

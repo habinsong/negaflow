@@ -9,6 +9,7 @@
 // ③ 처리한 결과가 CPU 판과 허용 오차 안입니다. 적용 플래그도 CPU 와 같아야 합니다 —
 // 게이트를 하나라도 빠뜨리면 여기서 걸립니다.
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_scene_correction.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_working_image.h"
@@ -96,8 +97,8 @@ constexpr std::uint32_t height = 96U;
 }
 
 [[nodiscard]] float worst_delta(
-    const std::vector<Rgba32F>& reference,
-    const std::vector<Rgba32F>& measured) noexcept {
+    const auto& reference,
+    const auto& measured) noexcept {
     float worst = 0.0F;
     if (reference.size() != measured.size()) {
         return 1.0F;
@@ -127,7 +128,7 @@ void tone_path_runs_on_gpu() {
     // ① `cpu_only` 는 손대지 않습니다.
     {
         WorkingImage image = make_image();
-        const std::vector<Rgba32F> before = image.pixels;
+        const negaflow::core::PixelBuffer before = image.pixels;
         const auto outcome = GpuAccelerator::shared().apply_working_tone_adjustments(
             GpuUsePolicy::cpu_only, image, parameters, {});
         expect(!outcome.handled, "cpu_only must not use the GPU");
@@ -200,7 +201,7 @@ void tone_no_change_is_a_pass_through() {
     // 아무것도 안 움직이면 CPU 는 원본 그대로 내보냅니다. GPU 도 올리지조차 않아야 합니다.
     const WorkingToneAdjustParameters parameters{};
     WorkingImage image = make_image();
-    const std::vector<Rgba32F> before = image.pixels;
+    const negaflow::core::PixelBuffer before = image.pixels;
     const auto outcome = GpuAccelerator::shared().apply_working_tone_adjustments(
         GpuUsePolicy::allowed, image, parameters, {});
     if (!GpuAccelerator::shared().available()) {
@@ -218,7 +219,7 @@ void denoise_path_runs_on_gpu() {
     // ① `cpu_only` 는 손대지 않습니다.
     {
         WorkingImage image = make_image();
-        const std::vector<Rgba32F> before = image.pixels;
+        const negaflow::core::PixelBuffer before = image.pixels;
         const auto outcome = GpuAccelerator::shared().apply_film_scan_denoise(
             GpuUsePolicy::cpu_only, image, parameters);
         expect(!outcome.handled, "cpu_only must not use the GPU for denoise");
@@ -659,7 +660,7 @@ void denoise_below_threshold_is_a_pass_through() {
     FilmScanDenoiseParameters parameters{};
     parameters.strength = 0.0005F; // 임계 1e-3 아래.
     WorkingImage image = make_image();
-    const std::vector<Rgba32F> before = image.pixels;
+    const negaflow::core::PixelBuffer before = image.pixels;
     const auto outcome = GpuAccelerator::shared().apply_film_scan_denoise(
         GpuUsePolicy::allowed, image, parameters);
     if (!GpuAccelerator::shared().available()) {
@@ -685,7 +686,7 @@ void scene_correction_path_runs_on_gpu() {
     // ① `cpu_only` 는 손대지 않습니다.
     {
         WorkingImage image = make_image();
-        const std::vector<Rgba32F> before = image.pixels;
+        const negaflow::core::PixelBuffer before = image.pixels;
         negaflow::imaging::SceneCorrectionInfo info{};
         expect(
             !GpuAccelerator::shared().apply_scene_correction(

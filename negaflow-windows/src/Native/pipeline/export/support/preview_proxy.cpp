@@ -127,6 +127,24 @@ constexpr double full_max_dimension =
     return true;
 }
 
+// 같은 사진의 첫 화면이 이미 푼 베이스를 정착이 이어 씁니다. 두 렌더 모두 줄이기 전의 같은
+// 원본에서 베이스를 풀므로 값이 같습니다 — 키(파일 관측·감마·필름·결함 기록)와 원본 크기, 크롭
+// 띠가 모두 같을 때만 씁니다. 실기에서 베이스 한 번이 28~196 ms 였고 사진마다 두 번 풀었습니다.
+// macOS 는 프레임당 베이스 캐시가 하나라 처음부터 한 번입니다.
+[[nodiscard]] bool take_known_base(
+    const DevelopExportRequest& request,
+    const PreviewRawKey& key,
+    const negaflow::imaging::WorkingImage& raw,
+    PreviewProxyHint& hint) noexcept {
+    PreviewProxyHint known{};
+    if (!preview_raw_take_base(key, known) || known.base_image_width != raw.width ||
+        known.base_image_height != raw.height || !base_fits_request(request, known)) {
+        return false;
+    }
+    hint = known;
+    return true;
+}
+
 }  // namespace
 
 bool preview_proxy_try_take(
@@ -222,11 +240,18 @@ bool preview_proxy_try_take(
         return fail(DevelopExportStage::decode, "invalid_preview_target");
     }
 
-    if (request.film_polarity == FilmPolarity::negative &&
-        (request.base_estimation_mode == NegativeBaseEstimationMode::auto_estimate ||
-         request.base_estimation_mode == NegativeBaseEstimationMode::preset)) {
-        if (auto failed = resolve_negative_base(request, raw, hint)) {
-            return failed;
+    if (measures_negative_base(request)) {
+        bool known = false;
+        if (retain && !recipe_blocks_proxy(request)) {
+            try {
+                known = take_known_base(request, key_for(request, observed), raw, hint);
+            } catch (...) {
+            }
+        }
+        if (!known) {
+            if (auto failed = resolve_negative_base(request, raw, hint)) {
+                return failed;
+            }
         }
     }
 

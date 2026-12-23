@@ -49,10 +49,20 @@ let cleanedRawContext = CIContext(options: [
     .outputColorSpace: linearColorSpace,
 ])
 
+/// 화상 전체를 16bit linear 화소로 굳힌다.
+///
+/// `deferred: false` 를 반드시 준다. 주지 않으면 4096×4096 화소를 넘는 화상에서 Core Image 가 렌더를
+/// 미룬 CGImage 를 돌려주고, 그 화상을 읽을 때마다 원본 파일을 처음부터 다시 푼다. 작은 창 하나를 읽는
+/// 데 2304×21180 에서 379ms 가 걸렸다(굳힌 화상은 2ms, 화소는 같다).
+func solidLinearRaw(_ image: CIImage) -> CGImage? {
+    cleanedRawContext.createCGImage(image, from: image.extent, format: .RGBA16,
+                                    colorSpace: linearColorSpace, deferred: false)
+}
+
 func decodeCleanedRaw(_ url: URL) -> CGImage? {
     autoreleasepool {
         guard let ci = ImageLoader.loadScannerTIFF(url) else { return nil }
-        return cleanedRawContext.createCGImage(ci, from: ci.extent, format: .RGBA16, colorSpace: linearColorSpace)
+        return solidLinearRaw(ci)
     }
 }
 
@@ -93,24 +103,7 @@ func computeDefectPatches(_ edit: DefectEdit, base: CIImage,
         return [patch]
     case .infrared(let clusters):
         guard !clusters.isEmpty else { return [] }
-        var patches: [DefectPatch] = []
-        patches.reserveCapacity(clusters.count)
-        for cluster in clusters {
-            if shouldCancel() { return nil }
-            if cluster.attenuationR16 != nil {
-                // 가려진 만큼 되돌린다(나눗셈). 완전히 막힌 심만 기존 복원 코어가 메운다.
-                guard let patch = infraredPatch(img: base, cluster: cluster) else { return nil }
-                patches.append(patch)
-            } else if let patch = regionPatch(img: base, mask: cluster.maskRGBA8,
-                                              roi: cluster.roiYup,
-                                              width: cluster.width, height: cluster.height) {
-                // 예전 기록(감쇠 없음) — 마스크 복원 경로 그대로.
-                patches.append(patch)
-            } else {
-                return nil
-            }
-        }
-        return patches
+        return infraredClusterPatches(clusters, base: base, shouldCancel: shouldCancel)
     case .clone(let strokes):
         guard !strokes.isEmpty else { return [] }
         return CloneStampBrush.patches(over: base, pixelWidth: pixelWidth, pixelHeight: pixelHeight,
@@ -120,7 +113,7 @@ func computeDefectPatches(_ edit: DefectEdit, base: CIImage,
 
 /// 마스크(RGBA8, 흰=제거) 하나를 roi 에 정렬해 복원하고 강도 1.0 패치로 만든다.
 /// region / infrared 클러스터가 공유하는 복원 단위.
-private func regionPatch(img: CIImage, mask: Data, roi: CGRect,
+func regionPatch(img: CIImage, mask: Data, roi: CGRect,
                          width: Int, height: Int) -> DefectPatch? {
     guard !mask.isEmpty, width > 0, height > 0,
           let bitmapMaskBounds = nonzeroMaskBounds(mask, width: width, height: height) else { return nil }

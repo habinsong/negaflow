@@ -10,6 +10,9 @@ public sealed record SourceRelinkPlan(
     string? OldFolderPath = null,
     string? NewFolderPath = null)
 {
+    /// <summary>원본과 함께 자리를 옮긴 IR 파일입니다.</summary>
+    public IReadOnlyList<SourceRelinkMapping> CompanionMappings { get; init; } = [];
+
     public bool IsComplete => UnresolvedSourcePaths.Count == 0;
 }
 
@@ -75,6 +78,12 @@ public static class SourceRelinkPlanner
 
     internal static string? RelocateCompanion(string? companionPath, SourceRelinkPlan plan)
     {
+        if (companionPath is not null && TryNormalizeFile(companionPath, out string normalized) &&
+            plan.CompanionMappings.FirstOrDefault(mapping => string.Equals(
+                mapping.OldSourcePath, normalized, StringComparison.OrdinalIgnoreCase)) is { } direct)
+        {
+            return File.Exists(direct.NewSourcePath) ? direct.NewSourcePath : companionPath;
+        }
         if (companionPath is null || plan.OldFolderPath is null || plan.NewFolderPath is null ||
             !TryNormalizeFile(companionPath, out string source) ||
             !TryRebase(source, plan.OldFolderPath, plan.NewFolderPath, out string candidate))

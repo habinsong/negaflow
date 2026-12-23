@@ -38,7 +38,7 @@ struct PixelErrorMetrics final {
 
 template <std::size_t PixelCount>
 [[nodiscard]] PixelErrorMetrics compare_pixels(
-    const std::vector<negaflow::core::Rgba32F>& actual_pixels,
+    const auto& actual_pixels,
     const std::array<negaflow::core::Rgba32F, PixelCount>& expected_pixels,
     const float absolute_tolerance,
     const float relative_tolerance) noexcept {

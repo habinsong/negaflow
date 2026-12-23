@@ -186,9 +186,8 @@ extension LibraryQueryContext {
             return nameOrder == .orderedSame ? lhs.id < rhs.id : nameOrder == .orderedAscending
         }
         let registeredPaths = Set(registered.map(\.id))
-        let implicitPaths = Set(frames.map {
-            LibraryPresentation.normalizedFolderPath(LibraryPresentation.folderURL(for: $0))
-        }).subtracting(registeredPaths).sorted()
+        var folderPaths = SourceFolderPathResolver()
+        let implicitPaths = Set(frames.map { folderPaths.path(for: $0) }).subtracting(registeredPaths).sorted()
         let implicit = implicitPaths.map { path in
             let title = URL(fileURLWithPath: path, isDirectory: true).lastPathComponent
             return LibraryFolderQueryFact(

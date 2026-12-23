@@ -590,6 +590,53 @@ final class ScannerPluginProtocolV2Tests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
     }
 
+    /// 적외선만 실패한 결과는 사유가 있을 때만 컬러를 받아들인다.
+    func testProtocolV2KeepsColorScanOnlyWhenInfraredFailureIsExplained() async throws {
+        let fixture = try makeBackend(
+            id: "infrared-dropped-v2",
+            protocolVersion: 2,
+            events: """
+            [ "$NEGAFLOW_ACCEPT_IR_FAILURE" = "1" ] || exit 53
+            printf '{"type":"result","protocolVersion":2,"requestID":"%s","sequence":0,"width":10,"height":8,"path":"%s","resolutionDPI":3600,"bitDepth":16,"hasInfrared":false,"infraredFailure":"Infrared pass failed: lamp","appliedOptions":%s}\\n' "$request" "$out" "$applied_default"
+            """
+        )
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let output = fixture.root.appendingPathComponent("published.tiff")
+        var options = ScanOptions.strongDefault(scannerID: "plugin:infrared-dropped-v2:dev0")
+        options.requestID = fixedRequestID
+        options.infraredEnabled = true
+        options.temporaryOutputURL = output
+
+        let result = try await fixture.backend.startFullScan(options) { _ in }
+
+        XCTAssertEqual(result.rawFileURL, output)
+        XCTAssertFalse(result.hasInfraredChannel)
+        XCTAssertEqual(result.infraredFailure, "Infrared pass failed: lamp")
+        guard case .verified(let applied) = result.appliedOptionsEvidence else {
+            return XCTFail("적용 옵션이 검증돼야 한다")
+        }
+        XCTAssertFalse(applied.infraredEnabled)
+
+        let unexplained = try makeBackend(
+            id: "infrared-silently-dropped-v2",
+            protocolVersion: 2,
+            events: """
+            printf '{"type":"result","protocolVersion":2,"requestID":"%s","sequence":0,"width":10,"height":8,"path":"%s","resolutionDPI":3600,"bitDepth":16,"hasInfrared":false,"appliedOptions":%s}\\n' "$request" "$out" "$applied_default"
+            """
+        )
+        defer { try? FileManager.default.removeItem(at: unexplained.root) }
+        var other = ScanOptions.strongDefault(scannerID: "plugin:infrared-silently-dropped-v2:dev0")
+        other.requestID = fixedRequestID
+        other.infraredEnabled = true
+        other.temporaryOutputURL = unexplained.root.appendingPathComponent("published.tiff")
+        do {
+            _ = try await unexplained.backend.startFullScan(other) { _ in }
+            XCTFail("사유 없이 IR이 빠진 결과를 수용했습니다")
+        } catch let error as ScannerError {
+            XCTAssertTrue(error.message.contains("infrared 불일치"), error.message)
+        }
+    }
+
     func testProtocolV2RejectsMissingAndInvalidAppliedOptions() async throws {
         try await assertV2Rejected(
             id: "missing-applied-options",

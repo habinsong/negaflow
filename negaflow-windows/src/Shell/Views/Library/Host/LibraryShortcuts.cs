@@ -34,10 +34,7 @@ internal sealed class LibraryShortcuts
             case WorkflowShortcutAction.Redo:
                 return view.actions.Undo(redo: true);
             case WorkflowShortcutAction.RefreshLibrary:
-                if (view.libraryHost is { } host)
-                {
-                    view.ShowLibrary(host, view.importWindowId ?? default);
-                }
+                view.libraryHost?.RefreshLibrary();
                 return true;
             case WorkflowShortcutAction.LoadScanner:
                 view.PresentScannerSetup();

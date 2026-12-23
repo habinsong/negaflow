@@ -26,6 +26,27 @@ extension AppModel {
             developController.developEnded()
             developController.releaseDevelopSlot()
         }
+        await runDevelopmentLoop(
+            for: frame, preserveThumbnail: preserveThumbnail,
+            skipInteractivePreview: skipInteractivePreview,
+            selectionBoundFrameID: selectionBoundFrameID, trace: trace
+        )
+        // 다른 사진으로 넘어갔으면 남은 디코드를 멈춘다. 슬롯을 놓기 전에 디코더가 실제로 끝나야
+        // 빠르게 넘길 때 작업이 쌓이지 않는다.
+        if let preparation = frame.settledInputPreparation {
+            frame.settledInputPreparation = nil
+            await preparation.cancelAndWait()
+        }
+        frame.provisionalPreviewInput = nil
+    }
+
+    private func runDevelopmentLoop(
+        for frame: ScanFrame,
+        preserveThumbnail: Bool,
+        skipInteractivePreview: Bool,
+        selectionBoundFrameID: UUID?,
+        trace: AppOperationTrace
+    ) async {
         var revision = frame.developRevision
         // 막 선택한 사진의 첫 패스는 편집 중이 아니다. 정착 대기 없이 바로 풀해상도로 간다.
         var awaitsSettle = selectionBoundFrameID == nil && frame.developedImage != nil
@@ -35,36 +56,24 @@ extension AppModel {
             let waitsForSettle = awaitsSettle
             awaitsSettle = true
             var inputPreviewSession: ImagePreviewSession?
-            let baseKey = FilmBaseCacheKey(
-                filmType: frame.filmType,
-                mode: frame.params.baseEstimationMode,
-                manualBaseRGB: frame.params.manualBaseRGB,
-                filmStockDminID: frame.params.filmStockDminID,
-                lightSourceProfileID: frame.params.lightSourceProfileID,
-                imageTransform: frame.imageTransform
-            )
+            let baseKey = filmBaseCacheKey(for: frame)
 
             if !skipInteractivePreview {
                 // ── 패스 1: 인터랙티브(표시 크기 적응형 프록시, 발색 결과만). 캔버스가 실제로 쓰는
                 //    디바이스 픽셀 이상으로 렌더해 정착 패스와 화면상 선명도가 같다(해상도 펌핑 없음).
                 //    변형-전 캐시(cachedDevelopedBase)나 비교/디버그 프리뷰는 만들지 않는다(정착 패스에서 채운다).
-                let interactiveDimension = DevelopFrameRenderer.interactiveProxyDimension(
-                    displayTargetPixels: canvasDisplayTargetPixels
-                )
                 // 스냅샷이 소비하는 cleaned raw 세대 — 발행 시 displayedCleanRawRevision 에 기록해
                 // 결함 제거 스피너가 "제거가 보이는 시점"에 끝나게 한다.
                 let interactiveCleanRawRevision = frame.cleanRawRevision
-                var interactive = makeSnapshot(
-                    for: frame, baseKey: baseKey,
-                    needsRawPreview: false, needsNeutralPreview: false, needsDebugPreviews: false,
-                    needsThumbnail: frame.thumbnailImage == nil,
-                    proxyMaxDimension: interactiveDimension
-                )
+                var interactive = interactiveSnapshot(for: frame, baseKey: baseKey)
+                let interactiveDimension = interactive.proxyMaxDimension
+                let renderHead = takeSelectionRenderHead(for: frame)
+                // 이웃으로 준비한 첫 화면을 고른 순간 이미 올렸다. 바로 정착으로 간다.
+                let presentedAtSelection = takePresentedFirstImage(for: frame, matching: interactive)
                 let rendering = ImageLoader.RAWRendering.forDigitalSource(
                     interactive.params.isDigitalSource, filmType: interactive.filmType)
-                let ext = interactive.rawScanURL.pathExtension.lowercased()
-                let canShareSource = interactive.cleanedRawURL != nil || ["tif", "tiff"].contains(ext)
-                    || (ImageLoader.rawExtensions.contains(ext) && rendering != .cameraNativeNegative)
+                let canShareSource = interactive.cleanedRawURL != nil
+                    || ImagePreviewSession.canShareDecode(interactive.rawScanURL, rawRendering: rendering)
                 if interactive.preloadedRaw == nil, interactive.preloadedPreviewRaw == nil,
                    interactive.preloadedFullPreviewRaw == nil, interactive.inputGammaPreviewSource == nil,
                    !interactive.isInputGammaPreview, canShareSource {
@@ -81,6 +90,15 @@ extension AppModel {
                                                interpretInputGamma: key.interpretInputGamma)
                     interactive.inputPreviewSession = inputPreviewSession
                 }
+                // 카메라 RAW 의 정착 입력을 푸는 중이면 첫 화면 입력으로 그린다.
+                let usesProvisionalInput = interactive.preloadedPreviewRaw == nil
+                    && interactive.preloadedFullPreviewRaw == nil && interactive.preloadedRaw == nil
+                    && !interactive.isInputGammaPreview
+                    && frame.provisionalPreviewInput?.cleanRawRevision == frame.cleanRawRevision
+                if usesProvisionalInput {
+                    frame.provisionalPreviewInput?.apply(
+                        to: &interactive, measurementKey: sceneMeasurementCacheKey(for: frame, baseKey: baseKey))
+                }
                 CameraRAWSelectionTrace.note(frame, "interactive \(Int(interactiveDimension)) selection=\(selectionBoundFrameID != nil) wait=\(waitsForSettle) session=\(inputPreviewSession != nil) cached=\(interactive.preloadedPreviewRaw != nil)")
                 developController.updateProcessingDetail(
                     interactive: true,
@@ -89,8 +107,8 @@ extension AppModel {
                     language: appLanguage
                 )
                 do {
-                    var hasSettledInput = false
-                    if !waitsForSettle, selectionBoundFrameID != nil {
+                    var showsFirstImage = presentedAtSelection
+                    if !showsFirstImage, !waitsForSettle, selectionBoundFrameID != nil, !usesProvisionalInput {
                         let prepared = await prepareColdCameraRAWPreview(
                             frame, snapshot: interactive, revision: revision,
                             cleanRawRevision: interactiveCleanRawRevision,
@@ -102,14 +120,23 @@ extension AppModel {
                             revision = frame.developRevision
                             continue
                         }
-                        hasSettledInput = prepared.hasSettledInput
+                        showsFirstImage = prepared.showsFirstImage
                     }
-                    if !hasSettledInput {
+                    if !showsFirstImage {
                         let renderStarted = Date()
-                        let fast = try await renderDevelopmentSnapshot(interactive)
-                        LaunchTrace.markOnce("first interactive render end", String(format: "%.0fms", -renderStarted.timeIntervalSinceNow * 1000))
+                        // 고른 순간 먼저 시작한 같은 렌더가 있으면 그 결과를 쓴다.
+                        let head = await renderHead?.output(for: interactive)
+                        try Task.checkCancellation()
+                        let fast: DevelopFrameRenderResult
+                        if let head {
+                            fast = head.result
+                        } else {
+                            fast = try await renderDevelopmentSnapshot(interactive)
+                        }
+                        let renderDuration = head?.duration ?? -renderStarted.timeIntervalSinceNow
+                        LaunchTrace.markOnce("first interactive render end", String(format: "%.0fms", renderDuration * 1000))
                         // 라이브 갱신 간격을 이 기기의 실제 소요에 맞추기 위한 근거.
-                        developController.noteInteractiveDevelopDuration(-renderStarted.timeIntervalSinceNow)
+                        developController.noteInteractiveDevelopDuration(renderDuration)
                         guard developmentRequestIsCurrent(frame, selectionBoundFrameID: selectionBoundFrameID) else {
                             return
                         }
@@ -134,58 +161,10 @@ extension AppModel {
                         // 줄이면 갱신이 23.4→15.9/s 로 **떨어짐**). 한 틱 낡은 장을 잠깐 보여주고
                         // 바로 아래에서 최신 값으로 다시 도는 편이 라이브 프리뷰답다 — 루프가
                         // 순차라 옛 결과가 새 결과를 덮을 수는 없고, 마지막 값은 항상 반영된다.
-                        if !interactive.isInputGammaPreview {
-                            applyBaseCache(fast, to: frame, baseKey: baseKey)
-                            applySceneMeasurementCache(
-                                fast, to: frame, baseKey: baseKey,
-                                proxyMaxDimension: interactive.proxyMaxDimension,
-                                renderedParams: interactive.params
-                            )
-                            applyPreviewRawCache(fast, to: frame, maxDimension: interactive.proxyMaxDimension)
-                        } else if let key = interactive.inputGammaMeasurementKey,
-                                  frame.inputGammaPreviewOverride != nil {
-                            frame.inputGammaPreviewMeasurements.store(
-                                .init(base: fast.base, measurements: fast.sceneMeasurements), for: key)
-                        }
-                        frame.noteDevelopedDisplaySize(
-                            CGSize(width: fast.developed.width, height: fast.developed.height),
-                            authoritative: interactive.proxyMaxDimension >= DevelopFrameRenderer.fullMaxDimension - 0.5
-                        )
-                        frame.developedImage = NSImage(
-                            cgImage: fast.developed,
-                            size: NSSize(width: fast.developed.width, height: fast.developed.height)
-                        )
-                        if interactive.isInputGammaPreview {
-                            InputGammaPreviewTrace.emit("present", frameID: frame.id,
-                                session: interactive.inputGammaPreviewSessionRevision, value: interactive.params.inputGamma.value)
-                        }
-                        frame.clippingOverlayImage = fast.clippingOverlay.map {
-                            NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height))
-                        }
-                        frame.destinationGamutOverlayImage = fast.destinationGamutOverlay.map {
-                            NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height))
-                        }
-                        frame.developedPreviewTransform = interactive.imageTransform
-                        frame.displayedSoftProofRevision = interactive.softProofRevision
-                        // 프록시 결과다 — 정착 패스가 끝나기 전에 취소되면 저화질로 남는다는 표시.
-                        frame.developedIsSettled = false
-                        CameraRAWSelectionTrace.presented(frame, settled: false)
-                        if let thumbnailBase = fast.thumbnailBase {
-                            frame.cachedThumbnailBase = thumbnailBase
-                        }
-                        if let thumb = fast.thumbnail {
-                            frame.thumbnailImage = NSImage(
-                                cgImage: thumb,
-                                size: NSSize(width: thumb.width, height: thumb.height)
-                            )
-                            frame.thumbnailTransform = interactive.imageTransform
-                            frame.thumbnailRecipeID = frame.params == interactive.params
-                                ? frame.currentThumbnailRecipeID() : nil
-                        }
-                        frame.hasDevelopedOnce = true
-                        frame.displayedCleanRawRevision = max(
-                            frame.displayedCleanRawRevision, interactiveCleanRawRevision
-                        )
+                        presentInteractivePreview(
+                            fast, for: frame, snapshot: interactive,
+                            cleanRawRevision: interactiveCleanRawRevision,
+                            usesProvisionalInput: usesProvisionalInput)
                     }
                 } catch is CancellationError {
                     return
@@ -253,6 +232,13 @@ extension AppModel {
                 isScanning: isScanning,
                 language: appLanguage
             )
+            switch await awaitSettledInput(for: frame, snapshot: full) {
+            case .ready(let input): full.preloadedPreviewRaw = input
+            case .unavailable: break
+            case .superseded:
+                revision = frame.developRevision
+                continue
+            }
             do {
                 let settledStarted = Date()
                 let result = try await renderDevelopmentSnapshot(full, settledFrame: frame)
@@ -320,12 +306,12 @@ extension AppModel {
                     cgImage: result.developed,
                     size: NSSize(width: result.developed.width, height: result.developed.height)
                 )
-                frame.clippingOverlayImage = result.clippingOverlay.map {
+                frame.setIfChanged(\.clippingOverlayImage, result.clippingOverlay.map {
                     NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height))
-                }
-                frame.destinationGamutOverlayImage = result.destinationGamutOverlay.map {
+                })
+                frame.setIfChanged(\.destinationGamutOverlayImage, result.destinationGamutOverlay.map {
                     NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height))
-                }
+                })
                 frame.developedPreviewTransform = full.imageTransform
                 frame.displayedSoftProofRevision = full.softProofRevision
                 frame.developedIsSettled = true
@@ -341,20 +327,21 @@ extension AppModel {
                     // 패스는 건너뛰므로 디스크 IO 는 정착 시점 1회다.
                     persistThumbnail(for: frame, cgImage: thumb)
                 }
-                frame.debugPreviewImages = Dictionary(uniqueKeysWithValues: result.debugPreviews.map { preview in
+                frame.setIfChanged(\.debugPreviewImages, Dictionary(uniqueKeysWithValues: result.debugPreviews.map { preview in
                     (preview.stage,
                      NSImage(cgImage: preview.image, size: NSSize(width: preview.image.width, height: preview.image.height)))
-                })
-                frame.debugMetrics = Dictionary(uniqueKeysWithValues: result.debugPreviews.compactMap { preview in
+                }))
+                frame.setIfChanged(\.debugMetrics, Dictionary(uniqueKeysWithValues: result.debugPreviews.compactMap { preview in
                     guard let metrics = preview.metrics else { return nil }
                     return (preview.stage, metrics)
-                })
-                frame.hasDevelopedOnce = true
+                }))
+                frame.setIfChanged(\.hasDevelopedOnce, true)
                 frame.displayedCleanRawRevision = max(
                     frame.displayedCleanRawRevision, fullCleanRawRevision
                 )
                 markDevelopedResident(frame)   // 풀해상도 버퍼 FIFO 등록(한도 초과 시 오래된 프레임 해제)
-                if selectionBoundFrameID != nil {
+                // 결함 제거본을 기다린 현상은 선택에 묶이지 않은 채 끝난다. 지금 고른 사진이면 이웃을 준비한다.
+                if frame.id == selectedFrameID {
                     prefetchNeighborCameraRAW(around: frame)
                 }
                 // 결함 제거는 입력 raw(cleaned raw)에 이미 반영되어 있으므로 현상 결과에 그대로 포함된다.
@@ -429,7 +416,7 @@ extension AppModel {
             params: params,
             preset: frame.preset,
             imageTransform: frame.imageTransform,
-            cachedBase: isInputPreview ? gammaMeasurements?.base : (frame.cachedBaseKey == baseKey ? frame.cachedBase : nil),
+            cachedBase: isInputPreview ? gammaMeasurements?.base : cachedBase(for: frame, baseKey: baseKey, proxyMaxDimension: proxyMaxDimension),
             baseKey: baseKey,
             cachedSceneMeasurements: isInputPreview ? gammaMeasurements?.measurements ?? DevelopSceneMeasurements() : cachedSceneMeasurements(
                 for: frame, baseKey: baseKey, proxyMaxDimension: proxyMaxDimension
@@ -467,13 +454,15 @@ extension AppModel {
         snapshot.softProofRevision == softProofConfigurationRevision
     }
 
-    /// 추가 편집 없이 settle 윈도(≈0.14s)가 지나면 true, 그 전에 새 리비전이 오면 false(드래그 진행).
+    /// 더 기다릴 편집이 없거나(손을 뗌·한 번짜리 조절) 편집 없이 settle 윈도(0.14s)가 지나면 true,
+    /// 그 전에 새 리비전이 오면 false(드래그 진행).
     /// 폴링 간격은 이 화면의 프레임에서 뽑는다(developController.editPollInterval) — 고정 간격은
     /// 빠른 기기에서 새 편집을 알아채는 데만 한 프레임 넘게 흘려보냈다.
     func waitForDevelopSettle(_ frame: ScanFrame, revision: Int) async -> Bool {
-        let deadline = Date().addingTimeInterval(0.14)
+        let deadline = Date().addingTimeInterval(DevelopSettleTiming.window)
         let poll = UInt64(max(developController.editPollInterval, 0.001) * 1_000_000_000)
-        while Date() < deadline || frame.inputGammaPreviewOverride != nil {
+        while (Date() < deadline && !developController.expectsNoMoreEdits)
+            || frame.inputGammaPreviewOverride != nil {
             do {
                 try await Task.sleep(nanoseconds: poll)
             } catch {
@@ -484,10 +473,31 @@ extension AppModel {
         return !Task.isCancelled && ownsFrame(frame) && frame.developRevision == revision
     }
 
+    /// 이 렌더가 쓸 베이스. 정착 입력에서 잰 값이 있으면 늘 그것이고, 아직 없으면 드래그 치수에서 잰
+    /// 임시값을 드래그 렌더끼리만 나눠 쓴다. 정착 렌더는 임시값을 받지 않고 직접 잰다 — 같은 사진의
+    /// 베이스가 창 크기나 이웃에서 넘어왔는지에 따라 달라지지 않게 한다.
+    func cachedBase(
+        for frame: ScanFrame, baseKey: FilmBaseCacheKey, proxyMaxDimension: CGFloat
+    ) -> FilmBase? {
+        if frame.cachedBaseKey == baseKey, let settled = frame.cachedBase { return settled }
+        guard proxyMaxDimension < DevelopFrameRenderer.fullMaxDimension - 0.5,
+              let provisional = frame.provisionalBase, provisional.key == baseKey,
+              provisional.cleanRawRevision == frame.cleanRawRevision else { return nil }
+        return provisional.base
+    }
+
     func applyBaseCache(_ result: DevelopFrameRenderResult, to frame: ScanFrame, baseKey: FilmBaseCacheKey) {
-        frame.cachedBase = result.base
-        frame.cachedBaseKey = baseKey
-        frame.baseRGB = result.base?.rgb
+        if result.baseIsProvisional {
+            if frame.cachedBaseKey != baseKey || frame.cachedBase == nil {
+                frame.provisionalBase = result.base.map {
+                    ProvisionalFilmBase(key: baseKey, cleanRawRevision: frame.cleanRawRevision, base: $0)
+                }
+            }
+        } else {
+            frame.cachedBase = result.base
+            frame.cachedBaseKey = baseKey
+        }
+        frame.setIfChanged(\.baseRGB, result.base?.rgb)
         applyRangeCalibration(result, to: frame)
     }
 

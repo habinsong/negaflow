@@ -329,7 +329,12 @@ public sealed partial class LibraryWorkspaceView : UserControl
     /// </summary>
     internal static BitmapImage? DecodeThumbnail(byte[] jpeg) => LibraryThumbnails.Decode(jpeg);
 
-    internal void ShowFilteredItems() => projection.Show();
+    internal void ShowFilteredItems()
+    {
+        projection.Show();
+        // 필터를 바꾸면 고른 저장된 검색과 달라집니다. 그때 조건 갱신 단추가 켜집니다.
+        ControlsPanel.CollectionsPanel.ShowSelectionActions();
+    }
 
     internal IReadOnlyList<string> CurrentRollFrameIds()
     {

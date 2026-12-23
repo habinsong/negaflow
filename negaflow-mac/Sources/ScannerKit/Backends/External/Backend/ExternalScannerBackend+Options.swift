@@ -79,7 +79,10 @@ extension ExternalScannerBackend {
               abs(requestedScanArea.heightMM - applied.scanArea.heightMM) < 1 else {
             throw failure(.ioFailure, "plugin protocol v2 requested/appliedOptions scanArea 불일치")
         }
-        guard applied.infrared == requestedWire.infrared else {
+        // 적외선만 실패한 결과는 적용값이 false이고 사유가 함께 온다. 그 밖의 차이는 거부한다.
+        let infraredDropped = requestedWire.infrared && !applied.infrared
+            && event.infraredFailure?.isEmpty == false
+        guard applied.infrared == requestedWire.infrared || infraredDropped else {
             throw failure(.ioFailure, "plugin protocol v2 requested/appliedOptions infrared 불일치")
         }
         guard applied.multiExposure == requestedWire.multiExposure else {

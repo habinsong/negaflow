@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import os
 
 struct FilmBaseSample: Sendable {
     let x: Int
@@ -15,6 +16,8 @@ struct FilmBaseSampleGrid: Sendable {
     let width: Int
     let height: Int
     let samples: [FilmBaseSample]
+    /// 추정 한 번에 여러 단계가 같은 격자의 후보 밝기를 묻는다.
+    private let peaks = OSAllocatedUnfairLock<[Bool: Double]>(initialState: [:])
 
     init?(image: CIImage) {
         let extent = image.extent.integral
@@ -68,11 +71,28 @@ struct FilmBaseSampleGrid: Sendable {
         self.samples = samples
     }
 
+    /// 칸마다 베이스 후보면 밝기, 아니면 0. 후보의 밝기는 절대 바닥이 있어 0 이 될 수 없다.
+    func candidateLumas(neutralBase: Bool) -> [Double] {
+        samples.map { sample in
+            FilmBaseEstimator.isFilmBaseCandidate(
+                r: sample.color.x, g: sample.color.y, b: sample.color.z, neutralBase: neutralBase
+            ) ? sample.luma : 0
+        }
+    }
+
+    func candidateLumaPeak(neutralBase: Bool, measure: () -> Double) -> Double {
+        if let known = peaks.withLock({ $0[neutralBase] }) { return known }
+        let value = measure()
+        peaks.withLock { $0[neutralBase] = value }
+        return value
+    }
+
     /// 크롭(사진) 영역 안의 셀을 검정으로 지운 사본 — 베이스 후보를 크롭 바깥 띠에서만 찾는다.
     /// 지운 셀은 후보 판정(최소 luma)을 통과하지 못해 성분·모드·바닥 계산에 끼지 않는다.
     func excludingInterior(of region: AnalysisRegion) -> FilmBaseSampleGrid {
+        let interior = interior(of: region)
         let masked = samples.map { sample -> FilmBaseSample in
-            guard isInterior(sample, of: region) else { return sample }
+            guard interior.contains(sample) else { return sample }
             return FilmBaseSample(x: sample.x, y: sample.y, color: .zero)
         }
         return FilmBaseSampleGrid(width: width, height: height, samples: masked)
@@ -80,21 +100,31 @@ struct FilmBaseSampleGrid: Sendable {
 
     /// 크롭(사진) 영역 **밖**의 셀을 검정으로 지운 사본 — 띠에 베이스가 없을 때 사진 안에서만 찾는다.
     func keepingInterior(of region: AnalysisRegion) -> FilmBaseSampleGrid {
+        let interior = interior(of: region)
         let masked = samples.map { sample -> FilmBaseSample in
-            guard !isInterior(sample, of: region) else { return sample }
+            guard !interior.contains(sample) else { return sample }
             return FilmBaseSample(x: sample.x, y: sample.y, color: .zero)
         }
         return FilmBaseSampleGrid(width: width, height: height, samples: masked)
     }
 
-    /// 셀이 크롭(사진) 영역에 걸치는가 — 바깥으로 정수화한 격자 사각형 기준.
-    func isInterior(_ sample: FilmBaseSample, of region: AnalysisRegion) -> Bool {
+    struct Interior {
+        let columns: Range<Int>
+        let rows: Range<Int>
+
+        func contains(_ sample: FilmBaseSample) -> Bool {
+            columns.contains(sample.x) && rows.contains(sample.y)
+        }
+    }
+
+    /// 크롭(사진) 영역에 걸치는 셀 — 바깥으로 정수화한 격자 사각형.
+    func interior(of region: AnalysisRegion) -> Interior {
         // 격자 행 0 = 위(CI y 최대). 영역은 CI y-up 정규 좌표다.
         let rect = region.unitRect
         let x0 = Int((rect.minX * Double(width)).rounded(.down))
         let x1 = Int((rect.maxX * Double(width)).rounded(.up))
         let y0 = Int(((1 - rect.maxY) * Double(height)).rounded(.down))
         let y1 = Int(((1 - rect.minY) * Double(height)).rounded(.up))
-        return sample.x >= x0 && sample.x < x1 && sample.y >= y0 && sample.y < y1
+        return Interior(columns: x0..<max(x0, x1), rows: y0..<max(y0, y1))
     }
 }

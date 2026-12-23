@@ -36,7 +36,7 @@ using TimingClock = std::chrono::steady_clock;
 }
 
 void discard_pixels(WorkingImage& image) noexcept {
-    std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
+    negaflow::core::PixelBuffer{}.swap(image.pixels);
 }
 
 [[nodiscard]] negaflow::core::ConstImageView const_view(

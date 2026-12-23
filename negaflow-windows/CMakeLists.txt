@@ -71,6 +71,7 @@ add_library(negaflow_core STATIC
     src/Native/core/build_info.cpp
     src/Native/core/negative_inversion.cpp
     src/Native/core/parallel_rows.cpp
+    src/Native/core/pixel_buffer.cpp
     src/Native/core/row_block_pool.cpp
     src/Native/core/pixel.cpp
     src/Native/core/pointwise.cpp
@@ -471,6 +472,13 @@ negaflow_compile_compute_shader(
 )
 
 negaflow_compile_compute_shader(
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Native/gpu/shaders/camera_matrix.hlsl"
+    CameraMatrixMain
+    negaflow_camera_matrix_cs
+    NEGAFLOW_CAMERA_MATRIX_HEADER
+)
+
+negaflow_compile_compute_shader(
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Native/gpu/shaders/local_contrast.hlsl"
     LocalContrastGuideMain
     negaflow_local_contrast_guide_cs
@@ -493,11 +501,13 @@ negaflow_compile_compute_shader(
 
 add_library(negaflow_gpu STATIC
     "${NEGAFLOW_CUSTOM_COLOR_TARGET_HEADER}"
+    "${NEGAFLOW_CAMERA_MATRIX_HEADER}"
     "${NEGAFLOW_LOCAL_CONTRAST_GUIDE_HEADER}"
     "${NEGAFLOW_LOCAL_CONTRAST_COEFFICIENTS_HEADER}"
     "${NEGAFLOW_LOCAL_CONTRAST_APPLY_HEADER}"
     src/Native/gpu/gpu_local_contrast.cpp
     src/Native/gpu/gpu_custom_color_target.cpp
+    src/Native/gpu/gpu_camera_matrix.cpp
     "${NEGAFLOW_BASIC_TONE_HEADER}"
     "${NEGAFLOW_COLOR_GRADE_HEADER}"
     "${NEGAFLOW_COLOR_MIXER_HEADER}"
@@ -630,6 +640,7 @@ add_library(negaflow_imageio STATIC
     src/Native/imageio/wic_tiff_frame.cpp
     src/Native/imageio/wic_tiff_lanes.cpp
     src/Native/imageio/wic_tiff_preflight.cpp
+    src/Native/imageio/tiff_file_bytes.cpp
     src/Native/imageio/wic_tiff_rows.cpp
     src/Native/imageio/wic_tiff_support.cpp
 )
@@ -678,6 +689,7 @@ add_library(negaflow_imaging STATIC
       src/Native/imaging/digital_film_physics.cpp
       src/Native/imaging/digital_halation.cpp
       src/Native/imaging/defect_component_repair.cpp
+      src/Native/imaging/defect_component_encoded_plane.cpp
       src/Native/imaging/defect_component_mask.cpp
       src/Native/imaging/defect_component_structure.cpp
       src/Native/imaging/defect_component_structure_fill.cpp
@@ -842,6 +854,7 @@ add_library(negaflow_pipeline STATIC
     src/Native/pipeline/gpu_accelerator_film_look.cpp
     src/Native/pipeline/gpu_accelerator_color.cpp
     src/Native/pipeline/gpu_accelerator_custom_target.cpp
+    src/Native/pipeline/gpu_accelerator_camera_matrix.cpp
     src/Native/pipeline/gpu_accelerator_scratch.cpp
     src/Native/pipeline/gpu_kernel_table.cpp
     src/Native/pipeline/gpu_kernel_table_resident.cpp
@@ -1760,6 +1773,10 @@ if(BUILD_TESTING)
     target_link_libraries(negaflow_gpu_custom_color_target_tests PRIVATE negaflow_pipeline negaflow_project_options)
     add_test(NAME native.gpu_custom_color_target COMMAND negaflow_gpu_custom_color_target_tests)
     set_tests_properties(native.gpu_custom_color_target PROPERTIES SKIP_RETURN_CODE 77)
+    add_executable(negaflow_gpu_camera_matrix_tests tests/Native.UnitTests/gpu_camera_matrix_tests.cpp)
+    target_link_libraries(negaflow_gpu_camera_matrix_tests PRIVATE negaflow_pipeline negaflow_project_options)
+    add_test(NAME native.gpu_camera_matrix COMMAND negaflow_gpu_camera_matrix_tests)
+    set_tests_properties(native.gpu_camera_matrix PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(negaflow_primary_calibration_tests
         tests/Native.UnitTests/primary_calibration_tests.cpp
@@ -2173,6 +2190,41 @@ if(BUILD_TESTING)
         COMMAND negaflow_preview_proxy_cache_tests
     )
 
+    add_executable(negaflow_preview_gpu_parity_tests
+        tests/Native.UnitTests/preview_gpu_parity_tests.cpp
+        tests/fixtures/tiff/synthetic_wic_tiff.cpp
+    )
+    target_include_directories(
+        negaflow_preview_gpu_parity_tests
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tiff"
+    )
+    target_link_libraries(
+        negaflow_preview_gpu_parity_tests
+        PRIVATE negaflow_pipeline negaflow_project_options
+    )
+    add_test(
+        NAME native.preview_gpu_parity
+        COMMAND negaflow_preview_gpu_parity_tests
+    )
+    set_tests_properties(native.preview_gpu_parity PROPERTIES SKIP_RETURN_CODE 77)
+
+    add_executable(negaflow_print_proxy_base_tests
+        tests/Native.UnitTests/print_proxy_base_tests.cpp
+        tests/fixtures/tiff/synthetic_wic_tiff.cpp
+    )
+    target_include_directories(
+        negaflow_print_proxy_base_tests
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tiff"
+    )
+    target_link_libraries(
+        negaflow_print_proxy_base_tests
+        PRIVATE negaflow_pipeline negaflow_project_options
+    )
+    add_test(
+        NAME native.print_proxy_base
+        COMMAND negaflow_print_proxy_base_tests
+    )
+
     add_executable(negaflow_memory_budget_tests
         tests/Native.UnitTests/memory_budget_tests.cpp
     )
@@ -2553,11 +2605,13 @@ if(BUILD_TESTING)
         tests/Native.UnitTests/WicTiffDecoder/wic_tiff_decoder_test_support.cpp
         tests/Native.UnitTests/WicTiffDecoder/wic_tiff_decoder_lzw_tests.cpp
         tests/Native.UnitTests/WicTiffDecoder/wic_tiff_decoder_stream_tests.cpp
+        tests/Native.UnitTests/WicTiffDecoder/tiff_file_bytes_tests.cpp
         tests/fixtures/tiff/synthetic_wic_tiff.cpp
     )
     target_include_directories(
         negaflow_wic_tiff_decoder_tests
         PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/Native/imageio"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tiff"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/Native.UnitTests"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/Native.UnitTests/WicTiffDecoder"

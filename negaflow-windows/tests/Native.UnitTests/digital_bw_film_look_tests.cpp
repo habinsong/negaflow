@@ -1,3 +1,4 @@
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/digital_bw_emulsion_response.h"
 #include "negaflow/imaging/digital_bw_film_look.h"
 #include "negaflow/imaging/digital_bw_film_profile.h"
@@ -66,8 +67,8 @@ constexpr std::array<negaflow::imaging::FilmEmulation, 15> black_and_white_films
 }
 
 [[nodiscard]] bool same_pixels(
-    const std::vector<negaflow::core::Rgba32F>& left,
-    const std::vector<negaflow::core::Rgba32F>& right) noexcept {
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) noexcept {
     return left.size() == right.size() &&
            std::memcmp(
                left.data(),

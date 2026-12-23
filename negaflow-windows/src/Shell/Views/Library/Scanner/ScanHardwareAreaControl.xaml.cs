@@ -70,6 +70,8 @@ public sealed partial class ScanHardwareAreaControl : UserControl
         HeightLabel.Text = AppResources.Get("scanAreaHeight", "Text");
         AutomationProperties.SetName(WidthSlider, WidthLabel.Text);
         AutomationProperties.SetName(HeightSlider, HeightLabel.Text);
+        AutomationProperties.SetName(WidthValueBox, WidthLabel.Text);
+        AutomationProperties.SetName(HeightValueBox, HeightLabel.Text);
     }
 
     private void Sync(Slider slider, TextBlock value, double minimumMm, double maximumMm, double valueMm)

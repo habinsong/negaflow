@@ -166,6 +166,20 @@ try {
         throw "Could not unpack the application MSIX: $appPackage"
     }
 
+    # 함께 싣는 .NET 런타임이 고정한 패치인지 결과로 확인한다. 프로젝트의 고정이 먹지 않아도
+    # 빌드는 성공하고, 그러면 빌드 기계의 SDK 가 아는 옛 런타임이 조용히 나간다.
+    $componentManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath `
+        (Join-Path $projectRoot 'third_party\manifest\components.json') | ConvertFrom-Json
+    $expectedRuntime = ($componentManifest.third_party_runtime_dependencies |
+        Where-Object { $_.name -eq 'Microsoft.NETCore.App.Runtime' }).version
+    $runtimeConfig = Get-Content -Raw -Encoding UTF8 -LiteralPath `
+        (Join-Path $payloadDirectory 'Negaflow.Shell.runtimeconfig.json') | ConvertFrom-Json
+    $bundledRuntime = ($runtimeConfig.runtimeOptions.includedFrameworks |
+        Where-Object { $_.name -eq 'Microsoft.NETCore.App' }).version
+    if ([string]::IsNullOrEmpty($expectedRuntime) -or $bundledRuntime -ne $expectedRuntime) {
+        throw "Bundled .NET runtime is '$bundledRuntime' but components.json records '$expectedRuntime'."
+    }
+
     # 블록 맵은 압축된 패키지의 무결성 목록이다. 느슨한 레이아웃을 등록할 때는 쓰이지
     # 않으므로 설치본에 싣지 않는다.
     $blockMap = Join-Path $payloadDirectory 'AppxBlockMap.xml'
@@ -262,16 +276,18 @@ try {
     $nugetLicenseDirectory = Join-Path $payloadDirectory 'licenses\nuget'
     New-Item -ItemType Directory -Force -Path $nugetLicenseDirectory | Out-Null
     $pinnedNuGetPackages = @(
-        @{ Id = 'microsoft.windowsappsdk.runtime'; Version = '1.8.260710003' },
-        @{ Id = 'microsoft.windowsappsdk.winui'; Version = '1.8.260709004' },
-        @{ Id = 'microsoft.windowsappsdk.base'; Version = '1.8.251216001' },
-        @{ Id = 'microsoft.windowsappsdk.foundation'; Version = '1.8.260709000' },
-        @{ Id = 'microsoft.windowsappsdk.interactiveexperiences'; Version = '1.8.260708001' },
-        @{ Id = 'microsoft.windowsappsdk.ai'; Version = '1.8.79' },
-        @{ Id = 'microsoft.windowsappsdk.dwrite'; Version = '1.8.25122902' },
-        @{ Id = 'microsoft.windowsappsdk.ml'; Version = '1.8.2197' },
-        @{ Id = 'microsoft.windowsappsdk.widgets'; Version = '1.8.251231004' },
-        @{ Id = 'microsoft.data.sqlite.core'; Version = '10.0.10' },
+        @{ Id = 'microsoft.windowsappsdk.runtime'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.winui'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.base'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.foundation'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.interactiveexperiences'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.ai'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.dwrite'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.ml'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.search'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windowsappsdk.widgets'; Version = '2.7.2' },
+        @{ Id = 'microsoft.windows.ai.machinelearning'; Version = '2.5.103' },
+        @{ Id = 'microsoft.data.sqlite.core'; Version = '10.0.16' },
         @{ Id = 'sqlitepclraw.config.e_sqlite3'; Version = '3.0.5' },
         @{ Id = 'sqlitepclraw.provider.e_sqlite3'; Version = '3.0.5' },
         @{ Id = 'sqlitepclraw.core'; Version = '3.0.5' },

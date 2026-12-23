@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Microsoft.Graphics.Display;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Negaflow.Interop;
@@ -13,8 +15,8 @@ namespace Negaflow.Shell.Services;
 /// <para>
 /// Windows 는 Advanced Color(ACM·WCG·HDR)가 꺼져 있으면 앱 화소를 sRGB 로 보고 색관리 없이
 /// 보냅니다. 광색역 모니터에서 미리보기가 과포화로 보이는 이유입니다(macOS 는 OS 가 화면
-/// 프로파일로 옮깁니다). 켜져 있으면 OS 가 옮기고 <c>GetICMProfileW</c> 가 sRGB 를 돌려주므로
-/// 표가 항등이 되어 아무것도 하지 않습니다 — 두 번 옮기는 일이 없습니다.
+/// 프로파일로 옮깁니다). 켜져 있으면 OS 가 옮기므로 표를 만들지 않습니다 — 두 번 옮기는
+/// 일이 없습니다. 실행 중에 켜고 끄면 바로 다시 판단합니다.
 /// </para>
 /// <para>
 /// 옮기는 것은 <b>화면에 그리는 화소뿐</b>입니다. 캐시·히스토그램·썸네일·스포이드·내보내기는
@@ -35,6 +37,10 @@ internal static class DisplayColorManagement
     private static string? profilePath;
     private static DateTime profileWritten;
     private static DisplayColorTransform? transform;
+    // 이 객체는 창 메시지를 엿듣습니다. 풀어 준 뒤에도 창에 메시지가 오면 Windows App SDK 안에서
+    // 접근 위반이 납니다(microsoft/WindowsAppSDK#6298). `Destroying` 뒤에도 창은 메시지를 더
+    // 받으므로 풀지 않고, 수집되지도 않도록 프로세스가 끝날 때까지 들고 있습니다.
+    private static DisplayInformation? displayInformation;
     private static long checkedAt = long.MinValue;
 
     /// <summary>표가 바뀌었습니다(다른 모니터, 바뀐 프로파일). 캔버스는 지금 그림을 다시 그립니다.</summary>
@@ -46,8 +52,39 @@ internal static class DisplayColorManagement
         if (AppWindow.GetFromWindowId(id) is { } appWindow)
         {
             appWindow.Changed += OnWindowChanged;
+            appWindow.Destroying += OnWindowDestroying;
         }
+        ObserveDisplay(id);
         Refresh(force: true);
+    }
+
+    // Win+Alt+B 로 HDR 을 바꾸면 창은 활성 상태 그대로라 활성화 이벤트가 오지 않습니다.
+    // Windows 가 알려 주는 색 상태 변화로 지금 그림을 바로 다시 그립니다.
+    private static void ObserveDisplay(WindowId id)
+    {
+        if (displayInformation is not null)
+        {
+            return;
+        }
+        try
+        {
+            displayInformation = DisplayInformation.CreateForWindowId(id);
+            displayInformation.AdvancedColorInfoChanged += OnDisplayColorStateChanged;
+            displayInformation.ColorProfileChanged += OnDisplayColorStateChanged;
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException or ArgumentException)
+        {
+            // 알림이 없어도 창 활성화와 그리기 직전 확인이 상태를 따라갑니다.
+        }
+    }
+
+    private static void OnDisplayColorStateChanged(DisplayInformation sender, object args) => RefreshNow();
+
+    private static void OnWindowDestroying(AppWindow sender, object args)
+    {
+        sender.Destroying -= OnWindowDestroying;
+        sender.Changed -= OnWindowChanged;
+        window = 0;
     }
 
     /// <summary>
@@ -111,7 +148,7 @@ internal static class DisplayColorManagement
             return;
         }
         nint currentMonitor = MonitorColorProfile.Monitor(window);
-        string? path = MonitorColorProfile.Path(window);
+        string? path = MonitorColorProfile.ConversionTarget(window);
         DateTime written = default;
         try
         {

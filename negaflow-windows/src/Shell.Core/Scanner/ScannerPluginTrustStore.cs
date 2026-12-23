@@ -85,13 +85,24 @@ public sealed class ScannerPluginTrustStore
         Save();
     }
 
-    public void Revoke(string pluginId)
+    /// <summary>
+    /// 승인을 거둡니다. 파일에 쓰지 못하면 메모리의 승인도 되돌리고 false 를 돌려줍니다 —
+    /// 화면에서만 거둔 승인은 다음 실행에 조용히 되살아납니다.
+    /// </summary>
+    public bool Revoke(string pluginId)
     {
         ArgumentException.ThrowIfNullOrEmpty(pluginId);
-        if (approved.Remove(pluginId))
+        if (!approved.Remove(pluginId, out ScannerPluginTrustIdentity? identity))
         {
-            Save();
+            return true;
         }
+        Save();
+        if (LastWriteError is null)
+        {
+            return true;
+        }
+        approved[pluginId] = identity;
+        return false;
     }
 
     private static Dictionary<string, ScannerPluginTrustIdentity> Load(string path)

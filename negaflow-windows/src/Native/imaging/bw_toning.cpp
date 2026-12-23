@@ -1,5 +1,7 @@
 #include "negaflow/imaging/bw_toning.h"
 
+#include "negaflow/core/parallel_rows.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -107,12 +109,12 @@ BwToningResult apply_bw_toning(
     if (!valid_bw_toning_parameters(parameters) ||
         (film_type != NegativeFilmType::color &&
          film_type != NegativeFilmType::black_and_white)) {
-        std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
+        negaflow::core::PixelBuffer{}.swap(image.pixels);
         result.status = BwToningStatus::invalid_parameter;
         return result;
     }
     if (!valid_image(image)) {
-        std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
+        negaflow::core::PixelBuffer{}.swap(image.pixels);
         result.status = BwToningStatus::invalid_image;
         return result;
     }
@@ -131,50 +133,55 @@ BwToningResult apply_bw_toning(
     const Rgb highlight_tint{
         setup.highlight_tint[0], setup.highlight_tint[1], setup.highlight_tint[2]};
 
-    for (std::uint32_t y = 0U; y < image.height; ++y) {
-        for (std::uint32_t x = 0U; x < image.width; ++x) {
-            auto& pixel = image.pixels[
-                static_cast<std::size_t>(y) * image.stride_pixels + x];
-            const float neutral = luminance({pixel.red, pixel.green, pixel.blue});
-            pixel.red = neutral;
-            pixel.green = neutral;
-            pixel.blue = neutral;
-            if (!tone) {
-                continue;
-            }
+    negaflow::core::for_each_row_block(
+        image.height,
+        static_cast<std::uint64_t>(image.width) * image.height,
+        [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
+            for (std::uint32_t y = first_row; y < first_row + row_count; ++y) {
+                for (std::uint32_t x = 0U; x < image.width; ++x) {
+                    auto& pixel = image.pixels[
+                        static_cast<std::size_t>(y) * image.stride_pixels + x];
+                    const float neutral = luminance({pixel.red, pixel.green, pixel.blue});
+                    pixel.red = neutral;
+                    pixel.green = neutral;
+                    pixel.blue = neutral;
+                    if (!tone) {
+                        continue;
+                    }
 
-            const float value = clamp_unit(neutral);
-            const float shadow_reach = 0.68F + (0.92F - 0.68F) * mode;
-            const float highlight_reach = 0.38F + (0.76F - 0.38F) * mode;
-            const float shadow_weight =
-                1.0F - smoothstep(0.18F, shadow_reach, value);
-            const float highlight_weight = smoothstep(
-                1.0F - highlight_reach, 0.98F, value);
-            const float crossover = smoothstep(0.22F, 0.86F, value);
-            const Rgb tint = mix(shadow_tint, highlight_tint, crossover);
-            const float tint_y = std::max(luminance(tint), 0.001F);
-            const Rgb toned{
-                value * tint.red / tint_y,
-                value * tint.green / tint_y,
-                value * tint.blue / tint_y,
-            };
-            const float tone_mask = clamp_unit(
-                shadow_weight * (0.95F + (0.68F - 0.95F) * mode) +
-                highlight_weight * (0.30F + (0.72F - 0.30F) * mode));
-            const float amount =
-                strength * (0.18F + (0.36F - 0.18F) * mode) * tone_mask;
-            const float selenium_density =
-                1.0F - 0.060F * strength * shadow_weight;
-            const float sepia_density = 1.0F - 0.026F * strength *
-                smoothstep(0.36F, 0.92F, value);
-            const float density = selenium_density +
-                (sepia_density - selenium_density) * mode;
-            const Rgb rgb = mix({value, value, value}, toned, amount);
-            pixel.red = clamp_unit(rgb.red * density);
-            pixel.green = clamp_unit(rgb.green * density);
-            pixel.blue = clamp_unit(rgb.blue * density);
-        }
-    }
+                    const float value = clamp_unit(neutral);
+                    const float shadow_reach = 0.68F + (0.92F - 0.68F) * mode;
+                    const float highlight_reach = 0.38F + (0.76F - 0.38F) * mode;
+                    const float shadow_weight =
+                        1.0F - smoothstep(0.18F, shadow_reach, value);
+                    const float highlight_weight = smoothstep(
+                        1.0F - highlight_reach, 0.98F, value);
+                    const float crossover = smoothstep(0.22F, 0.86F, value);
+                    const Rgb tint = mix(shadow_tint, highlight_tint, crossover);
+                    const float tint_y = std::max(luminance(tint), 0.001F);
+                    const Rgb toned{
+                        value * tint.red / tint_y,
+                        value * tint.green / tint_y,
+                        value * tint.blue / tint_y,
+                    };
+                    const float tone_mask = clamp_unit(
+                        shadow_weight * (0.95F + (0.68F - 0.95F) * mode) +
+                        highlight_weight * (0.30F + (0.72F - 0.30F) * mode));
+                    const float amount =
+                        strength * (0.18F + (0.36F - 0.18F) * mode) * tone_mask;
+                    const float selenium_density =
+                        1.0F - 0.060F * strength * shadow_weight;
+                    const float sepia_density = 1.0F - 0.026F * strength *
+                        smoothstep(0.36F, 0.92F, value);
+                    const float density = selenium_density +
+                        (sepia_density - selenium_density) * mode;
+                    const Rgb rgb = mix({value, value, value}, toned, amount);
+                    pixel.red = clamp_unit(rgb.red * density);
+                    pixel.green = clamp_unit(rgb.green * density);
+                    pixel.blue = clamp_unit(rgb.blue * density);
+                }
+            }
+        });
 
     result.status = BwToningStatus::ok;
     result.info.neutralized = true;

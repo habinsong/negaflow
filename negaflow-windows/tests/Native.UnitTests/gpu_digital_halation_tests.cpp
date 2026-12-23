@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_digital_halation.h"
 #include "negaflow/gpu/gpu_neighborhood.h"
@@ -53,8 +54,8 @@ constexpr std::uint32_t width = 600U;
 constexpr std::uint32_t height = 96U;
 
 // 헐레이션이 실제로 보이도록 밝은 점과 어두운 바탕을 섞습니다.
-[[nodiscard]] std::vector<Rgba32F> make_pattern() {
-    std::vector<Rgba32F> pixels(static_cast<std::size_t>(width) * height);
+[[nodiscard]] negaflow::core::PixelBuffer make_pattern() {
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height, negaflow::core::Rgba32F{});
     for (std::uint32_t y = 0U; y < height; ++y) {
         for (std::uint32_t x = 0U; x < width; ++x) {
             const std::uint32_t seed = (x * 73856093U) ^ (y * 19349663U);
@@ -81,7 +82,7 @@ void halation_matches_cpu(const GpuDevice& device, const char* const label) {
         return;
     }
 
-    const std::vector<Rgba32F> source = make_pattern();
+    const negaflow::core::PixelBuffer source = make_pattern();
 
     struct Case final {
         DigitalHalationMaterial material;
@@ -148,7 +149,7 @@ void halation_matches_cpu(const GpuDevice& device, const char* const label) {
             expect(false, "halation dispatch must succeed");
             continue;
         }
-        std::vector<Rgba32F> gpu_pixels(source.size());
+        negaflow::core::PixelBuffer gpu_pixels(source.size(), negaflow::core::Rgba32F{});
         if (output.download(device, gpu_pixels.data(), width) != GpuImageStatus::ok) {
             expect(false, "halation download must succeed");
             continue;

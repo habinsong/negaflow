@@ -92,6 +92,9 @@ public sealed class ScanSessionController
     /// </remarks>
     public string? LastFailureDetail { get; private set; }
 
+    /// <summary>마지막 배치에서 컬러만 남은 첫 컷의 번호와 사유입니다.</summary>
+    public (int Frame, string Reason)? LastInfraredFailure { get; private set; }
+
     /// <summary>
     /// 마지막 프리뷰 스캔이 남긴 파일입니다. 자동 프레임 찾기가 이 그림에서 프레임을 셉니다.
     /// 프리뷰 frame은 메모리에만 게시하며 원본 파일 경로는 여기서 붙잡습니다.
@@ -371,6 +374,30 @@ public sealed class ScanSessionController
         Refresh();
     }
 
+    /// <summary>스캔이나 장치 찾기가 플러그인을 돌리는 중에는 승인을 바꾸지 않습니다.</summary>
+    public bool CanChangeApproval => !IsScanning && !IsDetecting;
+
+    /// <summary>
+    /// 승인을 거둡니다. macOS <c>revokeScannerPluginApproval</c>. 장치 기록에는 어느
+    /// 플러그인이 냈는지가 없으므로 목록을 비우고, 부르는 쪽이 남은 플러그인에게 다시 묻습니다.
+    /// </summary>
+    public bool Revoke(InstalledScannerPlugin plugin)
+    {
+        ArgumentNullException.ThrowIfNull(plugin);
+        if (!CanChangeApproval || !trust.Revoke(plugin.Manifest.Id))
+        {
+            return false;
+        }
+        if (!SimulatorEnabled)
+        {
+            Devices = [];
+            SelectedDevice = null;
+            Capabilities = null;
+        }
+        Refresh();
+        return true;
+    }
+
     /// <summary>
     /// 승인된 플러그인 전부에 장치를 물어 목록을 다시 채웁니다. 이전에 고른 장치가 아직 있으면
     /// 그것을 지킵니다 — 목록을 새로 고쳤다고 선택이 튀면 사용자가 다시 골라야 합니다.
@@ -527,11 +554,10 @@ public sealed class ScanSessionController
         IsScanning = true;
         LastFailureName = null;
         LastFailureDetail = null;
+        LastInfraredFailure = null;
         RaiseChanged();
         // **취소권은 세션이 가집니다.** 스캔 패널은 라이브러리뷰와 현상뷰 양쪽에 하나씩
-        // 있고 각자 자기 실행을 들고 있었습니다. 그런데 취소 단추가 보이는 조건은 공유되는
-        // `IsScanning` 이라, 스캔을 시작하지 않은 쪽 패널에서도 단추가 떴고 그것을 누르면
-        // 자기에게는 끊을 것이 없어 **아무 일도 일어나지 않았습니다.**
+        // 있어서, 각자 자기 실행을 들고 있으면 시작하지 않은 쪽에서는 끊을 것이 없습니다.
         using CancellationTokenSource run =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         activeRun = run;
@@ -556,6 +582,7 @@ public sealed class ScanSessionController
                 Progress);
             LastFailureName = execution.FailureName;
             LastFailureDetail = execution.FailureDetail;
+            LastInfraredFailure = execution.InfraredFailure;
             if (execution.PreviewPath is not null)
             {
                 LastPreviewPath = execution.PreviewPath;
@@ -589,7 +616,10 @@ public sealed class ScanSessionController
         }
     }
 
-    /// <summary>돌고 있는 스캔을 멈춥니다. 어느 화면의 취소 단추든 이리로 옵니다.</summary>
+    /// <summary>
+    /// 돌고 있는 스캔을 멈춥니다. 지금 이것을 부르는 단추는 없습니다. 도는 스캔을 강제로 끊으면
+    /// 스캐너가 응답하지 않는 상태로 남아 화면의 취소 단추를 걷어냈습니다.
+    /// </summary>
     /// <returns>멈출 것이 있었으면 <see langword="true"/> 입니다.</returns>
     public bool CancelActiveRun()
     {

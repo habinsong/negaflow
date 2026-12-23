@@ -159,6 +159,7 @@ internal sealed class DevelopFrameList
         view.LeftPanel.RebuildLibraryTree();
         // 목록을 통째로 다시 짓지 않고 강조만 옮깁니다 — 인화뷰와 같은 처리입니다.
         view.LeftPanel.SynchronizeFilesSelection();
+        view.LeftPanel.PresetsPanel.UpdateSelection();
         view.LeftPanel.ExportPanel.RefreshPreview();
     }
 
@@ -212,6 +213,7 @@ internal sealed class DevelopFrameList
         }
         // 차례는 **스트립이 보여 주는 차례**입니다. Shift 로 이어 고를 때 그 사이가 곧
         // 화면에 보이는 사이여야 합니다.
+        long activated = activations;
         view.libraryHost?.SelectFrame(
             item.Id,
             [.. items.Select(candidate => candidate.Id)],
@@ -224,6 +226,13 @@ internal sealed class DevelopFrameList
             activeIndex = index;
         }
         LibraryFrameListItem active = items[activeIndex];
+        // 공유 선택 알림이 이 사진을 이미 열었습니다. 한 번 더 열면 화면 갱신이 두 배가 되고, 막
+        // 시작한 첫 그림을 버리고 다시 그리며, 두 번째 요청은 "편집 중"으로 보여 정착까지 미뤄집니다.
+        if (activations != activated &&
+            string.Equals(view.panel?.SelectedFrame?.Id, active.Id, StringComparison.Ordinal))
+        {
+            return;
+        }
         // FrameSelector.SelectedIndex 만 바꾸면, 이미 그 칸이거나 SelectionChanged 가
         // 빠른 클릭을 건너뛸 때 Activate 가 안 불립니다. 스트립 클릭은 항상 이 장을 엽니다.
         view.isSynchronizingFrameSelection = true;
@@ -331,6 +340,15 @@ internal sealed class DevelopFrameList
         view.PreviewCanvas.RefreshCompare();
     }
 
+    /// <summary>필름스트립에 보이는 차례입니다.</summary>
+    internal IReadOnlyList<string> StripOrder =>
+        view.FrameSelector.ItemsSource is IReadOnlyList<LibraryFrameListItem> items
+            ? [.. items.Select(item => item.Id)]
+            : [];
+
+    /// <summary>사진을 실제로 연 횟수입니다. 한 번의 누름이 같은 사진을 두 번 여는지 가립니다.</summary>
+    private long activations;
+
     private void Activate(
         LibraryFrameListItem item,
         int selectedIndex,
@@ -342,6 +360,7 @@ internal sealed class DevelopFrameList
         }
 
         view.cropSession.Cancel();
+        string? previousId = view.panel.SelectedFrame?.Id;
         if (publishSelection)
         {
             // 글쇠 없이 이 사진 하나를 여는 길입니다(좌측 목록·복구·단축키). 필름스트립
@@ -353,6 +372,8 @@ internal sealed class DevelopFrameList
         {
             return;
         }
+        ++activations;
+        view.neighborOrder.NoteSelection(StripOrder, previousId, item.Id);
         _ = selectedIndex;
         // 여러 장을 고른 채로 두려면 **번호 하나가 아니라 목록**으로 맞춰야 합니다.
         // `SynchronizeSelection(int)` 는 `SelectedIndex` 를 넣어 선택을 하나로 접습니다.

@@ -162,6 +162,7 @@ private struct DefectLayerRow: View {
                         model.setDefectEditStrength(frame, id: item.id, strength: strength)
                     }
                 }
+                .accessibilityLabel(model.text(AppLocalizedPhrase.strength))
                 .frame(width: 72)
                 .controlSize(.mini)
                 .disabled(!item.enabled)

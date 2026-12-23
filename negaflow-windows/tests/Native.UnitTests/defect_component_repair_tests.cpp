@@ -1,3 +1,4 @@
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/defect_component_repair.h"
 
 #include "negaflow/color/srgb_transfer.h"
@@ -75,8 +76,8 @@ void set_encoded(
 }
 
 [[nodiscard]] bool same_pixels(
-    const std::vector<Rgba32F>& left,
-    const std::vector<Rgba32F>& right) noexcept {
+    const auto& left,
+    const auto& right) noexcept {
     return left.size() == right.size() &&
            std::memcmp(
                left.data(),
@@ -119,7 +120,7 @@ void test_strength_blends_the_same_repair() {
         set_encoded(source, 24U, y, 0.96F, 0.94F, 0.92F);
         mask[static_cast<std::size_t>(y) * width + 24U] = 255U;
     }
-    const std::vector<Rgba32F> original = source.pixels;
+    const negaflow::core::PixelBuffer original = source.pixels;
 
     DefectComponentRepairParameters full_parameters{};
     full_parameters.has_preferred_angle = true;

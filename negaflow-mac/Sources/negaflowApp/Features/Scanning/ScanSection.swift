@@ -569,6 +569,7 @@ struct ScannerControlsSection: View {
                 in: scanAreaDisplayRange(keyPath, bounds: bounds),
                 step: bounds.displayUnit == .inch ? 0.01 : 0.1
             )
+            .accessibilityLabel(model.text(label))
             ScanAreaDimensionValue(
                 value: binding.wrappedValue,
                 displayText: scanAreaDisplayText(binding.wrappedValue, unit: bounds.displayUnit),

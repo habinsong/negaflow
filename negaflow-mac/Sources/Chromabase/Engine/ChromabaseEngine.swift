@@ -45,6 +45,9 @@ public final class ChromabaseEngine: @unchecked Sendable {
         )
     }
 
+    /// 측정·내보내기 컨텍스트가 붙들고 있는 원본 텍스처와 중간 결과를 놓는다.
+    public static func releaseRenderCaches() { SamplingContextPool.releaseCaches() }
+
     private var ci: CIContext { Self.sharedLinearRenderContext }
 
     /// 원본을 로드하고 FilmBase를 추정한다.

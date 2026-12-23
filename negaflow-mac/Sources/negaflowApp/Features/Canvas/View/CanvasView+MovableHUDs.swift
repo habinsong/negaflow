@@ -14,7 +14,7 @@ extension CanvasView {
                           size.width > 0,
                           size.height > 0,
                           canvasHUDState.compareSize != size else { return }
-                    canvasHUDState.compareSize = size
+                    canvasHUDState.adoptCompareSize(size)
                 }
                 .position(
                     x: origin.x + canvasHUDState.compareSize.width / 2,
@@ -55,7 +55,7 @@ extension CanvasView {
                   size.width > 0,
                   size.height > 0,
                   canvasHUDState.zoomSize != size else { return }
-            canvasHUDState.zoomSize = size
+            canvasHUDState.adoptZoomSize(size)
         }
         .position(
             x: origin.x + canvasHUDState.zoomSize.width / 2,

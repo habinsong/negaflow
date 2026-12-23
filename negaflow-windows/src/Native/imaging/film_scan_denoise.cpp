@@ -21,7 +21,7 @@ namespace {
 using namespace negaflow::imaging::film_scan_denoise_detail;
 
 void discard_pixels(WorkingImage& image) noexcept {
-    std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
+    negaflow::core::PixelBuffer{}.swap(image.pixels);
 }
 
 [[nodiscard]] negaflow::core::ConstImageView const_view(

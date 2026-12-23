@@ -65,6 +65,8 @@ extension AppModel {
 
         var publicationTask: Task<FullScanPublicationState, Never>?
         var hardwareFailed = false
+        // 컬러는 남았지만 적외선을 못 얻은 컷. 완료 문구가 덮지 않도록 끝에서 알린다.
+        var infraredFailures: [(ordinal: Int, reason: String)] = []
 
         for ordinal in 1...count {
             batchIndex = ordinal - 1
@@ -186,6 +188,9 @@ extension AppModel {
                     break
                 }
 
+                if let infraredFailure = result.infraredFailure {
+                    infraredFailures.append((ordinal, infraredFailure))
+                }
                 scanFraction = 1
                 let task = Task.detached(priority: .utility) {
                     try CaptureManifest.build(
@@ -351,6 +356,9 @@ extension AppModel {
             statusMessage = text(AppLocalizedPhrase.framesScanCompleteFormat, count)
         } else if scanPhase != .error {
             scanPhase = .error
+        }
+        for failure in infraredFailures {
+            reportError(text(AppLocalizedPhrase.frameScanErrorFormat, failure.ordinal, failure.reason))
         }
     }
 

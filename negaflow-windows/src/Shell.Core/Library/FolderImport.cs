@@ -150,11 +150,31 @@ public static class FolderImport
         };
     }
 
+    /// <summary>폴더 바로 아래의 이미지입니다. 하위 폴더가 있어도, 이미지가 없어도 읽은 것입니다.</summary>
+    internal static bool TryEnumerateImages(string normalizedFolderPath, out IReadOnlyList<string> files)
+    {
+        files = [];
+        try
+        {
+            files = ImagesIn(normalizedFolderPath);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            NotSupportedException or ArgumentException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    private static string[] ImagesIn(string normalizedFolderPath) => [.. Directory
+        .EnumerateFiles(normalizedFolderPath, "*", SearchOption.TopDirectoryOnly)
+        .Where(IsImportableImage)
+        .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)];
+
     internal static bool TryEnumerateLeafImages(
         string normalizedFolderPath,
         out IReadOnlyList<string> files,
-        out FolderImportRefusal refusal,
-        bool allowEmpty = false)
+        out FolderImportRefusal refusal)
     {
         files = [];
         refusal = FolderImportRefusal.None;
@@ -168,12 +188,8 @@ public static class FolderImport
                 refusal = FolderImportRefusal.HasSubfolders;
                 return false;
             }
-            string[] candidates = Directory
-                .EnumerateFiles(normalizedFolderPath, "*", SearchOption.TopDirectoryOnly)
-                .Where(IsImportableImage)
-                .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            if (candidates.Length == 0 && !allowEmpty)
+            string[] candidates = ImagesIn(normalizedFolderPath);
+            if (candidates.Length == 0)
             {
                 refusal = FolderImportRefusal.NoImportableImages;
                 return false;

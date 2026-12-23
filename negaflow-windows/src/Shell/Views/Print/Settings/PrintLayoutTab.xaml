@@ -80,6 +80,7 @@
                 </Grid>
                 <Slider
                     x:Name="MarginSlider" x:FieldModifier="internal"
+                    AutomationProperties.LabeledBy="{Binding ElementName=MarginText}"
                     Margin="0,-6,0,0"
                     AutomationProperties.AutomationId="negaflow.print.margin"
                     Maximum="50"
@@ -193,6 +194,7 @@
                     </Grid>
                     <Slider
                         x:Name="SpacingSlider" x:FieldModifier="internal"
+                        AutomationProperties.LabeledBy="{Binding ElementName=SpacingText}"
                         Margin="0,-6,0,0"
                         AutomationProperties.AutomationId="negaflow.print.spacing"
                         Maximum="25"
@@ -214,6 +216,7 @@
                     </Grid>
                     <Slider
                         x:Name="VerticalSpacingSlider" x:FieldModifier="internal"
+                        AutomationProperties.LabeledBy="{Binding ElementName=VerticalSpacingText}"
                         Margin="0,-6,0,0"
                         AutomationProperties.AutomationId="negaflow.print.vertical-spacing"
                         Maximum="25"

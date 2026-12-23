@@ -19,7 +19,7 @@ using Microsoft::WRL::ComPtr;
 using namespace negaflow::imageio::wic_tiff_detail;
 
 // 레인 하나는 첫 소스와 똑같은 사슬(스트림 → 디코더 → 프레임 → 형식 변환 → 축소)을 따로
-// 세운 것입니다. 준비 단계의 검사는 이미 끝났으므로 파일을 다시 열어 프레임만 고릅니다.
+// 세운 것입니다. 준비 단계의 검사는 이미 끝났으므로 스트림을 다시 열어 프레임만 고릅니다.
 class FileLaneOpener final : public WicTiffLaneOpener {
 public:
     FileLaneOpener(
@@ -39,13 +39,18 @@ public:
     [[nodiscard]] ComPtr<IWICBitmapSource> open() const noexcept override {
         try {
             TiffPreflight lane{};
-            if (FAILED(SHCreateStreamOnFileEx(
-                    path_.c_str(),
-                    STGM_READ | STGM_SHARE_DENY_WRITE,
-                    FILE_ATTRIBUTE_NORMAL,
-                    FALSE,
-                    nullptr,
-                    &lane.stream))) {
+            if (preflight_.bytes) {
+                lane.stream = preflight_.bytes->open_stream();
+            } else if (FAILED(SHCreateStreamOnFileEx(
+                           path_.c_str(),
+                           STGM_READ | STGM_SHARE_DENY_WRITE,
+                           FILE_ATTRIBUTE_NORMAL,
+                           FALSE,
+                           nullptr,
+                           &lane.stream))) {
+                return {};
+            }
+            if (!lane.stream) {
                 return {};
             }
             lane.info = preflight_.info;

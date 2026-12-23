@@ -207,8 +207,8 @@ public sealed partial class DevelopPreviewCanvas : UserControl
         CompareLabels.Bind(state, onSelectBefore, () => onSelectMode(CanvasCompareMode.Developed));
     }
 
-    public void SetCompareFrameOptions(IReadOnlyList<CanvasCompareBeforeOption> options) =>
-        CompareLabels.SetFrameOptions(options);
+    public void SetCompareFrameOptions(Func<IReadOnlyList<CanvasCompareBeforeOption>> source) =>
+        CompareLabels.SetFrameOptions(source);
 
     public void BindSampler(
         Func<bool> isEnabled,

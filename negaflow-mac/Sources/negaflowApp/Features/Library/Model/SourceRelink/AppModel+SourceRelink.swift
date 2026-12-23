@@ -247,6 +247,7 @@ extension AppModel {
 
     private func recoverMovedSourcesFromBookmarks() -> Int {
         var mappingsByOldPath: [String: SourceRelinkPlan.Mapping] = [:]
+        var companionMappings: [SourceRelinkPlan.Mapping] = []
         for frame in frames where !frame.isSourceAvailable {
             let location = SourceBookmark.resolve(
                 frame.rawScanBookmarkData,
@@ -259,12 +260,20 @@ extension AppModel {
                 oldSourceURL: frame.rawScanURL,
                 newSourceURL: location.url
             )
+            if let companion = SourceRelinkPlanner.movedCompanionMapping(
+                frame.infraredScanURL?.standardizedFileURL,
+                besideMovedSource: location.url.standardizedFileURL,
+                fileExists: { FileManager.default.fileExists(atPath: $0.path) }
+            ) {
+                companionMappings.append(companion)
+            }
         }
         guard !mappingsByOldPath.isEmpty else { return 0 }
         let plan = SourceRelinkPlan(
             mappings: mappingsByOldPath.values.sorted {
                 $0.oldSourceURL.path.localizedStandardCompare($1.oldSourceURL.path) == .orderedAscending
-            }
+            },
+            companionMappings: companionMappings
         )
         return applySourceRelink(plan).sourceCount
     }

@@ -227,12 +227,35 @@ extension DestinationGamutCheck {
 // MARK: - Cache
 
 final class DestinationGamutCheckCache: @unchecked Sendable {
+    private final class Entry: @unchecked Sendable {
+        let check: DestinationGamutCheck
+        private let destinationICC: Data
+        private let lock = NSLock()
+        private var table: DestinationGamutTable?
+
+        init(check: DestinationGamutCheck, destinationICC: Data) {
+            self.check = check
+            self.destinationICC = destinationICC
+        }
+
+        /// 표를 만드는 동안 온 다른 렌더는 같은 표를 기다려 쓴다.
+        func gamutTable() -> DestinationGamutTable? {
+            lock.withLock {
+                if table == nil { table = DestinationGamutTable(destinationICC: destinationICC) }
+                return table
+            }
+        }
+    }
+
     private let lock = NSLock()
-    private var entries: [String: DestinationGamutCheck] = [:]
+    private var entries: [String: Entry] = [:]
     private var recency: [String] = []
     private let capacity = 8
 
-    func check(for destinationICC: Data) -> DestinationGamutCheck? {
+    func check(for destinationICC: Data) -> DestinationGamutCheck? { entry(for: destinationICC)?.check }
+    func table(for destinationICC: Data) -> DestinationGamutTable? { entry(for: destinationICC)?.gamutTable() }
+
+    private func entry(for destinationICC: Data) -> Entry? {
         let key = SHA256.hash(data: destinationICC).map { String(format: "%02x", $0) }.joined()
         lock.lock()
         if let existing = entries[key] {
@@ -242,7 +265,8 @@ final class DestinationGamutCheckCache: @unchecked Sendable {
         }
         lock.unlock()
 
-        guard let created = DestinationGamutCheck.make(destinationICC: destinationICC) else { return nil }
+        guard let check = DestinationGamutCheck.make(destinationICC: destinationICC) else { return nil }
+        let created = Entry(check: check, destinationICC: destinationICC)
 
         lock.lock()
         defer { lock.unlock() }

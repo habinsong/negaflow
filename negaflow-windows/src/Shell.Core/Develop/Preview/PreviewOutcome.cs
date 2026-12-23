@@ -30,7 +30,12 @@ public sealed record PreviewOutcome(
     /// <summary>이 그림이 어느 프레임의 것인지입니다. 사진 전환 뒤 옛 장 배달을 버립니다.</summary>
     string? FrameId = null,
     /// <summary>정상 보기의 원본·레시피·엔진이 렌더 전과 같은지 확인하는 cache identity입니다.</summary>
-    DevelopedPreviewCacheIdentity? CacheIdentity = null)
+    DevelopedPreviewCacheIdentity? CacheIdentity = null,
+    /// <summary>
+    /// 막 고른 사진의 정착 전 첫 화면입니다. 카메라 RAW 는 반 크기 임시 화상으로 그리므로 여기서 잰
+    /// 베이스는 정착과 다를 수 있습니다.
+    /// </summary>
+    bool Provisional = false)
 {
     internal static PreviewOutcome Refused(DevelopRequestRefusal refusal, int revision) =>
         new(DevelopExportOutcomeKind.Refused, null, 0, 0, null, refusal, null, false, revision);

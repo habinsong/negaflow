@@ -19,12 +19,13 @@
 namespace negaflow::imaging {
 namespace {
 
+using defect_component_repair_detail::EncodedPlane;
 using defect_component_repair_detail::refine_broad_damage_mask;
 using defect_component_repair_detail::repair_component_structures;
 using negaflow::core::Rgba32F;
 
 void discard_pixels(WorkingImage& image) noexcept {
-    std::vector<Rgba32F>{}.swap(image.pixels);
+    negaflow::core::PixelBuffer{}.swap(image.pixels);
 }
 
 [[nodiscard]] negaflow::core::ConstImageView const_view(
@@ -124,20 +125,14 @@ DefectComponentRepairResult repair_defect_components(
             static_cast<std::size_t>(result.image.width) * result.image.height;
         result.blend_mask.resize(count);
         std::vector<std::uint8_t> damaged(count, 0U);
-        std::vector<Rgba32F> encoded(count);
-        // 전면 마스크 한 장이면 이 루프만으로 5088x3401 화소마다 sRGB 인코드를 세 번 돕니다.
-        // 행끼리 독립이므로 화소당 계산은 그대로 두고 행 블록으로만 나눕니다. 세는 값은
-        // 순서와 무관하므로 원자 누적으로 합칩니다.
+        // 세는 값은 순서와 무관하므로 원자 누적으로 합칩니다.
         std::atomic<std::size_t> input_mask_pixels{0U};
         negaflow::core::for_each_row_block(
             result.image.height,
-            static_cast<std::uint64_t>(width) * height *
-                (sizeof(Rgba32F) * 2U + 3U),
+            static_cast<std::uint64_t>(width) * height * 3U,
             [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
                 std::size_t block_mask_pixels = 0U;
                 for (std::uint32_t y = first_row; y < first_row + row_count; ++y) {
-                    const std::size_t source_row =
-                        static_cast<std::size_t>(y) * result.image.stride_pixels;
                     const std::size_t mask_row =
                         static_cast<std::size_t>(y) * mask_stride_bytes;
                     const std::size_t packed_row =
@@ -150,13 +145,6 @@ DefectComponentRepairResult repair_defect_components(
                             damaged[packed] = 1U;
                             ++block_mask_pixels;
                         }
-                        const Rgba32F source = result.image.pixels[source_row + x];
-                        encoded[packed] = {
-                            negaflow::color::linear_to_srgb_encoded(source.red),
-                            negaflow::color::linear_to_srgb_encoded(source.green),
-                            negaflow::color::linear_to_srgb_encoded(source.blue),
-                            source.alpha,
-                        };
                     }
                 }
                 input_mask_pixels.fetch_add(
@@ -164,6 +152,9 @@ DefectComponentRepairResult repair_defect_components(
             });
         result.info.input_mask_pixels =
             input_mask_pixels.load(std::memory_order_relaxed);
+        EncodedPlane encoded(
+            result.image.pixels.data(), result.image.stride_pixels, width, height);
+        encoded.prepare(result.blend_mask);
         if (parameters.has_preferred_angle) {
             damaged = refine_broad_damage_mask(encoded, damaged, width, height);
             for (std::size_t pixel = 0U; pixel < count; ++pixel) {
@@ -175,7 +166,22 @@ DefectComponentRepairResult repair_defect_components(
         result.info.retained_mask_pixels = static_cast<std::size_t>(std::count(
             damaged.begin(), damaged.end(), static_cast<std::uint8_t>(1U)));
         const std::vector<std::uint8_t> damaged_original = damaged;
-        std::vector<Rgba32F> repaired = encoded;
+        // 마지막 합성은 마스크가 0 이 아닌 화소만 읽습니다. 채우지 못한 화소와 마스크 가장자리는 원래
+        // 색이 남아야 하므로 그 화소들만 옮겨 둡니다. 모두 위에서 부호화해 둔 자리입니다.
+        negaflow::core::PixelBuffer repaired{};
+        repaired.resize(count);
+        negaflow::core::for_each_row_block(
+            result.image.height,
+            static_cast<std::uint64_t>(width) * height * 2U,
+            [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
+                const std::size_t first = static_cast<std::size_t>(first_row) * width;
+                const std::size_t last = first + static_cast<std::size_t>(row_count) * width;
+                for (std::size_t pixel = first; pixel < last; ++pixel) {
+                    if (result.blend_mask[pixel] != 0U) {
+                        repaired[pixel] = encoded[pixel];
+                    }
+                }
+            });
         std::uint64_t seed = 0x2545F4914F6CDD1DULL;
         const auto structure_info = repair_component_structures(
             encoded,

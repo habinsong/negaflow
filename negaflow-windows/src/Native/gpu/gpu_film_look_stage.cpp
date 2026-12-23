@@ -38,6 +38,21 @@ constexpr int scratch_first = GpuImagePool::scratch_first;
     return plan.acutance.applied ? scratch_first + 1 : scratch_first;
 }
 
+// 원본이 호스트에 그대로 있습니다 — 핑퐁 두 칸을 마음대로 덮어도 됩니다.
+constexpr int host_holds_original = -1;
+
+// 다음 결과를 쓸 칸입니다. 상주 화상은 원본이 `origin` 칸에만 있으므로 그 칸을 끝까지 남깁니다 —
+// 중간 단계가 실패하면 거기서 내려 CPU 로 갑니다. 세 번째 칸은 스크래치 `2`…`5` 가운데 단계 사이에
+// 아무도 붙잡지 않는 `4` 입니다(헐레이션이 끝나면 비고, 아큐턴스는 `2`, 색 프리셋은 `2`·`3` 만 씁니다).
+[[nodiscard]] int free_slot(const int read, const int origin) noexcept {
+    for (const int slot : {0, 1}) {
+        if (slot != read && slot != origin) {
+            return slot;
+        }
+    }
+    return scratch_first + 2;
+}
+
 } // namespace
 
 struct GpuFilmLookStage::State final {
@@ -48,7 +63,6 @@ struct GpuFilmLookStage::State final {
     GpuDigitalFilmColorPreset preset{};
     GpuDigitalFilmGrain grain{};
     GpuDigitalBwFilm bw_emulsion{};
-
 };
 
 GpuFilmLookStage::~GpuFilmLookStage() {
@@ -84,40 +98,18 @@ GpuKernelStatus GpuFilmLookStage::create(
     return GpuKernelStatus::ok;
 }
 
-GpuFilmLookResult GpuFilmLookStage::apply(
+bool GpuFilmLookStage::run_color(
     const GpuDevice& device,
-    GpuImagePool& pool_holder,
-    float* const pixels,
-    const std::uint32_t width,
-    const std::uint32_t height,
-    const std::uint32_t stride_pixels,
-    const imaging::DigitalFilmLookPlan& plan) const noexcept {
-    GpuFilmLookResult result{};
-    if (state_ == nullptr || !device.is_usable() || pixels == nullptr) {
-        return result;
-    }
-    if (width == 0U || height == 0U || stride_pixels < width) {
-        return result;
-    }
-    if (!pool_holder.ensure(device, width, height, color_pool_images(plan))) {
-        return result;
-    }
-
-    auto* const rgba = reinterpret_cast<core::Rgba32F*>(pixels);
-    GpuWorkingImage* const pool = pool_holder.images();
-    if (pool[0].upload_into(device, rgba, stride_pixels) != GpuImageStatus::ok) {
-        return result;
-    }
-    // 지금 결과가 들어 있는 칸. 스크래치를 쓰는 단계는 이것이 0 이나 1 일 때만 옵니다
-    // (사슬 순서상 색 프리셋 뒤에는 그레인만 남고, 그레인은 스크래치를 안 씁니다).
-    int read = 0;
-    const auto other = [&read]() noexcept { return read == 0 ? 1 : 0; };
-
+    GpuWorkingImage* const pool,
+    int& read,
+    const int origin,
+    const imaging::DigitalFilmLookPlan& plan,
+    imaging::DigitalFilmLookApplied& applied) const noexcept {
     if (plan.halation_requested) {
         const GpuDigitalHalation::Parameters parameters = GpuDigitalHalation::resolve(
-            plan.halation_material, plan.halation_strength, width, height);
+            plan.halation_material, plan.halation_strength, pool[read].width(), pool[read].height());
         if (parameters.applied) {
-            const int destination = other();
+            const int destination = free_slot(read, origin);
             if (state_->halation.dispatch(
                     device,
                     state_->gaussian,
@@ -125,35 +117,35 @@ GpuFilmLookResult GpuFilmLookStage::apply(
                     &pool[scratch_first],
                     pool[destination],
                     parameters) != GpuKernelStatus::ok) {
-                return result;
+                return false;
             }
             read = destination;
-            result.applied.halation = true;
+            applied.halation = true;
         }
     }
 
     if (plan.cube != nullptr) {
-        const int destination = other();
+        const int destination = free_slot(read, origin);
         if (state_->cube.dispatch(device, pool[read], pool[destination], *plan.cube) !=
             GpuKernelStatus::ok) {
-            return result;
+            return false;
         }
         read = destination;
-        result.applied.color = true;
+        applied.color = true;
     }
 
     if (plan.acutance.applied) {
-        const int destination = other();
+        const int destination = free_slot(read, origin);
         if (state_->acutance.dispatch(
                 device,
                 pool[read],
                 &pool[scratch_first],
                 pool[destination],
                 plan.acutance) != GpuKernelStatus::ok) {
-            return result;
+            return false;
         }
         read = destination;
-        result.applied.acutance = true;
+        applied.acutance = true;
     }
 
     if (plan.preset != nullptr) {
@@ -168,68 +160,90 @@ GpuFilmLookResult GpuFilmLookStage::apply(
                 *plan.preset,
                 plan.preset_strength) != GpuKernelStatus::ok ||
             preset_result == nullptr) {
-            return result;
+            return false;
         }
         read = preset_result == &pool[scratch_first] ? scratch_first : scratch_first + 1;
-        result.applied.preset = true;
+        applied.preset = true;
     }
 
     if (plan.grain_requested) {
         const GpuDigitalFilmGrain::Parameters parameters =
             GpuDigitalFilmGrain::resolve(plan.grain, plan.grain_strength);
         if (parameters.applied) {
-            // 색 프리셋 뒤에는 `read` 가 2 나 3 일 수 있습니다. 목적지는 늘 비어 있는
-            // 핑퐁 칸 0 입니다 — 그레인은 스크래치를 쓰지 않으므로 충돌이 없습니다.
-            const int destination = read == 0 ? 1 : 0;
+            // 색 프리셋 뒤에는 `read` 가 2 나 3 일 수 있습니다. 그레인은 스크래치를 쓰지
+            // 않으므로 빈 핑퐁 칸이면 충돌이 없습니다.
+            const int destination = free_slot(read, origin);
             if (state_->grain.dispatch(
                     device, pool[read], pool[destination], parameters) !=
                 GpuKernelStatus::ok) {
-                return result;
+                return false;
             }
             read = destination;
-            result.applied.grain = true;
+            applied.grain = true;
         }
     }
-
-    if (pool[read].download(device, rgba, stride_pixels) != GpuImageStatus::ok) {
-        return result;
-    }
-    result.handled = true;
-    return result;
+    return true;
 }
 
-GpuFilmLookStage::BwResult GpuFilmLookStage::apply_bw(
+GpuFilmLookResult GpuFilmLookStage::apply(
     const GpuDevice& device,
     GpuImagePool& pool_holder,
     float* const pixels,
     const std::uint32_t width,
     const std::uint32_t height,
     const std::uint32_t stride_pixels,
-    const imaging::DigitalBwFilmLookPlan& plan) const noexcept {
-    BwResult result{};
-    if (state_ == nullptr || !device.is_usable() || pixels == nullptr) {
+    const imaging::DigitalFilmLookPlan& plan) const noexcept {
+    GpuFilmLookResult result{};
+    if (state_ == nullptr || !device.is_usable() || pixels == nullptr ||
+        width == 0U || height == 0U || stride_pixels < width ||
+        !pool_holder.ensure(device, width, height, color_pool_images(plan))) {
         return result;
     }
-    if (width == 0U || height == 0U || stride_pixels < width) {
-        return result;
-    }
-    if (!pool_holder.ensure(device, width, height, bw_pool_images(plan))) {
-        return result;
-    }
-
     auto* const rgba = reinterpret_cast<core::Rgba32F*>(pixels);
     GpuWorkingImage* const pool = pool_holder.images();
     if (pool[0].upload_into(device, rgba, stride_pixels) != GpuImageStatus::ok) {
         return result;
     }
     int read = 0;
-    const auto other = [&read]() noexcept { return read == 0 ? 1 : 0; };
+    if (!run_color(device, pool, read, host_holds_original, plan, result.applied) ||
+        pool[read].download(device, rgba, stride_pixels) != GpuImageStatus::ok) {
+        return result;
+    }
+    result.handled = true;
+    return result;
+}
 
+GpuFilmLookResult GpuFilmLookStage::apply_resident(
+    const GpuDevice& device,
+    GpuImagePool& pool_holder,
+    const std::uint32_t width,
+    const std::uint32_t height,
+    const int source_slot,
+    const imaging::DigitalFilmLookPlan& plan) const noexcept {
+    GpuFilmLookResult result{};
+    if (state_ == nullptr || !device.is_usable() || source_slot < 0 || source_slot > 1 ||
+        !pool_holder.ensure(device, width, height, GpuImagePool::size)) {
+        return result;
+    }
+    int read = source_slot;
+    result.handled = run_color(
+        device, pool_holder.images(), read, source_slot, plan, result.applied);
+    result.slot = read;
+    return result;
+}
+
+bool GpuFilmLookStage::run_bw(
+    const GpuDevice& device,
+    GpuWorkingImage* const pool,
+    int& read,
+    const int origin,
+    const imaging::DigitalBwFilmLookPlan& plan,
+    imaging::DigitalBwFilmLookApplied& applied) const noexcept {
     if (plan.halation_requested) {
         const GpuDigitalHalation::Parameters parameters = GpuDigitalHalation::resolve(
-            plan.halation_material, plan.halation_strength, width, height);
+            plan.halation_material, plan.halation_strength, pool[read].width(), pool[read].height());
         if (parameters.applied) {
-            const int destination = other();
+            const int destination = free_slot(read, origin);
             if (state_->halation.dispatch(
                     device,
                     state_->gaussian,
@@ -237,15 +251,15 @@ GpuFilmLookStage::BwResult GpuFilmLookStage::apply_bw(
                     &pool[scratch_first],
                     pool[destination],
                     parameters) != GpuKernelStatus::ok) {
-                return result;
+                return false;
             }
             read = destination;
-            result.applied.halation = true;
+            applied.halation = true;
         }
     }
 
     if (plan.emulsion.active) {
-        const int destination = other();
+        const int destination = free_slot(read, origin);
         GpuDigitalBwFilmSetup setup{};
         for (int index = 0; index < 3; ++index) {
             setup.weights[index] = plan.emulsion.weights[index];
@@ -260,45 +274,87 @@ GpuFilmLookStage::BwResult GpuFilmLookStage::apply_bw(
         setup.active = plan.emulsion.active;
         if (state_->bw_emulsion.dispatch(device, pool[read], pool[destination], setup) !=
             GpuKernelStatus::ok) {
-            return result;
+            return false;
         }
         read = destination;
-        result.applied.emulsion = true;
+        applied.emulsion = true;
     }
 
     if (plan.acutance.applied) {
-        const int destination = other();
+        const int destination = free_slot(read, origin);
         if (state_->acutance.dispatch(
                 device,
                 pool[read],
                 &pool[scratch_first],
                 pool[destination],
                 plan.acutance) != GpuKernelStatus::ok) {
-            return result;
+            return false;
         }
         read = destination;
-        result.applied.acutance = true;
+        applied.acutance = true;
     }
 
     if (plan.grain_requested) {
         const GpuDigitalFilmGrain::Parameters parameters =
             GpuDigitalFilmGrain::resolve(plan.grain, plan.grain_strength);
         if (parameters.applied) {
-            const int destination = read == 0 ? 1 : 0;
+            const int destination = free_slot(read, origin);
             if (state_->grain.dispatch(
                     device, pool[read], pool[destination], parameters) !=
                 GpuKernelStatus::ok) {
-                return result;
+                return false;
             }
             read = destination;
-            result.applied.grain = true;
+            applied.grain = true;
         }
     }
+    return true;
+}
 
-    if (pool[read].download(device, rgba, stride_pixels) != GpuImageStatus::ok) {
+GpuFilmLookStage::BwResult GpuFilmLookStage::apply_bw(
+    const GpuDevice& device,
+    GpuImagePool& pool_holder,
+    float* const pixels,
+    const std::uint32_t width,
+    const std::uint32_t height,
+    const std::uint32_t stride_pixels,
+    const imaging::DigitalBwFilmLookPlan& plan) const noexcept {
+    BwResult result{};
+    if (state_ == nullptr || !device.is_usable() || pixels == nullptr ||
+        width == 0U || height == 0U || stride_pixels < width ||
+        !pool_holder.ensure(device, width, height, bw_pool_images(plan))) {
+        return result;
+    }
+    auto* const rgba = reinterpret_cast<core::Rgba32F*>(pixels);
+    GpuWorkingImage* const pool = pool_holder.images();
+    if (pool[0].upload_into(device, rgba, stride_pixels) != GpuImageStatus::ok) {
+        return result;
+    }
+    int read = 0;
+    if (!run_bw(device, pool, read, host_holds_original, plan, result.applied) ||
+        pool[read].download(device, rgba, stride_pixels) != GpuImageStatus::ok) {
         return result;
     }
     result.handled = true;
+    return result;
+}
+
+GpuFilmLookStage::BwResult GpuFilmLookStage::apply_bw_resident(
+    const GpuDevice& device,
+    GpuImagePool& pool_holder,
+    const std::uint32_t width,
+    const std::uint32_t height,
+    const int source_slot,
+    const imaging::DigitalBwFilmLookPlan& plan) const noexcept {
+    BwResult result{};
+    if (state_ == nullptr || !device.is_usable() || source_slot < 0 || source_slot > 1 ||
+        !pool_holder.ensure(device, width, height, GpuImagePool::size)) {
+        return result;
+    }
+    int read = source_slot;
+    result.handled = run_bw(
+        device, pool_holder.images(), read, source_slot, plan, result.applied);
+    result.slot = read;
     return result;
 }
 

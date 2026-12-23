@@ -36,12 +36,20 @@ extension DevelopFrameRenderer {
         effectiveParams.filmType = snapshot.filmType
         effectiveParams.developTarget = snapshot.params.developTarget
         effectiveParams.imageTransform = .identity   // 변형은 표시 단계에서 별도 적용
-        let baseImage = engine.developScannerPreview(
-            image: input,
-            base: base,
-            params: effectiveParams,
-            maxDimension: snapshot.proxyMaxDimension,
-            measurements: &measurements
+        let shouldBuildThumbnailBase = snapshot.needsThumbnail
+            || snapshot.proxyMaxDimension >= DevelopFrameRenderer.fullMaxDimension - 0.5
+        let baseImage = workingRaster(
+            engine.developScannerPreview(
+                image: input,
+                base: base,
+                params: effectiveParams,
+                maxDimension: snapshot.proxyMaxDimension,
+                measurements: &measurements
+            ),
+            context: context,
+            isReused: shouldBuildThumbnailBase || !snapshot.imageTransform.isIdentity
+                || snapshot.needsPixelSamplerBase || snapshot.clippingOverlayEnabled
+                || snapshot.destinationGamutWarningEnabled
         )
         // 미리보기 8bit 변환 직전 dithering으로 명부/하늘 banding 완화(OutputDither). 출력 계층에서만.
         guard let baseCG = renderDisplayCGImage(
@@ -52,6 +60,7 @@ extension DevelopFrameRenderer {
         ) else {
             throw DevelopFrameRenderError.developedFailed
         }
+        try Task.checkCancellation()
         let workingBase = snapshot.needsPixelSamplerBase
             ? renderWorkingSamplerImage(baseImage, context: context)
             : nil
@@ -59,17 +68,8 @@ extension DevelopFrameRenderer {
             ? renderClippingOverlay(baseImage, context: context)
             : nil
         let destinationGamutOverlayBase = snapshot.destinationGamutWarningEnabled
-            ? DestinationGamutWarning.makeOverlay(
-                for: baseImage,
-                context: context,
-                settings: displaySoftProofSettings(
-                    snapshot.softProof,
-                    developTarget: snapshot.params.developTarget
-                )
-            )?.overlay
+            ? renderDestinationGamutOverlay(baseImage, snapshot: snapshot, context: context)
             : nil
-        let shouldBuildThumbnailBase = snapshot.needsThumbnail
-            || snapshot.proxyMaxDimension >= DevelopFrameRenderer.fullMaxDimension - 0.5
         let thumbnailBase = shouldBuildThumbnailBase
             ? renderUnproofedThumbnail(baseImage, context: context)
             : nil
@@ -132,6 +132,27 @@ extension DevelopFrameRenderer {
             colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
         )
     }
+
+    private static func renderDestinationGamutOverlay(
+        _ image: CIImage, snapshot: DevelopFrameSnapshot, context: CIContext
+    ) -> CGImage? {
+        DestinationGamutWarning.makeOverlay(
+            for: image,
+            context: context,
+            settings: displaySoftProofSettings(
+                snapshot.softProof,
+                developTarget: snapshot.params.developTarget
+            )
+        ).flatMap { $0.containsWarnings ? $0.overlay : noWarningOverlay }
+    }
+
+    /// 경고할 화소가 없을 때의 오버레이. 화면에서는 똑같이 투명하고, 프리뷰만 한 빈 그림(3600px 에서 35MB)을
+    /// 정착할 때마다 GPU 로 올리지 않는다. nil 은 "판정하지 못함"이라 쓰지 않는다.
+    private static let noWarningOverlay = CGContext(
+        data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )?.makeImage()
 
     static func renderUnproofedThumbnail(_ image: CIImage, context: CIContext) -> CGImage? {
         // 썸네일은 현상 프리뷰와 같은 표시 gamut 매핑을 거쳐야 확장범위 명부가 프리뷰와

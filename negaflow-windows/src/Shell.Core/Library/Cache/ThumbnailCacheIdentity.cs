@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
 using System.Text.Json;
 using Negaflow.Catalog;
 
@@ -23,9 +22,9 @@ internal sealed record ThumbnailCacheIdentity(string Recipe, string? SourceStamp
     {
         var request = DevelopRequestFactory.Create(value, Path.ChangeExtension(value.SourcePath, ".thumbnail.png")).Request;
         if (request is null) { throw new ArgumentException("Invalid thumbnail recipe."); }
-        byte[] bytes = DevelopedPreviewCacheRecipeCodec.Compose(request, value.DefectRecipe);
+        DevelopedPreviewRecipe recipe = DevelopedPreviewCacheRecipeCodec.Compose(request, value.DefectRecipe);
         return new CachedRecipe(typeof(ThumbnailCacheIdentity).Assembly.ManifestModule.ModuleVersionId + ":" +
-            Convert.ToHexString(SHA256.HashData(bytes)) + ":" + EngineStamp);
+            Convert.ToHexString(recipe.Sha256()) + ":" + EngineStamp);
     }).Value;
 
     /// <summary>

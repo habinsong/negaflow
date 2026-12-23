@@ -30,7 +30,7 @@ struct CandidateScore final {
 }
 
 [[nodiscard]] std::optional<Rgba32F> local_mean_rgb(
-    const std::vector<Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int x,
@@ -101,7 +101,7 @@ struct CandidateScore final {
 [[nodiscard]] double context_ssd(
     const std::vector<int>& context,
     const Displacement displacement,
-    const std::vector<Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int height) noexcept {
@@ -142,7 +142,7 @@ struct CandidateScore final {
     const std::vector<Displacement>& candidates,
     const std::vector<int>& filled,
     const std::vector<int>& context,
-    const std::vector<Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int height) noexcept {
@@ -190,8 +190,8 @@ struct CandidateScore final {
 }
 
 [[nodiscard]] bool apply_texture_residual(
-    std::vector<Rgba32F>& repaired,
-    const std::vector<Rgba32F>& source,
+    negaflow::core::PixelBuffer& repaired,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int x,
@@ -254,7 +254,7 @@ struct CandidateScore final {
 }  // namespace
 
 TextureSigma grain_sigma_rgb(
-    const std::vector<Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int height,
@@ -297,8 +297,8 @@ TextureSigma grain_sigma_rgb(
 }
 
 void transfer_component_texture(
-    std::vector<Rgba32F>& repaired,
-    const std::vector<Rgba32F>& source,
+    negaflow::core::PixelBuffer& repaired,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged_original,
     const int width,
     const int height,

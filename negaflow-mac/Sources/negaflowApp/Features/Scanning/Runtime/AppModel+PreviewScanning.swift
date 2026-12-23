@@ -273,6 +273,9 @@ extension AppModel {
                 }
                 let dpiText = result.resolution.dpi > 0 ? " @ \(result.resolution.dpi)dpi" : ""
                 statusMessage = text(AppLocalizedPhrase.frameScanCompleteFormat, frame.scanIndex, result.width, result.height, dpiText)
+                if !preview, let infraredFailure = result.infraredFailure {
+                    reportError(text(AppLocalizedPhrase.frameScanErrorFormat, i + 1, infraredFailure))
+                }
                 if !preview, i == 0, let previewCarryover, let roi = previewCarryover.defectDisplayROI {
                     frame.defectGuidedSensitivity = previewCarryover.defectSensitivity
                     runRegionDetect(frame, displayROI: roi)

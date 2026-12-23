@@ -15,7 +15,6 @@ public sealed partial class DevelopPanelState
     private readonly DevelopColorEditor colorEditor;
     private readonly DevelopDefectEditor defectEditor;
     private readonly DevelopEffectsEditor effectsEditor;
-    private readonly DevelopExportController exports;
     private readonly DevelopRouteEditor routeEditor;
     private readonly DevelopToneEditor toneEditor;
     private readonly DevelopTransformEditor transformEditor;
@@ -34,7 +33,6 @@ public sealed partial class DevelopPanelState
         colorEditor = new DevelopColorEditor(host);
         defectEditor = new DevelopDefectEditor(host);
         effectsEditor = new DevelopEffectsEditor(host);
-        exports = new DevelopExportController(host);
         routeEditor = new DevelopRouteEditor(host);
         toneEditor = new DevelopToneEditor(host, limits);
         transformEditor = new DevelopTransformEditor(host);
@@ -73,12 +71,15 @@ public sealed partial class DevelopPanelState
     /// </summary>
     public ManualBaseRgb? LastAppliedBase { get; private set; }
 
-    public void RememberAppliedBase(float red, float green, float blue, DevelopReferenceBase? reference = null)
+    /// <param name="provisional">정착 전 첫 화면에서 잰 값입니다. 화면에만 쓰고 카탈로그에는 정착이 적습니다.</param>
+    public void RememberAppliedBase(
+        float red, float green, float blue, DevelopReferenceBase? reference = null, bool provisional = false)
     {
         ManualBaseRgb rgb = new(red, green, blue);
         LastAppliedBase = rgb;
         baseReference.Remember(SelectedFrame, rgb, reference);
-        if (SelectedFrame is not { } frame)
+        // 정착마다 같은 값이 옵니다. 그대로 다시 적으면 세 화면 알림과 카탈로그 저장이 매번 돕니다.
+        if (provisional || SelectedFrame is not { } frame || frame.AppliedBase == rgb)
         {
             return;
         }

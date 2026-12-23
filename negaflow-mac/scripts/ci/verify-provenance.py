@@ -39,11 +39,9 @@ def repository_files() -> list[Path]:
         check=True,
         stdout=subprocess.PIPE,
     )
-    return [
-        ROOT / entry.decode("utf-8")
-        for entry in result.stdout.split(b"\0")
-        if entry
-    ]
+    paths = (ROOT / entry.decode("utf-8") for entry in result.stdout.split(b"\0") if entry)
+    # A file deleted here but not committed yet is still listed by git.
+    return [path for path in paths if path.exists()]
 
 
 def resource_files() -> set[str]:

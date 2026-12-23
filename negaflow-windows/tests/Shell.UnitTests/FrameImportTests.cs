@@ -307,15 +307,31 @@ internal static class FrameImportTests
                     changedEvents.Enqueue(args);
                     contentChanged.Set();
                 };
+                using var refreshed = new AutoResetEvent(false);
+                LibraryRefreshSummary lastSummary = default;
+                host.LibraryRefreshed += (_, summary) =>
+                {
+                    lastSummary = summary;
+                    refreshed.Set();
+                };
                 string selectedBeforeSync = host.ActiveFrameId!;
                 string addedPath = Path.Combine(source, "F.tif");
                 File.WriteAllBytes(addedPath, [0]);
-                Check(contentChanged.WaitOne(TimeSpan.FromSeconds(5)) &&
-                      host.Frames.Count == 6 && host.ActiveFrameId == selectedBeforeSync,
-                    "folder_monitor_adds_new_image_without_stealing_selection");
+                Thread.Sleep(TimeSpan.FromMilliseconds(1_200));
+                Check(host.Frames.Count == 5 && changedEvents.IsEmpty &&
+                      host.ActiveFrameId == selectedBeforeSync,
+                    "folder_monitor_does_not_import_new_images");
+                host.RefreshLibrary();
+                Check(refreshed.WaitOne(TimeSpan.FromSeconds(5)) &&
+                      host.Frames.Count == 6 && lastSummary == new LibraryRefreshSummary(1, 0, 0) &&
+                      host.Frames[^1].Route.DevelopmentProcess == DevelopmentProcess.DigitalColor,
+                    "library_refresh_imports_new_images_without_a_film_process");
+                _ = contentChanged.WaitOne(TimeSpan.Zero);
 
                 LibraryFrameSnapshot addedFrame = host.Frames.Single(frame =>
                     string.Equals(frame.SourcePath, addedPath, StringComparison.OrdinalIgnoreCase));
+                Check(addedFrame.SourceFileReference is { Length: > 0 },
+                    "imported_frame_records_its_file_reference");
                 string renamedPath = Path.Combine(source, "G.tif");
                 File.Move(addedPath, renamedPath);
                 Check(contentChanged.WaitOne(TimeSpan.FromSeconds(5)) &&
@@ -329,13 +345,18 @@ internal static class FrameImportTests
                     string.Equals(frame.SourcePath, aPath, StringComparison.OrdinalIgnoreCase)).Id;
                 string infraredPath = Path.Combine(source, "A.ir.tif");
                 File.WriteAllBytes(infraredPath, [0]);
-                Check(contentChanged.WaitOne(TimeSpan.FromSeconds(5)) &&
-                      host.Frames.Count == 6 &&
+                Thread.Sleep(TimeSpan.FromMilliseconds(1_200));
+                Check(host.Frames.Single(frame => frame.Id == aFrameId).InfraredPath is null,
+                    "folder_monitor_does_not_attach_new_ir");
+                _ = refreshed.WaitOne(TimeSpan.Zero);
+                host.RefreshLibrary();
+                Check(refreshed.WaitOne(TimeSpan.FromSeconds(5)) && host.Frames.Count == 6 &&
                       string.Equals(
                           host.Frames.Single(frame => frame.Id == aFrameId).InfraredPath,
                           infraredPath,
                           StringComparison.OrdinalIgnoreCase),
-                    "folder_monitor_attaches_ir_without_publishing_an_ir_frame");
+                    "library_refresh_attaches_ir_without_publishing_an_ir_frame");
+                _ = contentChanged.WaitOne(TimeSpan.Zero);
 
                 string renamedInfraredPath = Path.Combine(source, "A_ir.tif");
                 File.Move(infraredPath, renamedInfraredPath);
@@ -357,29 +378,42 @@ internal static class FrameImportTests
                 File.Delete(renamedInfraredPath);
                 File.Delete(renamedPath);
                 Check(contentChanged.WaitOne(TimeSpan.FromSeconds(5)) &&
-                      host.Frames.Count == 5 &&
-                      host.Frames.Single(frame => frame.Id == aFrameId).InfraredPath is null,
-                    "folder_monitor_removes_deleted_source_and_detaches_deleted_ir");
+                      host.Frames.Count == 6 &&
+                      host.SourceAvailabilityByFrameId[addedFrame.Id] ==
+                          LibrarySourceAvailability.Offline &&
+                      host.Frames.Single(frame => frame.Id == aFrameId).InfraredPath is not null,
+                    "folder_monitor_keeps_deleted_source_and_ir_as_offline");
 
-                string laterChild = Path.Combine(source, "later-child");
-                string blockedImage = Path.Combine(source, "H.tif");
-                Directory.CreateDirectory(laterChild);
-                File.WriteAllBytes(blockedImage, [0]);
-                Thread.Sleep(TimeSpan.FromMilliseconds(1_200));
-                Check(host.Frames.Count == 5 && !host.Frames.Any(frame =>
-                        string.Equals(frame.SourcePath, blockedImage,
-                            StringComparison.OrdinalIgnoreCase)),
-                    "folder_monitor_fails_closed_when_registered_folder_stops_being_leaf");
-                Directory.Delete(laterChild);
-                Check(contentChanged.WaitOne(TimeSpan.FromSeconds(5)) &&
-                      host.Frames.Any(frame => string.Equals(
-                          frame.SourcePath,
-                          blockedImage,
-                          StringComparison.OrdinalIgnoreCase)),
-                    "folder_monitor_recovers_leaf_and_imports_pending_image_once");
-                File.Delete(blockedImage);
-                Check(contentChanged.WaitOne(TimeSpan.FromSeconds(5)) && host.Frames.Count == 5,
-                    "folder_monitor_returns_to_exact_file_set_after_delete");
+                // 등록 폴더 밖으로 옮겨도 같은 파일을 따라가고, IR 짝도 함께 따라갑니다.
+                string elsewhere = Path.Combine(isolatedBase, "elsewhere");
+                Directory.CreateDirectory(elsewhere);
+                File.WriteAllBytes(renamedInfraredPath, [0]);
+                string movedPath = Path.Combine(elsewhere, "A.tif");
+                string movedInfraredPath = Path.Combine(elsewhere, "A_ir.tif");
+                File.Move(renamedInfraredPath, movedInfraredPath);
+                File.Move(aPath, movedPath);
+                Check(WaitUntil(() => host.Frames.Single(frame => frame.Id == aFrameId) is { } moved &&
+                          string.Equals(moved.SourcePath, movedPath, StringComparison.OrdinalIgnoreCase) &&
+                          string.Equals(moved.InfraredPath, movedInfraredPath,
+                              StringComparison.OrdinalIgnoreCase)) &&
+                      host.Folders.Single().SourcePath == Path.GetFullPath(source),
+                    "moved_source_is_followed_with_its_ir_outside_registered_folders");
+
+                // 폴더 이름을 바꾸면 등록 폴더와 그 안의 사진이 함께 따라갑니다.
+                string folderId = host.Folders.Single().Id;
+                foreach (LibraryFrameSnapshot gone in host.Frames.Where(frame =>
+                    !File.Exists(frame.SourcePath)).ToArray())
+                {
+                    _ = host.RemoveFrames([gone.Id]);
+                }
+                string renamedFolder = Path.Combine(isolatedBase, "source-renamed");
+                Directory.Move(source, renamedFolder);
+                host.FollowMovedSources();
+                Check(WaitUntil(() => host.Folders.Single() is { } folder && folder.Id == folderId &&
+                          folder.SourcePath == Path.GetFullPath(renamedFolder)) &&
+                      host.Frames.Count == 5 && host.Frames.All(frame => File.Exists(frame.SourcePath)),
+                    "renamed_registered_folder_is_followed_with_its_frames");
+                source = renamedFolder;
 
                 FolderImportResult emptyImport = host.ImportFolders([empty], DevelopmentProcess.C41);
                 Check(!emptyImport.IsSuccess && emptyImport.AddedFolderCount == 0 &&
@@ -416,6 +450,19 @@ internal static class FrameImportTests
                 Directory.Delete(isolatedBase, recursive: true);
             }
         }
+    }
+
+    private static bool WaitUntil(Func<bool> condition)
+    {
+        for (int attempt = 0; attempt < 100; ++attempt)
+        {
+            if (condition())
+            {
+                return true;
+            }
+            Thread.Sleep(50);
+        }
+        return false;
     }
 
     private static LibraryFrameReadResult ReadImported(JsonObject record)

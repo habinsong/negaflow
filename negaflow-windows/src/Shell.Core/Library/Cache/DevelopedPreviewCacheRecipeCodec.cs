@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Negaflow.Catalog;
@@ -13,7 +15,11 @@ namespace Negaflow.Shell.Library;
 /// 됩니다. 실제 카탈로그의 frame 1 은 이 방식에서 recipe 하나가 276,880,606 바이트였고
 /// 16MiB 상한을 넘겨 정착본이 영영 저장되지 않았습니다. 그래서 여기서는 마스크의 치수·stride·
 /// 길이만 쓰고, 마스크 내용 자체는 catalog 가 이미 들고 있는 recipe revision 과 SHA-256 으로
-/// 식별합니다. 이 경로는 SHA-256 을 새로 계산하지 않습니다.
+/// 식별합니다.
+///
+/// 결함 몫은 보정 슬라이더가 움직여도 그대로입니다. 저장된 마스크를 base64 로 다시 쓰는 값이
+/// 편집 한 칸마다 화면 스레드에서 10ms 를 넘겨(실측 2026-12-23, 중간값 13.4ms), 결함 레시피 스냅샷마다
+/// 한 번만 만들고 나머지 요청과 따로 비교합니다.
 /// </summary>
 internal static class DevelopedPreviewCacheRecipeCodec
 {
@@ -30,19 +36,65 @@ internal static class DevelopedPreviewCacheRecipeCodec
         },
     };
 
-    internal static byte[] Compose(
+    /// <summary>요청 몫에서는 결함 목록의 내용을 뺍니다. 내용은 <see cref="DefectPart"/> 가 갖습니다.</summary>
+    private static readonly JsonSerializerOptions RequestOptions = new()
+    {
+        WriteIndented = false,
+        Converters =
+        {
+            new CountOnlyConverter<DevelopDefectRegionEdit>(),
+            new CountOnlyConverter<DevelopDefectInfraredEdit>(),
+            new CountOnlyConverter<DevelopDefectCloneEdit>(),
+            new CountOnlyConverter<DevelopDefectBrushEdit>(),
+            new CountOnlyConverter<DevelopDefectRecipeEditRef>(),
+        },
+    };
+
+    private static readonly ConditionalWeakTable<DefectRecipeSnapshot, DefectPart> DefectParts = new();
+
+    internal static DevelopedPreviewRecipe Compose(
         DevelopExportRequest request,
         DefectRecipeSnapshot? recipe) =>
-        JsonSerializer.SerializeToUtf8Bytes(
-            new CacheRecipe(
-                request,
+        new(JsonSerializer.SerializeToUtf8Bytes(request, RequestOptions), DefectsOf(request, recipe));
+
+    private static DefectPart DefectsOf(DevelopExportRequest request, DefectRecipeSnapshot? recipe)
+    {
+        // 화면용 요청은 결함 편집을 내려놓기도 합니다. 투영이 그대로 실린 요청만 저장해 둔 몫을 씁니다.
+        if (recipe is not null &&
+            DefectRecipeProjector.TryProject(
+                recipe,
+                out IReadOnlyList<DevelopDefectRegionEdit> regions,
+                out IReadOnlyList<DevelopDefectInfraredEdit> infrared,
+                out IReadOnlyList<DevelopDefectCloneEdit> clones,
+                out IReadOnlyList<DevelopDefectBrushEdit> brushes,
+                out IReadOnlyList<DevelopDefectRecipeEditRef> order,
+                out _) &&
+            ReferenceEquals(regions, request.DefectRegions) &&
+            ReferenceEquals(infrared, request.DefectInfrared) &&
+            ReferenceEquals(clones, request.DefectClones) &&
+            ReferenceEquals(brushes, request.DefectBrushes) &&
+            ReferenceEquals(order, request.DefectEditOrder))
+        {
+            return DefectParts.GetValue(recipe, value => ComposeDefects(request, value));
+        }
+        return ComposeDefects(request, recipe);
+    }
+
+    private static DefectPart ComposeDefects(DevelopExportRequest request, DefectRecipeSnapshot? recipe) =>
+        new(JsonSerializer.SerializeToUtf8Bytes(
+            new DefectRecipe(
+                request.DefectRegions,
+                request.DefectInfrared,
+                request.DefectClones,
+                request.DefectBrushes,
+                request.DefectEditOrder,
                 recipe?.FingerprintVersion ?? 0,
                 recipe?.RecipeRevision ?? 0UL,
                 recipe?.RecipeSha256,
                 recipe?.SourceIdentity?.ByteCount ?? 0UL,
                 recipe?.SourceIdentity?.Sha256,
                 StoredMasks(recipe)),
-            Options);
+            Options));
 
     /// <summary>
     /// catalog 가 sidecar 에 들고 있는 그대로의 마스크입니다. 펼치기 전 상태라 전면 마스크 한 장이
@@ -91,14 +143,43 @@ internal static class DevelopedPreviewCacheRecipeCodec
 
     private sealed record StoredMask(bool Zlib, long Length, byte[]? Data);
 
-    private sealed record CacheRecipe(
-        DevelopExportRequest Request,
+    private sealed record DefectRecipe(
+        IReadOnlyList<DevelopDefectRegionEdit> DefectRegions,
+        IReadOnlyList<DevelopDefectInfraredEdit> DefectInfrared,
+        IReadOnlyList<DevelopDefectCloneEdit> DefectClones,
+        IReadOnlyList<DevelopDefectBrushEdit> DefectBrushes,
+        IReadOnlyList<DevelopDefectRecipeEditRef> DefectEditOrder,
         int DefectFingerprintVersion,
         ulong DefectRecipeRevision,
         string? DefectRecipeSha256,
         ulong DefectSourceBytes,
         string? DefectSourceSha256,
         IReadOnlyList<StoredMask> DefectStoredMasks);
+
+    /// <summary>결함 편집 몫의 바이트입니다. 해시는 썸네일 식별값이 처음 물을 때 한 번 만듭니다.</summary>
+    internal sealed class DefectPart(byte[] bytes)
+    {
+        private byte[]? sha256;
+
+        internal byte[] Bytes { get; } = bytes;
+
+        internal byte[] Sha256 => sha256 ??= SHA256.HashData(Bytes);
+    }
+
+    private sealed class CountOnlyConverter<T> : JsonConverter<IReadOnlyList<T>>
+    {
+        public override IReadOnlyList<T> Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options) =>
+            throw new NotSupportedException(
+                "Cache identity recipe bytes are compared, never deserialized.");
+
+        public override void Write(
+            Utf8JsonWriter writer,
+            IReadOnlyList<T> value,
+            JsonSerializerOptions options) => writer.WriteNumberValue(value.Count);
+    }
 
     private sealed class RegionEditConverter : JsonConverter<DevelopDefectRegionEdit>
     {

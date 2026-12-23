@@ -79,6 +79,12 @@ GpuAccelerator::GpuAccelerator() noexcept {
         state->custom_color_target_ready =
             gpu::GpuCustomColorTarget::create(state->device, state->custom_color_target) ==
             gpu::GpuKernelStatus::ok;
+        gpu_init_step("camera_matrix_ready begin");
+        state->camera_matrix_ready =
+            gpu::GpuCameraMatrix::create(state->device, state->camera_matrix) == gpu::GpuKernelStatus::ok;
+        gpu_init_step("bw_toning_ready begin");
+        state->bw_toning_ready =
+            gpu::GpuBwToning::create(state->device, state->bw_toning) == gpu::GpuKernelStatus::ok;
         gpu_init_step("adapter begin");
         state->adapter = state->device.capability().adapter.description.data();
         // 형태학은 따로 만듭니다. 이것만 실패해도 톤·디노이즈는 그대로 돕니다.

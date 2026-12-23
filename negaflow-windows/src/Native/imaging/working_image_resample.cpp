@@ -1,14 +1,18 @@
 #include "negaflow/imaging/working_image_resample.h"
 
+#include "negaflow/core/float4.h"
 #include "negaflow/core/parallel_rows.h"
+#include "negaflow/core/pixel_buffer.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <new>
+#include <utility>
 #include <vector>
 
 namespace negaflow::imaging {
@@ -30,7 +34,7 @@ struct AxisKernel final {
 
 struct CachedRow final {
     std::uint32_t source_y{0U};
-    std::vector<negaflow::core::Rgba32F> pixels{};
+    negaflow::core::PixelBuffer pixels{};
 };
 
 [[nodiscard]] bool checked_pixel_count(
@@ -109,37 +113,36 @@ struct CachedRow final {
     return result;
 }
 
-[[nodiscard]] CachedRow make_horizontal_row(
+void make_horizontal_row(
     const WorkingImage& source,
     const std::uint32_t source_y,
     const AxisKernel& horizontal,
-    const std::uint32_t output_width) {
-    CachedRow result{};
+    const std::uint32_t output_width,
+    CachedRow& result) {
     result.source_y = source_y;
     result.pixels.resize(output_width);
+    negaflow::core::Rgba32F* const output = result.pixels.data();
     const auto* const row = source.pixels.data() +
         static_cast<std::size_t>(source_y) * source.stride_pixels;
     for (std::uint32_t output_x = 0U; output_x < output_width; ++output_x) {
         const AxisSpan span = horizontal.spans[output_x];
-        negaflow::core::Rgba32F sum{};
+        const std::uint32_t* const sources = horizontal.sources.data() + span.first;
+        const float* const weights = horizontal.weights.data() + span.first;
+        negaflow::core::Float4 sum = negaflow::core::zero4();
         for (std::size_t tap = 0U; tap < span.count; ++tap) {
-            const std::size_t index = span.first + tap;
-            const auto pixel = row[horizontal.sources[index]];
-            const float weight = horizontal.weights[index];
-            sum.red += pixel.red * weight;
-            sum.green += pixel.green * weight;
-            sum.blue += pixel.blue * weight;
+            sum = sum + negaflow::core::load4(row[sources[tap]]) *
+                negaflow::core::splat4(weights[tap]);
         }
+        negaflow::core::store4(output[output_x], sum);
         // The develop/export working contract is opaque. Preserve that exact value
         // rather than letting two floating-point filter passes introduce a tiny drift.
-        sum.alpha = 1.0F;
-        result.pixels[output_x] = sum;
+        output[output_x].alpha = 1.0F;
     }
-    return result;
 }
 
 [[nodiscard]] const CachedRow& cached_horizontal_row(
     std::vector<CachedRow>& cache,
+    std::vector<CachedRow>& spare,
     const WorkingImage& source,
     const std::uint32_t source_y,
     const AxisKernel& horizontal,
@@ -150,7 +153,13 @@ struct CachedRow final {
     if (found != cache.end()) {
         return *found;
     }
-    cache.push_back(make_horizontal_row(source, source_y, horizontal, output_width));
+    if (spare.empty()) {
+        cache.emplace_back();
+    } else {
+        cache.push_back(std::move(spare.back()));
+        spare.pop_back();
+    }
+    make_horizontal_row(source, source_y, horizontal, output_width, cache.back());
     return cache.back();
 }
 
@@ -161,7 +170,8 @@ void resample_output_row(
     const std::uint32_t output_y,
     const std::uint32_t output_width,
     std::vector<CachedRow>& cache,
-    std::vector<const CachedRow*>& rows,
+    std::vector<CachedRow>& spare,
+    std::vector<const negaflow::core::Rgba32F*>& rows,
     negaflow::core::Rgba32F* const destination) {
     const AxisSpan vertical_span = vertical.spans[output_y];
     std::uint32_t minimum_source_y = source.height - 1U;
@@ -170,28 +180,27 @@ void resample_output_row(
             minimum_source_y,
             vertical.sources[vertical_span.first + tap]);
     }
-    cache.erase(
-        std::remove_if(
-            cache.begin(), cache.end(),
-            [&](const CachedRow& row) { return row.source_y < minimum_source_y; }),
-        cache.end());
+    // 다 쓴 행의 버퍼는 다음 행이 이어 씁니다. 행마다 새로 잡으면 할당이 원본 행 수만큼 납니다.
+    const auto used = std::partition(
+        cache.begin(), cache.end(),
+        [&](const CachedRow& row) { return row.source_y >= minimum_source_y; });
+    std::move(used, cache.end(), std::back_inserter(spare));
+    cache.erase(used, cache.end());
     rows.clear();
     for (std::size_t tap = 0U; tap < vertical_span.count; ++tap) {
         const std::uint32_t source_y = vertical.sources[vertical_span.first + tap];
-        rows.push_back(&cached_horizontal_row(
-            cache, source, source_y, horizontal, output_width));
+        rows.push_back(cached_horizontal_row(
+            cache, spare, source, source_y, horizontal, output_width).pixels.data());
     }
+    const float* const weights = vertical.weights.data() + vertical_span.first;
     for (std::uint32_t output_x = 0U; output_x < output_width; ++output_x) {
-        negaflow::core::Rgba32F sum{};
+        negaflow::core::Float4 sum = negaflow::core::zero4();
         for (std::size_t tap = 0U; tap < vertical_span.count; ++tap) {
-            const float weight = vertical.weights[vertical_span.first + tap];
-            const auto pixel = rows[tap]->pixels[output_x];
-            sum.red += pixel.red * weight;
-            sum.green += pixel.green * weight;
-            sum.blue += pixel.blue * weight;
+            sum = sum + negaflow::core::load4(rows[tap][output_x]) *
+                negaflow::core::splat4(weights[tap]);
         }
-        sum.alpha = 1.0F;
-        destination[output_x] = sum;
+        negaflow::core::store4(destination[output_x], sum);
+        destination[output_x].alpha = 1.0F;
     }
 }
 
@@ -253,12 +262,14 @@ WorkingImageResampleResult resample_working_image_lanczos3(
                 try {
                     std::vector<CachedRow> cache{};
                     cache.reserve(maximum_vertical_taps);
-                    std::vector<const CachedRow*> rows{};
+                    std::vector<CachedRow> spare{};
+                    spare.reserve(maximum_vertical_taps);
+                    std::vector<const negaflow::core::Rgba32F*> rows{};
                     rows.reserve(maximum_vertical_taps);
                     for (std::uint32_t output_y = first_row; output_y < first_row + row_count;
                          ++output_y) {
                         resample_output_row(
-                            source, horizontal, vertical, output_y, output_width, cache, rows,
+                            source, horizontal, vertical, output_y, output_width, cache, spare, rows,
                             result.image.pixels.data() +
                                 static_cast<std::size_t>(output_y) * output_width);
                     }

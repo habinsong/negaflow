@@ -27,6 +27,15 @@
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
+  <!-- 설치본에 함께 싣는 .NET 런타임. SDK 가 아는 최신 패치를 따르게 두면 빌드 기계의 SDK 가 낡은
+       만큼 보안 수정이 빠진 런타임이 나갑니다(1.2.8 에는 10.0.10 이 실렸습니다). 자체 포함 빌드에만
+       적용합니다 - 개발·시험 빌드는 기계에 깔린 런타임으로 돕니다. RuntimeFrameworkVersion 속성은
+       Windows SDK 참조 팩까지 함께 바꾸므로(NU1505) .NET 런타임 항목에만 겁니다. 올릴 때는
+       third_party/manifest/components.json 의 같은 값도 고칩니다 - build-release.ps1 이 대조합니다. -->
+  <ItemGroup Condition="'$(SelfContained)' == 'true'">
+    <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="10.0.16" />
+  </ItemGroup>
+
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>

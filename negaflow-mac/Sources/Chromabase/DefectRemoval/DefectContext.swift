@@ -25,8 +25,8 @@ public enum DefectContext {
 
     private static func make(_ space: CFString) -> CIContext {
         let options: [CIContextOption: Any] = [
+            // 중간 결과 캐시를 끄면 큰 3채널 원본이 깨진다(SamplingContextPool 참고).
             .workingColorSpace: CGColorSpace(name: space) as Any,
-            .cacheIntermediates: false,
         ]
         if let device { return CIContext(mtlDevice: device, options: options) }
         return CIContext(options: options)

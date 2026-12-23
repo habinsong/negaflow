@@ -100,14 +100,22 @@ std::optional<DevelopExportOutcome> apply_finish_stages(
             clarity_on_gpu = true;
         }
     }
-    const bool identity_finish =
+    const bool monochrome =
+        negative.film_type == negaflow::imaging::NegativeFilmType::black_and_white;
+    const bool only_toning_left =
         denoise_identity &&
         request.local_dodge_burn.adjustments.empty() &&
         texture_stage_is_identity(texture_parameters) &&
-        negative.film_type != negaflow::imaging::NegativeFilmType::black_and_white &&
         (image_transform_is_identity(request.image_transform) || can_defer_transform) &&
         !(preview == nullptr && detect == nullptr && request.output_long_edge != 0U) &&
         sharpen_identity;
+    // 흑백 중성화·조색은 남은 일이 그것뿐일 때 GPU 에 머문 화상에 겁니다. 뒤에 CPU 단계가 남아 있으면
+    // 아래 CPU 사슬이 걸어야 두 번 걸리지 않습니다.
+    const auto bw_setup = negaflow::imaging::prepare_bw_toning(request.bw_toning);
+    const bool bw_on_gpu = monochrome && only_toning_left &&
+        GpuAccelerator::shared().apply_resident_bw_toning(
+            resident_pixels, grain_image.width, grain_image.height, bw_setup);
+    const bool identity_finish = only_toning_left && (!monochrome || bw_on_gpu);
     const bool resident = GpuAccelerator::shared().has_resident_image(
         resident_pixels, grain_image.width, grain_image.height);
     if (resident && identity_finish) {
@@ -133,6 +141,8 @@ std::optional<DevelopExportOutcome> apply_finish_stages(
         }
         out.texture.clarity_applied = clarity_on_gpu;
         out.texture.applied = clarity_on_gpu;
+        out.bw.neutralized = bw_on_gpu;
+        out.bw.toned = bw_on_gpu && bw_setup.tone;
         out.sharpening.status = negaflow::imaging::TextureStageStatus::ok;
         out.sharpening.info.kernel_status = negaflow::core::KernelStatus::ok;
         out.sharpening.image = std::move(grain_image);

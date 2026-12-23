@@ -29,6 +29,7 @@ enum AppLocalizedPhrase: CaseIterable {
     case noDevelopSettingsToPaste
     case chooseDevelopPasteScope
     case developSettingsPasted
+    case relativeAdjustTitle
     case developSettingsPartiallyPastedFormat
     case developSettingsPasteStatusFormat
     case snapshotSavedFormat
@@ -517,6 +518,7 @@ enum AppLocalizedPhrase: CaseIterable {
     case libraryNewCollection
     case libraryNewSmartCollection
     case librarySaveCurrentSearch
+    case libraryUpdateStoredSearch
     case libraryCollectionName
     case librarySearchName
     case libraryAddToCollection

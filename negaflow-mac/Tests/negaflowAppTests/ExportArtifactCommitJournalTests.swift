@@ -369,6 +369,44 @@ final class ExportArtifactCommitJournalTests: XCTestCase {
         ))
     }
 
+    /// 내보내는 중에 전원이 꺼지면 복구는 재부팅 뒤에 돈다. 그때는 장치 번호가 기록과 다르다.
+    func testRollbackAfterRebootRecognizesItsOwnArtifacts() throws {
+        let fixture = try makeFixture(writeSidecars: true)
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        try promoteFixture(fixture)
+        try FileManager.default.moveItem(
+            at: fixture.stagedLayout.allURLs[0],
+            to: fixture.finalLayout.allURLs[0]
+        )
+        let journalURL = fixture.journalDirectory
+            .appendingPathComponent("\(fixture.transactionID.uuidString).plist")
+        var record = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: journalURL), format: nil
+        ) as? [String: Any])
+        record["artifacts"] = try XCTUnwrap(record["artifacts"] as? [[String: Any]]).map { artifact in
+            var artifact = artifact
+            var identity = try XCTUnwrap(artifact["stagedFileIdentity"] as? [String: Any])
+            identity["deviceID"] = try XCTUnwrap(identity["deviceID"] as? NSNumber).uint64Value ^ 0x1C
+            artifact["stagedFileIdentity"] = identity
+            return artifact
+        }
+        try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
+            .write(to: journalURL)
+
+        let report = ExportArtifactCommitJournal.reconcile(
+            committedTransactionIDs: [],
+            in: fixture.journalDirectory
+        )
+
+        XCTAssertEqual(report.completedTransactionIDs, [fixture.transactionID])
+        XCTAssertTrue(report.unresolvedTransactionIDs.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.stagingDirectory.path))
+        for url in fixture.finalLayout.allURLs {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     func testCommittedPublishIsPreservedAndJournalIsCleared() throws {
         let fixture = try makeFixture(writeSidecars: true)
         defer { try? FileManager.default.removeItem(at: fixture.root) }

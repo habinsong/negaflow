@@ -227,12 +227,13 @@ public sealed partial class ThumbnailService : IAsyncDisposable
         work.Observe(frame.Id, ThumbnailCacheIdentity.Create(frame), updateIdentity: true);
     }
 
+    /// <summary>편집된 사진의 썸네일을 다시 맞춥니다. 그대로인 사진은 같은 객체로 옵니다.</summary>
     public void RefreshRecipes(IReadOnlyList<LibraryFrameSnapshot> frames)
     {
         foreach (var frame in frames)
         {
             if (observedFrames.TryGetValue(frame.Id, out var previous) && !ReferenceEquals(previous, frame))
-            { Request(frame); }
+            { Request(frame, afterEdit: true); }
         }
     }
 
@@ -244,13 +245,15 @@ public sealed partial class ThumbnailService : IAsyncDisposable
     /// 썸네일을 확보합니다. 이미 있으면 아무 일도 하지 않고, 없으면 디스크를 거쳐 현상까지
     /// 갑니다. 준비되면 <see cref="ThumbnailReady"/> 가 UI 스레드에서 불립니다.
     /// </summary>
-    public void Request(LibraryFrameSnapshot frame)
+    public void Request(LibraryFrameSnapshot frame) => Request(frame, afterEdit: false);
+
+    private void Request(LibraryFrameSnapshot frame, bool afterEdit)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ObserveFrame(frame);
         var ticket = work.Observe(frame.Id);
         if (memory.TryGetValue(frame.Id, out var cached) && ticket.Identity?.Accepts(cached.Identity) == true) { return; }
-        _ = work.Run(ticket, "thumbnail", "load", () => ProduceAsync(frame, ticket));
+        _ = work.Run(ticket, "thumbnail", "load", () => ProduceAsync(frame, ticket, afterEdit));
     }
 
     /// <summary>
@@ -379,8 +382,31 @@ public sealed partial class ThumbnailService : IAsyncDisposable
         }
     }
 
-    private async Task ProduceAsync(LibraryFrameSnapshot frame, ThumbnailWorkTracker.Ticket ticket)
+    /// <summary>
+    /// 보고 있는 사진을 고치면 그 정착본이 곧 썸네일이 됩니다. 정착본이 화면 스레드에 닿기 전에
+    /// 여기서 먼저 시작하면 같은 그림을 한 번 더 현상하고, 그 렌더가 다음 편집과 겹칩니다.
+    /// </summary>
+    private async Task WaitForSettledPreviewAsync(ThumbnailWorkTracker.Ticket ticket)
     {
+        do
+        {
+            await Develop.ForegroundRenderGate.WaitForIdleAsync().ConfigureAwait(false);
+            await Task.Delay(SettledHandoffMilliseconds).ConfigureAwait(false);
+        }
+        while (work.Matches(ticket) && Develop.ForegroundRenderGate.IsBusy);
+    }
+
+    private const int SettledHandoffMilliseconds = 120;
+
+    private async Task ProduceAsync(
+        LibraryFrameSnapshot frame,
+        ThumbnailWorkTracker.Ticket ticket,
+        bool afterEdit)
+    {
+        if (afterEdit)
+        {
+            await WaitForSettledPreviewAsync(ticket).ConfigureAwait(false);
+        }
         // 디스크에 남은 것은 이전 실행의 정착본입니다. 슬롯을 잡기 전에 먼저 봅니다 — 재실행
         // 직후 그리드가 회색으로 남아 있지 않게 하는 것이 여기서 가장 중요합니다.
         if (!work.Matches(ticket)) { return; }

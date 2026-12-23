@@ -69,9 +69,29 @@ enum FrameStripPresentationMode: Equatable {
     }
 }
 
-struct FrameStripItemView: View {
-    @EnvironmentObject private var model: AppModel
+/// 카드가 사진 객체 말고 바깥에서 받는 값. 카드가 앱 모델을 직접 보면 모델이 알릴 때마다 화면에
+/// 떠 있는 카드가 모두 다시 계산되므로, 부모가 읽어 값으로 넘기고 바뀐 카드만 다시 계산한다.
+struct FrameCardContext: Equatable {
+    let frameIdentity: ObjectIdentifier
+    let language: AppLanguage
+    let stack: LibraryPhotoStack?
+    let isSourceAvailable: Bool
+    /// 카드를 눌렀을 때 쓰는 순서. 이것이 달라지면 카드의 선택 동작도 새것이어야 한다.
+    let orderedFrameIDs: [UUID]
+
+    @MainActor
+    init(model: AppModel, frame: ScanFrame, orderedFrameIDs: [UUID]) {
+        frameIdentity = ObjectIdentifier(frame)
+        language = model.appLanguage
+        stack = model.stack(containing: frame.id)
+        isSourceAvailable = model.isSourceAvailable(frame)
+        self.orderedFrameIDs = orderedFrameIDs
+    }
+}
+
+struct FrameStripItemView: View, Equatable {
     @ObservedObject var frame: ScanFrame
+    let context: FrameCardContext
     let isSelected: Bool
     var itemSize: CGSize = CGSize(width: 206, height: 140)
     var presentationPolicy: FrameStripPresentationPolicy = .developedWhenAvailable
@@ -80,6 +100,17 @@ struct FrameStripItemView: View {
     var ratingControlHeight: CGFloat? = nil
     var usesGlassSurface = true
     let onSelect: () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.context == rhs.context
+            && lhs.isSelected == rhs.isSelected
+            && lhs.itemSize == rhs.itemSize
+            && lhs.presentationPolicy == rhs.presentationPolicy
+            && lhs.thumbnailAspectRatio == rhs.thumbnailAspectRatio
+            && lhs.thumbnailTitleSpacing == rhs.thumbnailTitleSpacing
+            && lhs.ratingControlHeight == rhs.ratingControlHeight
+            && lhs.usesGlassSurface == rhs.usesGlassSurface
+    }
 
     /// 프레임을 관찰하는 이 뷰 안에서 판단한다 — 현상이 끝나면 곧바로 현상 결과로 바뀐다.
     private var presentationMode: FrameStripPresentationMode {
@@ -105,15 +136,15 @@ struct FrameStripItemView: View {
                                     ProgressView()
                                         .controlSize(.mini)
                                 }
-                                if let stack = model.stack(containing: frame.id) {
+                                if let stack = context.stack {
                                     LibraryStackBadge(stack: stack)
                                 }
                             }
                             .padding(isCompact ? 4 : 5)
                         }
                         .overlay(alignment: .bottomLeading) {
-                            if !model.isSourceAvailable(frame) {
-                                Label(model.text(AppLocalizedPhrase.sourceOffline), systemImage: "questionmark.circle.fill")
+                            if !context.isSourceAvailable {
+                                Label(AppLocalization.text(AppLocalizedPhrase.sourceOffline, language: context.language), systemImage: "questionmark.circle.fill")
                                     .font(.caption2.weight(.semibold))
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 4)
@@ -129,12 +160,12 @@ struct FrameStripItemView: View {
                         Spacer(minLength: cardSpacing)
                     }
                     VStack(alignment: .leading, spacing: textSpacing) {
-                        Text(frame.displayName(language: model.appLanguage))
+                        Text(frame.displayName(language: context.language))
                             .font((isCompact ? Font.caption2 : .caption).weight(.semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(AppTypography.minimumScaleFactor)
                             .allowsTightening(true)
-                        if let subtitle = presentationMode.subtitle(for: frame, language: model.appLanguage), showsSubtitle {
+                        if let subtitle = presentationMode.subtitle(for: frame, language: context.language), showsSubtitle {
                             Text(subtitle)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -151,12 +182,13 @@ struct FrameStripItemView: View {
             HStack(spacing: isCompact ? 2 : 4) {
                 FrameRatingButtons(
                     frame: frame,
+                    language: context.language,
                     isCompact: isCompact,
                     controlHeight: resolvedRatingControlHeight
                 )
                 Spacer(minLength: 0)
                 if showsPickLabel, frame.pickState != .unflagged {
-                    Text(frame.pickState.displayName(language: model.appLanguage))
+                    Text(frame.pickState.displayName(language: context.language))
                         .font(.caption2)
                         .foregroundStyle(frame.pickState.tint)
                         .lineLimit(1)
@@ -179,14 +211,15 @@ struct FrameStripItemView: View {
         // 카드 하나가 접근성 요소 하나다. 안쪽 요소를 따로 노출하면 카드 수만큼 노드가
         // 곱해지고, 그 트리를 레이아웃마다 훑는 비용이 모듈 전환을 초 단위로 늘린다.
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(model.text(
+        .accessibilityLabel(AppLocalization.format(
             AppLocalizedPhrase.frameAccessibilityFormat,
-            frame.displayName(language: model.appLanguage),
-            presentationMode.accessibilitySubtitle(for: frame, language: model.appLanguage),
-            frame.selectionSummary(language: model.appLanguage)
+            language: context.language,
+            frame.displayName(language: context.language),
+            presentationMode.accessibilitySubtitle(for: frame, language: context.language),
+            frame.selectionSummary(language: context.language)
         ))
         .accessibilityIdentifier("negaflow.frame-card")
-        .accessibilityValue(model.isSourceAvailable(frame) ? "online" : "offline")
+        .accessibilityValue(context.isSourceAvailable ? "online" : "offline")
         .accessibilitySelectionTrait(isSelected)
     }
 
@@ -297,10 +330,14 @@ struct HoverStepIconButton: View {
 }
 
 private struct FrameRatingButtons: View {
-    @EnvironmentObject private var model: AppModel
     @ObservedObject var frame: ScanFrame
+    let language: AppLanguage
     let isCompact: Bool
     let controlHeight: CGFloat
+
+    private var starText: String {
+        AppLocalization.format(AppLocalizedPhrase.starHelpFormat, language: language, frame.rating)
+    }
 
     /// 별 다섯 개를 **하나의 조작 영역**으로 둔다.
     ///
@@ -328,12 +365,12 @@ private struct FrameRatingButtons: View {
                 frame.toggleRating(min(5, max(1, index)))
             }
         )
-        .help(model.text(AppLocalizedPhrase.starHelpFormat, frame.rating))
+        .help(starText)
         // 별점은 값을 가진 컨트롤 하나다. 별마다 선택 상태를 두는 것보다 이쪽이 보조기술에서도
         // 다루기 쉽고, 노드도 하나로 끝난다.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(model.text(AppLocalizedPhrase.starHelpFormat, frame.rating))
-        .accessibilityValue(model.text(AppLocalizedPhrase.starHelpFormat, frame.rating))
+        .accessibilityLabel(starText)
+        .accessibilityValue(starText)
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: frame.setRating(min(5, frame.rating + 1))

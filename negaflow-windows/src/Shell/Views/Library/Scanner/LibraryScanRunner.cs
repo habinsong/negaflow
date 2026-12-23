@@ -89,8 +89,7 @@ internal sealed class LibraryScanRunner
         // 사이에 어떤 경로로든 이 함수가 한 번 더 불리면 **돌고 있던 롤이 조용히 사라집니다** -
         // 프레임 셋 중 마지막 한 장이 빠지고 실패 기록이 한 줄도 없던 모양입니다.
         //
-        // 멈추는 것은 사용자의 취소 단추(`Cancel()`)가 할 일입니다. 여기서는 거절하고
-        // 그 사실을 화면에 적습니다 - 조용히 덮어쓰지 않습니다.
+        // 그래서 거절하고 그 사실을 화면에 적습니다 - 조용히 덮어쓰지 않습니다.
         if (running is { IsCancellationRequested: false })
         {
             ScannerDiagnosticsLog.Write(
@@ -240,7 +239,10 @@ internal sealed class LibraryScanRunner
     {
         if (outcome.IsSuccess)
         {
-            return string.Empty;
+            // 컬러는 게시됐지만 적외선을 못 얻은 컷이 있으면 그 사유를 냅니다.
+            return view.scanSession?.LastInfraredFailure is (int frame, string missing)
+                ? AppResources.FormatIntegerAndText("frameScanErrorFormat", "Text", frame, missing)
+                : string.Empty;
         }
         string reason = view.scanSession?.LastFailureDetail ??
             view.scanSession?.LastFailureName ??

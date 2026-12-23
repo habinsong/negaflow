@@ -102,7 +102,7 @@
                                     MinWidth="150"
                                     AutomationProperties.AutomationId="settings.language"
                                     SelectionChanged="OnLanguageSelectionChanged">
-                                    <ComboBoxItem x:Name="LanguageSystemItem" Content="System" />
+                                    <ComboBoxItem x:Name="LanguageSystemItem" />
                                     <ComboBoxItem Content="English" />
                                     <ComboBoxItem Content="한국어" />
                                     <ComboBoxItem Content="日本語" />

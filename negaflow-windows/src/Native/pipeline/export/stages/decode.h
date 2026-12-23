@@ -33,8 +33,8 @@ namespace negaflow::pipeline::develop_export_detail {
 
 // 판에 놓을 크기로 줄입니다. 0 이면 그대로 둡니다.
 //
-// 결함 편집이 있는 프레임은 디코드 자리가 아니라 결함을 다 지운 뒤에 이것을 부릅니다.
-// 마스크가 원본 화소 좌표라 먼저 줄이면 어긋납니다.
+// 결함을 다 지우고 베이스까지 잰 뒤에 부릅니다. 마스크는 원본 화소 좌표라 먼저 줄이면 어긋나고,
+// 베이스는 줄인 화상에서 재면 화면과 다른 값이 나옵니다.
 void shrink_to_proxy_long_edge(
     negaflow::imaging::WorkingImage& image,
     std::uint32_t proxy_long_edge) noexcept;

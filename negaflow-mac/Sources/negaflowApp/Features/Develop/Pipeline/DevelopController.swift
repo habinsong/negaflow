@@ -24,13 +24,27 @@ final class DevelopController: ObservableObject {
     /// 창이 놓인 화면의 주사율(Hz)을 돌려준다. 테스트가 이 기기에 없는 주사율까지 재보려고
     /// 갈아끼울 수 있게 열어 뒀다 — 제품 경로는 항상 실제 화면을 읽는다.
     private let displayRefreshRate: @MainActor () -> Int
+    /// 마우스 왼쪽 단추가 눌려 있는지. 시험에서는 끌기를 흉내 내려고 갈아끼운다.
+    private let pointerIsPressed: @MainActor () -> Bool
+    private var settleTiming = DevelopSettleTiming()
 
     init(
         maxConcurrentDevelopments: Int = DevelopController.defaultMaxConcurrentDevelopments,
-        displayRefreshRate: @escaping @MainActor () -> Int = DevelopController.currentDisplayRefreshRate
+        displayRefreshRate: @escaping @MainActor () -> Int = DevelopController.currentDisplayRefreshRate,
+        pointerIsPressed: @escaping @MainActor () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     ) {
         self.maxConcurrentDevelopments = max(1, maxConcurrentDevelopments)
         self.displayRefreshRate = displayRefreshRate
+        self.pointerIsPressed = pointerIsPressed
+    }
+
+    func noteEdit() {
+        settleTiming.noteEdit(at: ProcessInfo.processInfo.systemUptime, pointerIsPressed: pointerIsPressed())
+    }
+
+    /// 정착을 더 미루지 않아도 되는지.
+    var expectsNoMoreEdits: Bool {
+        settleTiming.expectsNoMoreEdits(pointerIsPressed: pointerIsPressed())
     }
 
     /// 화면을 못 읽으면 가장 흔한 60 Hz 로 본다.

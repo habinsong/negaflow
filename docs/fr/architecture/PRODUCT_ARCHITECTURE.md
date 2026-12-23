@@ -156,7 +156,7 @@ Plusieurs copies virtuelles peuvent partager un original. Les références à un
 
 Les retouches sont préservées quand un disque externe est déconnecté. L'original est marqué hors ligne, et vous le rattachez par fichier ou par dossier. Si l'identifiant n'est pas celui attendu, rien n'est échangé automatiquement.
 
-Chaque dossier source physique enregistré a un observateur de système de fichiers. Les événements sont brièvement regroupés, puis seul le dossier modifié est réexaminé. Le rattachement par signet conserve l'identifiant du dossier du catalogue quand le Finder déplace ou renomme une source, et les images nouvellement ajoutées directement dans un dossier sont importées sans interrogation périodique ni nouvel examen de toute la bibliothèque.
+Chaque dossier source physique enregistré a un observateur de système de fichiers. Les événements sont brièvement regroupés, puis seul le dossier modifié est réexaminé. Quand une source est déplacée ou renommée, elle est retrouvée par son signet sur macOS, par le numéro de série du volume et l'identifiant du fichier sous Windows, et l'identifiant du dossier du catalogue est conservé. L'observateur n'importe jamais de nouvelles images : elles arrivent par l'import d'un dossier ou l'actualisation de la bibliothèque.
 
 ## Développement et GrainMend
 

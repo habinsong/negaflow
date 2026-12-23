@@ -1,5 +1,6 @@
 #include "manual_negative_test_support.h"
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/core/negative_inversion.h"
 #include "negaflow/imaging/auto_negative_base_resolver.h"
 #include "negaflow/imaging/film_stock_base_resolver.h"
@@ -18,7 +19,7 @@
 namespace manual_negative_tests {
 
 void test_manual_negative_development() {
-    std::vector<negaflow::core::Rgba32F> affine_source(8U * 7U);
+    negaflow::core::PixelBuffer affine_source(8U * 7U, negaflow::core::Rgba32F{});
     for (std::uint32_t y = 0U; y < 7U; ++y) {
         const float value = y < 2U ? 0.125F : (y < 4U ? 0.375F : 0.625F);
         for (std::uint32_t x = 0U; x < 8U; ++x) {

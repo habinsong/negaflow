@@ -180,7 +180,7 @@ using TimingClock = std::chrono::steady_clock;
     roi.width = static_cast<std::uint32_t>(width);
     roi.height = static_cast<std::uint32_t>(height);
     roi.stride_pixels = static_cast<std::uint32_t>(width);
-    roi.pixels = linear;
+    roi.pixels.assign(linear.begin(), linear.end());
     std::vector<std::uint8_t> weights(mask.size());
     for (std::size_t pixel = 0U; pixel < mask.size(); ++pixel) {
         weights[pixel] = static_cast<std::uint8_t>(std::clamp(

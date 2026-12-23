@@ -174,12 +174,24 @@ internal sealed class LibraryOrganizationService(LibraryDocumentState state)
         {
             return null;
         }
-        CatalogEntityTable table = kind == LibraryStoredSearchKind.SmartCollection
-            ? CatalogEntityTable.SmartCollections
-            : CatalogEntityTable.SavedSearches;
+        CatalogEntityTable table = StoredSearchTable(kind);
         state.RetainedRows[table] = [.. state.RetainedRows[table], row];
         state.ProjectStoredSearches();
         return created.Id;
+    }
+
+    public bool RenameStoredSearch(string searchId, string name) =>
+        LibraryCollectionSnapshot.NormalizeName(name) is { } normalized &&
+        ReplaceStoredSearch(searchId, existing => existing with { Name = normalized });
+
+    /// <summary>
+    /// 저장된 조건만 바꿉니다. 이름·종류·목록 안의 자리는 그대로입니다 — macOS
+    /// <c>updateSmartCollection</c>·<c>updateSavedSearch</c> 자리입니다.
+    /// </summary>
+    public bool UpdateStoredSearch(string searchId, LibraryStoredQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return ReplaceStoredSearch(searchId, existing => existing with { Query = query });
     }
 
     public bool DeleteStoredSearch(string searchId)
@@ -284,6 +296,45 @@ internal sealed class LibraryOrganizationService(LibraryDocumentState state)
         }
         return false;
     }
+
+    private bool ReplaceStoredSearch(
+        string searchId,
+        Func<LibraryStoredSearchSnapshot, LibraryStoredSearchSnapshot> update)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(searchId);
+        foreach (LibraryStoredSearchKind kind in Enum.GetValues<LibraryStoredSearchKind>())
+        {
+            CatalogEntityTable table = StoredSearchTable(kind);
+            List<CatalogEntityRow> rows = [.. state.RetainedRows[table]];
+            for (int index = 0; index < rows.Count; ++index)
+            {
+                if (!string.Equals(rows[index].Id, searchId, StringComparison.Ordinal) ||
+                    !LibraryStoredSearchRecord.TryRead(
+                        rows[index],
+                        kind,
+                        out LibraryStoredSearchSnapshot existing))
+                {
+                    continue;
+                }
+                LibraryStoredSearchSnapshot updated = update(existing);
+                if (updated == existing ||
+                    LibraryStoredSearchRecord.Write(updated) is not { } row)
+                {
+                    return false;
+                }
+                rows[index] = row;
+                state.RetainedRows[table] = rows;
+                state.ProjectStoredSearches();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static CatalogEntityTable StoredSearchTable(LibraryStoredSearchKind kind) =>
+        kind == LibraryStoredSearchKind.SmartCollection
+            ? CatalogEntityTable.SmartCollections
+            : CatalogEntityTable.SavedSearches;
 
     private bool ReplaceRoll(
         string rollId,

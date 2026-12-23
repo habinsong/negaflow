@@ -125,6 +125,7 @@ struct ToolStripSection: View {
                 in: -45...45,
                 resetValue: 0
             )
+            .accessibilityLabel(model.text(AppLocalizedPhrase.angle))
         }
     }
 

@@ -61,6 +61,8 @@ struct DigitalBwFilmLookApplied final {
     bool emulsion{false};
     bool acutance{false};
     bool grain{false};
+    // 결과가 GPU 에 머물러 있고 비유한 검사도 거기서 끝났습니다. 호스트 화소는 낡았습니다.
+    bool resident{false};
 };
 
 [[nodiscard]] bool valid_digital_bw_film_look_parameters(

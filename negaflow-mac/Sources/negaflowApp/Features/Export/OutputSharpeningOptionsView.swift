@@ -9,6 +9,7 @@ struct OutputSharpeningOptionsView: View {
             LabeledContent(localized(.amount)) {
                 HStack(spacing: 8) {
                     Slider(value: $model.exportOutputSharpening, in: 0...1, step: 0.01)
+                        .accessibilityLabel(localized(.amount))
                     Text(verbatim: "\(Int((model.exportOutputSharpening * 100).rounded()))%")
                         .monospacedDigit()
                         .frame(width: 40, alignment: .trailing)

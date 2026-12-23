@@ -85,7 +85,7 @@ public sealed partial class DevelopWorkspaceView
             PreviewCanvas.HideCompareBefore();
             compareBeforeNeeded = false;
             compareBeforeInFlight = false;
-            PreviewCanvas.SetCompareFrameOptions(CompareFrameOptions());
+            PreviewCanvas.SetCompareFrameOptions(CompareFrameOptions);
             // 360 JPEG 를 캔버스에 늘리면 깨진 채로 남습니다. interactive developed 프록시는
             // 즉시 올리되 정착본으로 오인하지 않고 native 요청을 계속합니다.
             bool canUseDevelopedCache =
@@ -378,7 +378,8 @@ public sealed partial class DevelopWorkspaceView
                 applied.AppliedDminRed,
                 applied.AppliedDminGreen,
                 applied.AppliedDminBlue,
-                applied.ReferenceBase);
+                applied.ReferenceBase,
+                outcome.Provisional);
             BaseCard.Sync();
             // 롤 교정의 재료: 이번 렌더가 잰 채널 범위 모양을 남기고, 같은 롤의 교정을 시도합니다.
             panel.RememberRangeShape(

@@ -14,8 +14,31 @@ struct CanvasHUDInteractionState {
     var zoomOrigin: CGPoint?
     var compareDragStart: CGPoint?
     var zoomDragStart: CGPoint?
-    var compareSize = CGSize(width: 220, height: 32)
-    var zoomSize = CGSize(width: 136, height: 32)
+    var compareSize: CGSize
+    var zoomSize: CGSize
+
+    /// 캔버스는 사진마다 새로 만들어진다. 늘 어림값에서 시작하면 사진을 넘길 때마다 도구를 재고
+    /// 캔버스 전체를 두 번 더 계산하므로, 앞 사진에서 잰 크기에서 시작한다.
+    @MainActor private static var measuredCompareSize = CGSize(width: 220, height: 32)
+    @MainActor private static var measuredZoomSize = CGSize(width: 136, height: 32)
+
+    @MainActor
+    init() {
+        compareSize = Self.measuredCompareSize
+        zoomSize = Self.measuredZoomSize
+    }
+
+    @MainActor
+    mutating func adoptCompareSize(_ size: CGSize) {
+        compareSize = size
+        Self.measuredCompareSize = size
+    }
+
+    @MainActor
+    mutating func adoptZoomSize(_ size: CGSize) {
+        zoomSize = size
+        Self.measuredZoomSize = size
+    }
 }
 
 enum CanvasHUDPlacement {

@@ -21,7 +21,7 @@ struct DevelopFrameSnapshot: @unchecked Sendable {
     var params: DevelopParameters
     let preset: LookPreset?
     let imageTransform: ImageTransform
-    let cachedBase: FilmBase?
+    var cachedBase: FilmBase?
     let baseKey: FilmBaseCacheKey
     /// 이전 현상에서 이미 잰 장면 측정. 비어 있으면 이번 렌더가 재서 결과로 돌려준다.
     var cachedSceneMeasurements: DevelopSceneMeasurements = DevelopSceneMeasurements()
@@ -79,6 +79,8 @@ struct DevelopFrameRenderResult: @unchecked Sendable {
     var rangeShape: SIMD3<Double>? = nil
     /// 이번 렌더가 모양 측정을 실제로 시도했다(베이스가 있어 잴 수 있었다). 성립 여부와 무관하다.
     var rangeShapeAttempted: Bool = false
+    /// 베이스를 정착 입력보다 작은 화상에서 쟀다. 정착 렌더가 다시 재고, 이 값은 그때까지만 쓴다.
+    var baseIsProvisional: Bool = false
 }
 
 struct DevelopFrameFastPreviewResult: @unchecked Sendable {

@@ -109,49 +109,29 @@ enum FilmBaseRebate {
         return best
     }
 
-    /// 격자 한 줄의 값 — 후보가 아니거나 이미 비필름으로 판정된 칸이면 0.
-    static func line(
-        in grid: FilmBaseSampleGrid,
-        neutralBase: Bool,
-        excluded: [Bool]?,
-        horizontal: Bool,
-        position: Int
-    ) -> [Double] {
-        let length = horizontal ? grid.width : grid.height
-        var values = [Double](repeating: 0, count: length)
-        for step in 0..<length {
-            let index = horizontal
-                ? position * grid.width + step
-                : step * grid.width + position
-            if excluded?[index] == true { continue }
-            let sample = grid.samples[index]
-            let candidate = FilmBaseEstimator.isFilmBaseCandidate(
-                r: sample.color.x, g: sample.color.y, b: sample.color.z,
-                neutralBase: neutralBase
-            )
-            values[step] = candidate ? sample.luma : 0
-        }
-        return values
-    }
-
     /// 축소본에서 리베이트 띠의 **자리** 를 찾는다. 값은 여기서 읽지 않는다.
     static func locateBand(
         in grid: FilmBaseSampleGrid,
         neutralBase: Bool,
         excluded: [Bool]? = nil
     ) -> Band? {
+        // 후보가 아니거나 이미 비필름으로 판정된 칸은 0.
+        var cells = grid.candidateLumas(neutralBase: neutralBase)
+        if let excluded {
+            for index in cells.indices where excluded[index] { cells[index] = 0 }
+        }
         var best: Band?
         for horizontal in [true, false] {
             let count = horizontal ? grid.height : grid.width
             let length = horizontal ? grid.width : grid.height
             let window = max(minimumRun, Int(Double(length) * runFraction))
             var levels = [Double](repeating: 0, count: count)
+            var line = [Double](repeating: 0, count: length)
             for position in 0..<count {
-                levels[position] = sustainedLevel(
-                    line(in: grid, neutralBase: neutralBase, excluded: excluded,
-                         horizontal: horizontal, position: position),
-                    window: window
-                )
+                for step in 0..<length {
+                    line[step] = cells[horizontal ? position * grid.width + step : step * grid.width + position]
+                }
+                levels[position] = sustainedLevel(line, window: window)
             }
             guard let peak = levels.max(), peak > 0 else { continue }
             if let best, peak <= best.level { continue }
@@ -298,7 +278,7 @@ enum FilmBaseRebate {
         guard selected.count >= 24 else { return nil }
         // 밝은 위 절반의 채널 중앙값 — 기존 경로(connectedBaseComponent)가 쓰는 그 계산이다.
         let keep = max(selected.count / 2, 24)
-        let bright = Array(selected.sorted { $0.luma > $1.luma }.prefix(keep))
+        let bright = FilmBaseStatistics.brightest(selected, count: keep)
         return FilmBaseMeasurementBuilder.build(
             method: .rebateBand,
             sampledPixelCount: total,

@@ -24,6 +24,17 @@ namespace Negaflow.Shell.Localization;
 /// </remarks>
 public static class DevelopExportOutcomeText
 {
+    /// <summary>
+    /// 원본 파일이 사라져 실패했으면 엔진 식별자 대신 macOS 와 같은 안내를 냅니다.
+    /// </summary>
+    public static string For(DevelopExportOutcome outcome, string sourcePath)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        return outcome.Result is { Succeeded: false } && !File.Exists(sourcePath)
+            ? AppResources.FormatText("sourceOfflineDevelopFormat", "Text", Path.GetFileName(sourcePath))
+            : For(outcome);
+    }
+
     public static string For(DevelopExportOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);

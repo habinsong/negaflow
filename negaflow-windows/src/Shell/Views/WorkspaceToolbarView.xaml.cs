@@ -143,6 +143,10 @@ public sealed partial class WorkspaceToolbarView : UserControl
     public void SetExportProgress(Negaflow.Shell.Develop.ExportProgress progress) =>
         ExportProgress.Progress = progress;
 
+    /// <summary>나가지 못한 것과 이유를 보입니다. 비어 있으면 표시를 거둡니다.</summary>
+    public void SetExportFailures(Negaflow.Shell.Develop.ExportFailureReport? report) =>
+        ExportFailures.Show(report);
+
     public void Initialize(WorkspacePresentationState state, LibraryHostService? host = null)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -479,6 +483,7 @@ public sealed partial class WorkspaceToolbarView : UserControl
     {
         CommandQuickExportLocalized.Text = AppResources.Get("commandQuickExport", "Text");
         CommandExportLocalized.Text = AppResources.Get("commandExport", "Text");
+        ExportFailures.Localize();
         CommandPreviewScanLocalized.Text = AppResources.Get("shortcutPreviewScan", "Text");
         CommandScanFrameLocalized.Text = AppResources.Get("shortcutScanFrame", "Text");
         // 활성 사진 이름은 고른 사진에 따라 바뀝니다 — 이름을 지우지 않도록 그 길로 다시 겁니다.

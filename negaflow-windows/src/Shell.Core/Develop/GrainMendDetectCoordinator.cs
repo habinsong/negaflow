@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text.Json;
 using Negaflow.Catalog;
 using Negaflow.Interop;
@@ -134,8 +133,7 @@ public sealed class GrainMendDetectionToken
                 frame.Id,
                 frame.SourcePath,
                 sourceIdentity,
-                SHA256.HashData(
-                    DevelopedPreviewCacheRecipeCodec.Compose(request, frame.DefectRecipe)));
+                DevelopedPreviewCacheRecipeCodec.Compose(request, frame.DefectRecipe).Sha256());
             return true;
         }
         catch (Exception error) when (error is JsonException or NotSupportedException or

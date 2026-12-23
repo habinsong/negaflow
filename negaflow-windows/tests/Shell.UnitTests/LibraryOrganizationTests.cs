@@ -87,6 +87,30 @@ internal static class LibraryOrganizationTests
                 document.StoredSearches[0].Kind == LibraryStoredSearchKind.SmartCollection,
                 "stored_search_keeps_its_kind");
 
+            // 이름과 조건은 따로 바뀝니다. 종류와 id 는 그대로입니다.
+            LibraryStoredQuery fiveStars = query with { MinimumRating = 5, Infrared = false };
+            Check(
+                !document.UpdateStoredSearch(smartId!, query),
+                "stored_search_ignores_the_same_condition");
+            Check(
+                document.UpdateStoredSearch(smartId!, fiveStars) &&
+                document.StoredSearches is
+                [
+                    { Name: "Keepers", Kind: LibraryStoredSearchKind.SmartCollection } updated,
+                ] &&
+                updated.Id == smartId && updated.Query == fiveStars,
+                "stored_search_updates_only_the_condition");
+            Check(
+                document.RenameStoredSearch(smartId!, " Best ") &&
+                document.StoredSearches[0].Name == "Best" &&
+                document.StoredSearches[0].Query == fiveStars,
+                "stored_search_rename_keeps_the_condition");
+            Check(
+                !document.RenameStoredSearch(smartId!, "  ") &&
+                !document.UpdateStoredSearch(Guid.NewGuid().ToString("D"), query),
+                "stored_search_refuses_bad_edits");
+            Check(document.UpdateStoredSearch(smartId!, query), "stored_search_update_back");
+
             Check(document.RenameCollection(id!, "Roll 02"), "collections_rename");
             Check(document.Collections[0].Name == "Roll 02", "collections_rename_applied");
             Check(!document.RenameCollection(id!, "  "), "collections_refuse_an_empty_rename");
@@ -124,6 +148,32 @@ internal static class LibraryOrganizationTests
                 reread.Collections.Count == 0,
                 "collections_delete");
         }
+
+        // 저장된 검색도 컬렉션처럼 되돌릴 수 있어야 합니다.
+        using LibraryHostService host = new(
+            new FakeDispatcher(accepts: true),
+            new FakeExporter(_ => OkResult()),
+            TestSourceMetadata);
+        Check(host.Open(roots) == LibraryHostState.Open, "stored_search_history_open");
+        LibraryStoredQuery picked = new() { Picked = true };
+        LibraryStoredQuery rejected = new() { Rejected = true };
+        string? savedId = host.CreateStoredSearch(
+            "Picks",
+            LibraryStoredSearchKind.SavedSearch,
+            picked);
+        Check(
+            savedId is not null && host.UpdateStoredSearch(savedId, rejected),
+            "stored_search_history_update");
+        Check(
+            host.Undo() == LibraryHostService.UndoActions.UpdateStoredSearch &&
+            host.StoredSearches.Single(search => search.Id == savedId).Query == picked,
+            "stored_search_history_undo_update");
+        Check(
+            host.DeleteStoredSearch(savedId!) &&
+            host.StoredSearches.All(search => search.Id != savedId) &&
+            host.Undo() == LibraryHostService.UndoActions.DeleteCollection &&
+            host.StoredSearches.Single(search => search.Id == savedId).Name == "Picks",
+            "stored_search_history_undo_delete");
         }
         finally
         {

@@ -39,7 +39,8 @@ namespace {
     image.width = width;
     image.height = height;
     image.stride_pixels = width;
-    image.pixels.resize(checked_count(width, height));
+    // 변환은 원본 밖을 비워 둘 수 있습니다. 그 자리는 투명이어야 하므로 0 을 명시합니다.
+    image.pixels.resize(checked_count(width, height), negaflow::core::Rgba32F{});
     return image;
 }
 
@@ -359,12 +360,12 @@ ImageTransformResult apply_image_transform(
     const ImageTransformParameters& parameters) noexcept {
     ImageTransformResult result{};
     if (!valid_image_transform_parameters(parameters)) {
-        std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
+        negaflow::core::PixelBuffer{}.swap(image.pixels);
         result.status = ImageTransformStatus::invalid_parameter;
         return result;
     }
     if (!valid_image(image)) {
-        std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
+        negaflow::core::PixelBuffer{}.swap(image.pixels);
         result.status = ImageTransformStatus::invalid_image;
         return result;
     }
@@ -397,7 +398,7 @@ ImageTransformResult apply_image_transform(
             image = crop_image(image, parameters.crop);
         }
     } catch (const std::bad_alloc&) {
-        std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
+        negaflow::core::PixelBuffer{}.swap(image.pixels);
         result.status = ImageTransformStatus::allocation_failed;
         return result;
     }

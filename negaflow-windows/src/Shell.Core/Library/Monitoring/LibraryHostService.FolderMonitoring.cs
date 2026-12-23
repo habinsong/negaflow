@@ -21,17 +21,11 @@ public sealed class LibraryContentChangedEventArgs : EventArgs
 }
 
 internal readonly record struct RegisteredFolderSynchronizationResult(
-    int AddedFrameCount,
-    int RemovedFrameCount,
     int RelinkedFrameCount,
     int InvalidatedFrameCount,
     FolderImportRefusal Refusal,
     CatalogStoreError CatalogError,
-    bool NeedsRetry)
-{
-    internal bool Changed => AddedFrameCount > 0 || RemovedFrameCount > 0 ||
-        RelinkedFrameCount > 0 || InvalidatedFrameCount > 0;
-}
+    bool NeedsRetry);
 
 public sealed partial class LibraryHostService
 {
@@ -65,6 +59,11 @@ public sealed partial class LibraryHostService
         }
     }
 
+    /// <summary>
+    /// 이미 가져온 원본의 변화만 반영합니다. 폴더에 새로 생긴 사진은 가져오지 않고, 사라진 원본은
+    /// 카탈로그에 남겨 오프라인으로 보입니다. 외장 디스크를 뽑거나 폴더를 잠시 옮긴 것만으로 편집
+    /// 기록을 잃지 않습니다. macOS <c>synchronizeLibraryAfterFileSystemChanges</c> 와 같습니다.
+    /// </summary>
     internal RegisteredFolderSynchronizationResult SynchronizeRegisteredFolder(
         LibraryFolderChange change)
     {
@@ -76,52 +75,16 @@ public sealed partial class LibraryHostService
                 folder,
                 StringComparison.OrdinalIgnoreCase)))
         {
-            return new(0, 0, 0, 0, FolderImportRefusal.FolderNotFound,
-                CatalogStoreError.NotFound, false);
+            return new(0, 0, FolderImportRefusal.FolderNotFound, CatalogStoreError.NotFound, false);
         }
-        if (!FolderImport.TryEnumerateLeafImages(
-                folder,
-                out IReadOnlyList<string> files,
-                out FolderImportRefusal refusal,
-                allowEmpty: true))
+        IReadOnlyList<string> files = [];
+        if (Directory.Exists(folder) && !FolderImport.TryEnumerateImages(folder, out files))
         {
-            return new(0, 0, 0, 0, refusal, CatalogStoreError.None,
-                refusal == FolderImportRefusal.FolderUnreadable);
+            return new(0, 0, FolderImportRefusal.FolderUnreadable, CatalogStoreError.None, true);
         }
 
         HashSet<string> invalidated = new(StringComparer.Ordinal);
         int relinked = ApplyRenameHints(change, files, invalidated);
-        HashSet<string> currentPaths = files
-            .Select(NormalizeFilePath)
-            .Where(path => path is not null)
-            .Select(path => path!)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        string[] removingIds = [.. Frames
-            .Where(frame => IsDirectChild(frame.SourcePath, folder) &&
-                !currentPaths.Contains(NormalizeFilePath(frame.SourcePath) ?? string.Empty))
-            .Select(frame => frame.Id)];
-        CatalogStoreError removalSave = CatalogStoreError.None;
-        if (removingIds.Length > 0)
-        {
-            removalSave = open.ApplyImportAndSave(
-                [], [], [], removingIds,
-                out _, out _, out _, out IReadOnlyList<string> removed);
-            if (removalSave != CatalogStoreError.None)
-            {
-                return new(0, 0, relinked, invalidated.Count,
-                    FolderImportRefusal.None, removalSave, false);
-            }
-            foreach (string frameId in removed)
-            {
-                invalidated.Remove(frameId);
-                infraredCleanAttempted.Remove(frameId);
-                _ = infraredClean.YieldToManualTool(frameId);
-            }
-            ReconcileSelectionAfterRemoval(removed);
-            removingIds = [.. removed];
-        }
-
         bool retry = false;
         bool infraredChanged = ReconcileInfraredCompanions(
             open, folder, files, change, invalidated, ref retry);
@@ -134,34 +97,8 @@ public sealed partial class LibraryHostService
         if ((infraredChanged || metadataChanged) && open.Save() is { } editSave &&
             editSave != CatalogStoreError.None)
         {
-            return new(0, removingIds.Length, relinked, invalidated.Count,
-                FolderImportRefusal.None, editSave, retry);
+            return new(relinked, invalidated.Count, FolderImportRefusal.None, editSave, retry);
         }
-
-        HashSet<string> before = Frames.Select(frame => frame.Id).ToHashSet(StringComparer.Ordinal);
-        FolderImportResult imported = files.Count == 0
-            ? new FolderImportResult(
-                new FolderImportPlan([], new FrameImportPlan([], []), [])
-                {
-                    HasImportableFiles = false,
-                },
-                0,
-                0,
-                CatalogStoreError.None)
-            : importer.ImportFolders(open, [folder], DevelopmentProcess.C41, selectAddedFrame: false);
-        if (imported.CatalogError != CatalogStoreError.None)
-        {
-            return new(0, removingIds.Length, relinked, invalidated.Count,
-                FolderImportRefusal.None, imported.CatalogError, retry);
-        }
-        // 아직 다 쓰이지 않은 파일은 디코드가 실패합니다. 큰 RAW/TIFF 를 복사하는 중이면
-        // 몇 초 뒤에는 열리므로 다시 시도합니다. `UnsupportedImage`(SVG 처럼 제품 계약으로
-        // 받지 않는 형식)는 시간이 지나도 달라지지 않으므로 재시도 대상이 아닙니다 —
-        // 예전에는 두 경우가 한 값이라 SVG 를 넣어 두면 감시가 계속 다시 시도했습니다.
-        retry |= imported.Plan.Frames.Rejected.Any(rejection =>
-            rejection.Refusal is FrameImportRefusal.UndecodableImage or
-                FrameImportRefusal.FileNotFound);
-        string[] addedIds = [.. Frames.Select(frame => frame.Id).Where(id => !before.Contains(id))];
 
         if (change.RequiresFullReconciliation)
         {
@@ -186,24 +123,24 @@ public sealed partial class LibraryHostService
                 }
             }
         }
-        if (addedIds.Length > 0 || removingIds.Length > 0 || relinked > 0 ||
-            invalidated.Count > 0)
+        LibraryFrameSnapshot[] owned = [.. Frames.Where(frame => IsDirectChild(frame.SourcePath, folder))];
+        bool missing = false;
+        bool availabilityChanged = false;
+        foreach (LibraryFrameSnapshot frame in owned)
         {
-            availability.Refresh(null);
-            LibraryContentChanged?.Invoke(this, new LibraryContentChangedEventArgs(
-                addedIds,
-                removingIds,
-                [.. invalidated]));
+            bool exists = File.Exists(frame.SourcePath);
+            missing |= !exists;
+            availabilityChanged |= exists != availability.IsAvailable(frame.Id);
         }
-
-        return new(
-            addedIds.Length,
-            removingIds.Length,
-            relinked,
-            invalidated.Count,
-            FolderImportRefusal.None,
-            CatalogStoreError.None,
-            retry);
+        if (relinked > 0 || invalidated.Count > 0 || availabilityChanged)
+        {
+            PublishLibraryChange([], invalidated, new(0, relinked, 0));
+        }
+        if (missing)
+        {
+            FollowMovedSources();
+        }
+        return new(relinked, invalidated.Count, FolderImportRefusal.None, CatalogStoreError.None, retry);
     }
 
     private int ApplyRenameHints(
@@ -311,23 +248,6 @@ public sealed partial class LibraryHostService
             }
         }
         return changedAny;
-    }
-
-    private void ReconcileSelectionAfterRemoval(IReadOnlyList<string> removedIds)
-    {
-        if (removedIds.Count == 0)
-        {
-            return;
-        }
-        HashSet<string> removed = removedIds.ToHashSet(StringComparer.Ordinal);
-        string[] kept = [.. SelectedFrameIds.Where(id => !removed.Contains(id))];
-        string? active = removed.Contains(ActiveFrameId ?? string.Empty) ? null : ActiveFrameId;
-        if (kept.Length == 0 && Frames.LastOrDefault() is { } fallback)
-        {
-            kept = [fallback.Id];
-            active = fallback.Id;
-        }
-        selection.Set(Frames, kept, active);
     }
 
     /// <summary>

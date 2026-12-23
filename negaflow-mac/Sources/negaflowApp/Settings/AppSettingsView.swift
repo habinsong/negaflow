@@ -90,7 +90,8 @@ struct AppSettingsView: View {
                 AppSettingsRow(model.text(.settingsLanguagePicker)) {
                     Picker(String(), selection: $model.appLanguage) {
                         ForEach(AppLanguage.allCases) { language in
-                            Text(language.displayName).tag(language)
+                            Text(language == .system ? model.text(.appearanceSystem) : language.displayName)
+                                .tag(language)
                         }
                     }
                     .labelsHidden()

@@ -13,8 +13,8 @@ void expect(const bool condition, const char* const message) {
     }
 }
 
-std::vector<Rgba32F> make_ramp() {
-    std::vector<Rgba32F> pixels(static_cast<std::size_t>(width) * height);
+negaflow::core::PixelBuffer make_ramp() {
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height, negaflow::core::Rgba32F{});
     for (std::uint32_t y = 0U; y < height; ++y) {
         for (std::uint32_t x = 0U; x < width; ++x) {
             const float u = static_cast<float>(x) / static_cast<float>(width - 1U);

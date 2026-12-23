@@ -8,17 +8,19 @@
 
 `negaflow-mac` 里的 Swift、Python 和 shell 集成是为 negaflow 编写的。
 
-负片相机 RAW 的解码使用固定版本的 LibRaw，按 CDDL-1.0 构建，在 macOS 上是可替换的 `libraw.dylib`，在 Windows 上是 `libraw.dll`（附带 Microsoft `vcomp140.dll`）。两个平台应用同样的三个并行补丁：
+负片相机 RAW 的解码使用固定版本的 LibRaw，按 CDDL-1.0 构建，在 macOS 上是可替换的 `libraw.dylib`，在 Windows 上是 `libraw.dll`（附带 Microsoft `vcomp140.dll`）。为了速度和可重复的输出，两个平台应用同样的五个补丁：
 
-- [`xtrans-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/xtrans-parallel-rows.patch): 在 `src/demosaic/xtrans_demosaic.cpp` 中，按顺序处理富士 X-Trans 的图块，并行处理图块内的行，并以互不相邻的行组为单位运行绿色边界处理
+- [`xtrans-parallel-tiles.patch`](../../../negaflow-mac/scripts/libraw/xtrans-parallel-tiles.patch): 在 `src/demosaic/xtrans_demosaic.cpp` 中，由一个线程从头到尾处理一个富士 X-Trans 图块，并以互不相邻的行组为单位运行绿色边界处理
+- [`ahd-parallel-tiles.patch`](../../../negaflow-mac/scripts/libraw/ahd-parallel-tiles.patch): 在 `libraw/libraw_const.h` 和 `src/demosaic/ahd_demosaic.cpp` 中，把 Bayer 图块缩小到 128 像素，并逐个分给线程
+- [`half-size-row-pairs.patch`](../../../negaflow-mac/scripts/libraw/half-size-row-pairs.patch): 在 `src/preprocessing/raw2image.cpp` 中，让组成一行半尺寸输出的两行传感器数据留在同一线程，使 X-Trans 预览每次运行都相同
 - [`mem-image-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/mem-image-parallel-rows.patch): 在 `src/postprocessing/mem_image.cpp` 中，并行复制输出位图的行
 - [`raw-decoders-parallel.patch`](../../../negaflow-mac/scripts/libraw/raw-decoders-parallel.patch): 在 `src/decoders/decoders_dcraw.cpp` 中，把普通无损 JPEG（CR2）和尼康 NEF 数据交给并行霍夫曼解码器，并并行解码索尼 ARW2 的行
 
 打过补丁的构建在测试过的 RAW 文件上，与未打补丁的串行构建结果一致。
 
-在 macOS 上，LLVM OpenMP（libomp 20.1.8，Apache License v2.0 with LLVM Exceptions）被静态链接进库。应用在 `Contents/Resources/licenses/libraw/` 中附带源码压缩包、补丁、构建脚本、版权和许可证文件。`native-preview-bridge.cpp`（Negaflow contributors，CDDL-1.0）里有一个 LibRaw 子类，它并行运行三个逐像素循环而输出逐字节相同，还有解码器补丁所调用的并行霍夫曼解码器。LibRaw 源码不会并入 Apache 源码树。
+在 macOS 上，LLVM OpenMP（libomp 20.1.8，Apache License v2.0 with LLVM Exceptions）被静态链接进库。应用在 `Contents/Resources/licenses/libraw/` 中附带源码压缩包、补丁、构建脚本、版权和许可证文件。`native-preview-bridge.cpp`（Negaflow contributors，CDDL-1.0）里有一个 LibRaw 子类，它并行运行三个逐像素循环，还有解码器补丁所调用的并行霍夫曼解码器。LibRaw 源码不会并入 Apache 源码树。
 
-Windows 使用相同的上游版本和这三个共享补丁，并额外对 `Makefile.msvc` 应用 `native-preview-bridge-msvc.patch`。当系统中没有安装 Microsoft 可选的 WIC Raw Image Extension 时，Windows 也会把 `libraw.dll` 用作非负片相机 RAW 的回退解码器。它的 `native-preview-bridge.cpp`（CDDL-1.0）增加了线性 DNG 的 Windows 专用函数，其他组件记录在 [`negaflow-windows/THIRD-PARTY-NOTICES.md`](../../../negaflow-windows/THIRD-PARTY-NOTICES.md) 中。仅供测试的 `CameraNativeRaw.dng` 是 raw.pixls.us 第 2204 号条目的 CC0-1.0 资料，由旁边的来源 JSON 标明，并从应用中排除。补充声明文件缺失时，构建和打包步骤会给出警告并继续，上游许可证文件和对应源码仍然包含在内。
+Windows 使用相同的上游版本和这些共享补丁，并额外对 `Makefile.msvc` 应用 `native-preview-bridge-msvc.patch`。当系统中没有安装 Microsoft 可选的 WIC Raw Image Extension 时，Windows 也会把 `libraw.dll` 用作非负片相机 RAW 的回退解码器。它的 `native-preview-bridge.cpp`（CDDL-1.0）增加了线性 DNG 的 Windows 专用函数，其他组件记录在 [`negaflow-windows/THIRD-PARTY-NOTICES.md`](../../../negaflow-windows/THIRD-PARTY-NOTICES.md) 中。仅供测试的 `CameraNativeRaw.dng` 是 raw.pixls.us 第 2204 号条目的 CC0-1.0 资料，由旁边的来源 JSON 标明，并从应用中排除。补充声明文件缺失时，构建和打包步骤会给出警告并继续，上游许可证文件和对应源码仍然包含在内。
 
 胶片反相使用已公开的感光测量概念：密度、趾部、直线段和肩部。曲线和系数来自 negaflow 的四个测光锚点，而不是第三方程序的公式或常数。公式和推导见[负片反转响应](../reference/PRINT_RESPONSE.md)。
 

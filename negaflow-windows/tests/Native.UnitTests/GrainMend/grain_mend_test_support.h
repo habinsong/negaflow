@@ -1,6 +1,7 @@
 #pragma once
 
 #include "negaflow/core/pixel.h"
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/grain_mend.h"
 
 #include <cstddef>
@@ -25,8 +26,8 @@ void expect(bool condition, const char* message);
     float value = 0.20F);
 
 [[nodiscard]] bool same_pixels(
-    const std::vector<negaflow::core::Rgba32F>& left,
-    const std::vector<negaflow::core::Rgba32F>& right) noexcept;
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) noexcept;
 
 // 채널마다 다른 잡음을 얹습니다. 휘도만 보면 지워지는 색 먼지를 만들 때 씁니다.
 void add_chromatic_grain(

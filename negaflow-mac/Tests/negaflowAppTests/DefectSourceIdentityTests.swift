@@ -51,6 +51,41 @@ final class DefectSourceIdentityTests: XCTestCase {
         XCTAssertEqual(rebound, try AppModel.defectSourceIdentity(for: url))
     }
 
+    /// 1.2.8 까지는 장치 번호도 넣어 묶었다. 재부팅하면 번호가 바뀌는데, 그때 같은 원본을 바뀐 것으로 보면
+    /// 제거본을 다시 만들고 검토 표시를 지운다.
+    func testRecordBoundBeforeRebootStillMatchesTheSameFile() throws {
+        let url = root.appendingPathComponent("rebooted.tiff")
+        try Data(repeating: 5, count: 64).write(to: url)
+        let device = try CaptureFileObservation.capture(for: url).device
+        let earlier = (device & ~0xFF_FFFF) | ((device & 0xFF_FFFF) ^ 0x1C)
+
+        for includesChangeTime in [false, true] {
+            let recorded = try legacyIdentity(for: url, device: earlier, includesChangeTime: includesChangeTime)
+            XCTAssertEqual(try AppModel.defectSourceIdentity(for: url, bound: recorded), recorded)
+        }
+
+        let recorded = try legacyIdentity(for: url, device: earlier, includesChangeTime: false)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.write(contentsOf: Data([1]))
+        try handle.close()
+        XCTAssertNotEqual(try AppModel.defectSourceIdentity(for: url, bound: recorded), recorded)
+    }
+
+    func testIdentityDoesNotDependOnTheDeviceNumber() throws {
+        let url = root.appendingPathComponent("device.tiff")
+        try Data(repeating: 9, count: 64).write(to: url)
+        let now = try CaptureFileObservation.capture(for: url)
+        let afterReboot = try CaptureFileObservation(
+            originalURL: url, device: now.device ^ 0x1C, inode: now.inode, byteCount: now.byteCount,
+            modifiedSeconds: now.modifiedSeconds, modifiedNanoseconds: now.modifiedNanoseconds,
+            changedSeconds: now.changedSeconds, changedNanoseconds: now.changedNanoseconds
+        )
+        XCTAssertEqual(
+            try DefectSourceIdentity.current(of: afterReboot, bound: nil),
+            try DefectSourceIdentity.current(of: now, bound: nil)
+        )
+    }
+
     private func changeMetadataOnly(_ url: URL) throws {
         let permissions = try XCTUnwrap(
             FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
@@ -63,14 +98,20 @@ final class DefectSourceIdentityTests: XCTestCase {
         )
     }
 
-    private func legacyIdentity(for url: URL) throws -> DefectSourceIdentity {
+    private func legacyIdentity(
+        for url: URL,
+        device: UInt64? = nil,
+        includesChangeTime: Bool = true
+    ) throws -> DefectSourceIdentity {
         let observation = try CaptureFileObservation.capture(for: url)
-        let canonical = [
-            "\(observation.device)", "\(observation.inode)", "\(observation.byteCount)",
+        var components = [
+            "\(device ?? observation.device)", "\(observation.inode)", "\(observation.byteCount)",
             "\(observation.modifiedSeconds).\(observation.modifiedNanoseconds)",
-            "\(observation.changedSeconds).\(observation.changedNanoseconds)",
-        ].joined(separator: "/")
-        let digest = SHA256.hash(data: Data(canonical.utf8))
+        ]
+        if includesChangeTime {
+            components.append("\(observation.changedSeconds).\(observation.changedNanoseconds)")
+        }
+        let digest = SHA256.hash(data: Data(components.joined(separator: "/").utf8))
             .map { String(format: "%02x", $0) }
             .joined()
         return try DefectSourceIdentity(byteCount: observation.byteCount, sha256: digest)

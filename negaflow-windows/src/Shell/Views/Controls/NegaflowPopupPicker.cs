@@ -1,4 +1,5 @@
 ﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Negaflow.Shell.Views.Controls;
@@ -205,7 +206,12 @@ public sealed class NegaflowPopupPicker : Button, IThemedSettingsControl
             return;
         }
         selectedIndex = index;
-        valueText.Text = options[index].Text;
+        if (valueText.Text != options[index].Text)
+        {
+            valueText.Text = options[index].Text;
+            // 이름은 줄의 라벨이므로 고른 값은 따로 읽어 줍니다.
+            AutomationProperties.SetHelpText(this, valueText.Text);
+        }
         // 목록을 다시 만들지 않고 체크만 옮깁니다. 이 메서드는 슬라이더를 끄는 동안에도
         // 매번 불리므로, 여기서 MenuFlyout 을 새로 지으면 그만큼 UI 스레드가 밀립니다.
         SynchronizeChecks();

@@ -254,6 +254,16 @@ public enum NativeCameraRAW {
         return ProgressivePreview(updates: updates, worker: worker, cancelWork: cancel)
     }
 
+    /// 반 크기 첫 화면을 허락하는 긴 변. 첫 화면 상자는 표시 픽셀을 256 단위로 올린 값이라
+    /// (`DevelopFrameRenderer.interactiveDimensionStep`), 반 크기가 그 한 단계 안에서 모자라면 표시 크기와
+    /// 거의 같다. 상자를 그대로 넘기면 상자 3072 에서 24MP 원본(반 크기 3000)이 72픽셀 모자라 원본 처리를
+    /// 끝까지 기다린다. Windows `half_size_first_preview_edge` 와 같다.
+    static func halfSizeFirstPreviewEdge(_ firstMaxDimension: CGFloat) -> Int32 {
+        let boxStep: CGFloat = 256
+        let box = firstMaxDimension.rounded(.up)
+        return Int32(box > boxStep ? box - (boxStep - 1) : box)
+    }
+
     private static func produceProgressivePreview(
         _ url: URL, firstMaxDimension: CGFloat, control: ProgressiveControl,
         continuation: AsyncThrowingStream<ProgressivePhase, Error>.Continuation
@@ -288,7 +298,7 @@ public enum NativeCameraRAW {
             throw ChromabaseError.loadFailed("camera-native RAW unpack failed")
         }
         try Task.checkCancellation()
-        if api.previewMode?(handle, Int32(firstMaxDimension.rounded(.up))) == 1 {
+        if api.previewMode?(handle, halfSizeFirstPreviewEdge(firstMaxDimension)) == 1 {
             guard api.process(handle) == 0,
                   let first = captureOutput(api, handle, key: key, request: .first(firstMaxDimension)),
                   let raster = first.rasterImage else {

@@ -41,6 +41,7 @@
                             <TextBlock x:Name="HistoryLabel" x:FieldModifier="internal" VerticalAlignment="Center" FontSize="12" />
                             <ComboBox
                                 x:Name="HistorySelector" x:FieldModifier="internal"
+                                AutomationProperties.LabeledBy="{Binding ElementName=HistoryLabel}"
                                 Grid.Column="1"
                                 HorizontalAlignment="Right"
                                 AutomationProperties.AutomationId="negaflow.develop.versions.history"
@@ -86,6 +87,7 @@
                             <TextBlock x:Name="SnapshotLabel" x:FieldModifier="internal" VerticalAlignment="Center" FontSize="12" />
                             <ComboBox
                                 x:Name="SnapshotSelector" x:FieldModifier="internal"
+                                AutomationProperties.LabeledBy="{Binding ElementName=SnapshotLabel}"
                                 Grid.Column="1"
                                 HorizontalAlignment="Right"
                                 AutomationProperties.AutomationId="negaflow.develop.versions.snapshot"

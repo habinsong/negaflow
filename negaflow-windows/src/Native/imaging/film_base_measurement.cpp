@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <unordered_set>
 
 namespace negaflow::imaging {
 namespace {
@@ -57,6 +56,28 @@ struct Cluster final {
         {median(std::move(red)), median(std::move(green)), median(std::move(blue))},
         retained,
     };
+}
+
+// 서로 다른 좌표가 몇 개인지입니다. 좌표는 격자 안의 작은 정수라 칸마다 표시만 합니다.
+[[nodiscard]] std::size_t distinct_count(
+    const std::vector<FilmBaseSample>& samples,
+    int FilmBaseSample::*const axis) {
+    int low = samples.front().*axis;
+    int high = low;
+    for (const FilmBaseSample& sample : samples) {
+        low = std::min(low, sample.*axis);
+        high = std::max(high, sample.*axis);
+    }
+    std::vector<bool> seen(static_cast<std::size_t>(static_cast<long long>(high) - low) + 1U, false);
+    std::size_t count = 0U;
+    for (const FilmBaseSample& sample : samples) {
+        const auto slot = static_cast<std::size_t>(static_cast<long long>(sample.*axis) - low);
+        if (!seen[slot]) {
+            seen[slot] = true;
+            ++count;
+        }
+    }
+    return count;
 }
 
 }  // namespace
@@ -171,18 +192,10 @@ std::optional<FilmBaseMeasurement> build_film_base_measurement(
 
     const double sample_coverage =
         static_cast<double>(selected_count) / static_cast<double>(std::max(1, sampled_pixel_count));
-    std::unordered_set<int> xs;
-    std::unordered_set<int> ys;
-    xs.reserve(static_cast<std::size_t>(selected_count));
-    ys.reserve(static_cast<std::size_t>(selected_count));
-    for (const FilmBaseSample& sample : selected) {
-        xs.insert(sample.x);
-        ys.insert(sample.y);
-    }
-    const double x_coverage =
-        static_cast<double>(xs.size()) / static_cast<double>(std::max(1, grid_width));
-    const double y_coverage =
-        static_cast<double>(ys.size()) / static_cast<double>(std::max(1, grid_height));
+    const double x_coverage = static_cast<double>(distinct_count(selected, &FilmBaseSample::x)) /
+        static_cast<double>(std::max(1, grid_width));
+    const double y_coverage = static_cast<double>(distinct_count(selected, &FilmBaseSample::y)) /
+        static_cast<double>(std::max(1, grid_height));
     const double spatial_coverage = std::max(x_coverage, y_coverage);
     const double clipped_fraction =
         static_cast<double>(clipped_count) / static_cast<double>(std::max(1, selected_count));

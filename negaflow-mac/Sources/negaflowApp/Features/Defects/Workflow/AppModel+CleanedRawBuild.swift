@@ -8,7 +8,9 @@ extension AppModel {
         _ frame: ScanFrame,
         recipeSnapshot suppliedSnapshot: DefectRecipeSnapshot? = nil,
         quiet: Bool = false,
-        preloadedOriginal: CGImage? = nil
+        preloadedOriginal: CGImage? = nil,
+        preparesOnly: Bool = false,
+        earlyOriginal: Task<DefectOriginalDecode?, Never>? = nil
     ) {
         // 아직 읽지 않은 기록을 "편집 없음"으로 보고 캐시를 버리지 않게, 읽은 뒤 다시 시작한다.
         if frame.defectEditsLoadDeferred {
@@ -18,7 +20,9 @@ extension AppModel {
                     frame,
                     recipeSnapshot: suppliedSnapshot,
                     quiet: quiet,
-                    preloadedOriginal: preloadedOriginal
+                    preloadedOriginal: preloadedOriginal,
+                    preparesOnly: preparesOnly,
+                    earlyOriginal: earlyOriginal
                 )
             }
             return
@@ -40,7 +44,9 @@ extension AppModel {
                            preloadedBase: nil, baseDiskURL: nil, baseIdentity: nil,
                            fromOriginal: true, preloadedOriginal: preloadedOriginal,
                            recipeSnapshot: recipeSnapshot,
-                           quiet: quiet)
+                           quiet: quiet,
+                           preparesOnly: preparesOnly,
+                           earlyOriginal: earlyOriginal)
     }
 
     /// cleaned raw 빌드 코어. fromOriginal=true면 원본 raw에 editsToApply(=전체) 순차 적용,

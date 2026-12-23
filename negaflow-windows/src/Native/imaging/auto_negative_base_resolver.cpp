@@ -382,28 +382,28 @@ struct EnvelopeComponent final {
     }
     const std::vector<EnvelopeComponent> components = envelope_components(grid);
     // 성분마다 밝은 절반(최소 24 칸)을 잽니다 — 연결 성분 탐색이 베이스를 재는 방식과 같습니다.
-    std::vector<std::optional<FilmBaseMeasurement>> measurements;
-    measurements.reserve(components.size());
-    for (const EnvelopeComponent& component : components) {
-        std::vector<std::size_t> members = component.cells;
-        std::sort(members.begin(), members.end(), [&grid](const std::size_t left, const std::size_t right) {
-            return grid.lumas[left] > grid.lumas[right];
-        });
-        members.resize(std::max(members.size() / 2U, std::min(members.size(), std::size_t{24U})));
-        measurements.push_back(build_film_base_measurement(
-            FilmBaseMeasurementMethod::connected_component,
-            static_cast<int>(grid.pixels.size()),
-            static_cast<int>(component.cells.size()),
-            film_base_detail::samples_from_indices(grid, members),
-            static_cast<int>(grid.width),
-            static_cast<int>(grid.height)));
-    }
+    // 아래 고리는 대개 첫 성분에서 끝나므로 볼 때 잽니다.
+    std::vector<std::optional<std::optional<FilmBaseMeasurement>>> measurements(components.size());
+    const auto measurement = [&](const std::size_t index) -> const std::optional<FilmBaseMeasurement>& {
+        if (!measurements[index].has_value()) {
+            std::vector<std::size_t> members = components[index].cells;
+            film_base_detail::keep_brighter_half(grid, members);
+            measurements[index] = build_film_base_measurement(
+                FilmBaseMeasurementMethod::connected_component,
+                static_cast<int>(grid.pixels.size()),
+                static_cast<int>(components[index].cells.size()),
+                film_base_detail::samples_from_indices(grid, members),
+                static_cast<int>(grid.width),
+                static_cast<int>(grid.height));
+        }
+        return *measurements[index];
+    };
     const double current_luma = luma_of_dmin(result.dmin);
     for (std::size_t index = 0U; index < components.size(); ++index) {
-        if (!measurements[index].has_value()) {
+        if (!measurement(index).has_value()) {
             continue;
         }
-        const FilmBaseMeasurement& measured = *measurements[index];
+        const FilmBaseMeasurement& measured = *measurement(index);
         const std::array<float, 3> candidate = narrow_measurement(measured.rgb);
         // 밝은 순서이므로 지금 값보다 뚜렷이 밝지 않은 성분이 나오면 더 볼 것이 없습니다.
         if (luma_of_dmin(candidate) < current_luma * envelope_channel_factor) {
@@ -442,10 +442,10 @@ struct EnvelopeComponent final {
         bool lit_film_below = false;
         for (std::size_t darker = index + 1U; darker < components.size() && !lit_film_below; ++darker) {
             const double ratio = components[darker].p75 / std::max(components[index].p75, 1.0e-9);
-            if (ratio > 0.87 || ratio < 0.12 || !measurements[darker].has_value()) {
+            if (ratio > 0.87 || ratio < 0.12 || !measurement(darker).has_value()) {
                 continue;
             }
-            lit_film_below = looks_like_light(candidate, narrow_measurement(measurements[darker]->rgb));
+            lit_film_below = looks_like_light(candidate, narrow_measurement(measurement(darker)->rgb));
         }
         if (lit_film_below) {
             continue;

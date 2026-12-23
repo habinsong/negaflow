@@ -74,7 +74,6 @@ public enum ScannerRelativeIT8Benchmark {
             .workingColorSpace: extendedLinearSRGB,
             .outputColorSpace: extendedLinearSRGB,
             .workingFormat: CIFormat.RGBAf,
-            .cacheIntermediates: false,
         ])
         let engine = ChromabaseEngine()
         let main = renderTwice(

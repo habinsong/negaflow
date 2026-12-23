@@ -33,6 +33,8 @@ struct GpuFilmLookResult final {
     // 거짓이면 이미지를 **손대지 않았습니다.** 호출부는 그대로 CPU 로 가면 됩니다.
     bool handled{false};
     imaging::DigitalFilmLookApplied applied{};
+    // `apply_resident` 만 채웁니다 — 결과가 든 풀 칸입니다.
+    int slot{0};
 };
 
 class GpuFilmLookStage final {
@@ -59,9 +61,20 @@ public:
         std::uint32_t stride_pixels,
         const imaging::DigitalFilmLookPlan& plan) const noexcept;
 
+    // 화상이 풀의 `source_slot`(0 이나 1)에 이미 머물러 있을 때입니다. 올리고 내리지 않고 결과를
+    // `slot` 칸에 남깁니다. 실패하면 원본 칸은 그대로입니다.
+    [[nodiscard]] GpuFilmLookResult apply_resident(
+        const GpuDevice& device,
+        GpuImagePool& pool,
+        std::uint32_t width,
+        std::uint32_t height,
+        int source_slot,
+        const imaging::DigitalFilmLookPlan& plan) const noexcept;
+
     struct BwResult final {
         bool handled{false};
         imaging::DigitalBwFilmLookApplied applied{};
+        int slot{0};
     };
 
     // 흑백 사슬: 헐레이션 → 유제 응답 → 아큐턴스 → 그레인. 왕복 한 번.
@@ -74,9 +87,35 @@ public:
         std::uint32_t stride_pixels,
         const imaging::DigitalBwFilmLookPlan& plan) const noexcept;
 
+    // 상주 화상에 거는 흑백 사슬. `apply_resident` 와 같은 약속입니다.
+    [[nodiscard]] BwResult apply_bw_resident(
+        const GpuDevice& device,
+        GpuImagePool& pool,
+        std::uint32_t width,
+        std::uint32_t height,
+        int source_slot,
+        const imaging::DigitalBwFilmLookPlan& plan) const noexcept;
+
     [[nodiscard]] bool is_valid() const noexcept { return state_ != nullptr; }
 
 private:
+    // `read` 칸에서 읽기 시작해 결과가 든 칸을 `read` 에 남깁니다. `origin` 칸은 덮지 않습니다.
+    [[nodiscard]] bool run_color(
+        const GpuDevice& device,
+        GpuWorkingImage* pool,
+        int& read,
+        int origin,
+        const imaging::DigitalFilmLookPlan& plan,
+        imaging::DigitalFilmLookApplied& applied) const noexcept;
+
+    [[nodiscard]] bool run_bw(
+        const GpuDevice& device,
+        GpuWorkingImage* pool,
+        int& read,
+        int origin,
+        const imaging::DigitalBwFilmLookPlan& plan,
+        imaging::DigitalBwFilmLookApplied& applied) const noexcept;
+
     struct State;
     State* state_{nullptr};
 };

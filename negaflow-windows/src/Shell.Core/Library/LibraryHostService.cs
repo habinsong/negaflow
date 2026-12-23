@@ -327,6 +327,9 @@ public sealed partial class LibraryHostService : IDisposable
         public const string RenameCollection = "libraryRename";
         public const string EditCollection = "libraryAddToCollection";
         public const string DeleteCollection = "libraryDelete";
+        public const string CreateSmartCollection = "libraryNewSmartCollection";
+        public const string SaveSearch = "librarySaveCurrentSearch";
+        public const string UpdateStoredSearch = "libraryUpdateStoredSearch";
         public const string VirtualCopy = "libraryVirtualCopy";
         public const string CreateStack = "libraryStackGroup";
         public const string UngroupStack = "libraryStackUngroup";
@@ -368,7 +371,11 @@ public sealed partial class LibraryHostService : IDisposable
     /// 넘으면 UI thread 밖에서 검사한 뒤 아직 같은 document인 경우에만 결과를 반영합니다.
     /// </summary>
     public void RefreshAvailability(Action? onCompleted = null)
-        => availability.Refresh(onCompleted);
+        => availability.Refresh(() =>
+        {
+            onCompleted?.Invoke();
+            PublishPendingRefreshSummary();
+        });
 
     /// <summary>
     /// scanner host가 두 artifact를 commit한 뒤 호출하는 publication 경계입니다. RGB record가

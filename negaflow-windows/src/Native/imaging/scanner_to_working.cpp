@@ -297,15 +297,21 @@ ScannerToWorkingResult convert_scanner_to_working(
             decoded.layout == negaflow::imageio::DecodedPixelLayout::rgba16) {
             const std::size_t source_stride = decoded.stride_bytes / sizeof(std::uint16_t);
             constexpr float u16_scale = 1.0F / 65'535.0F;
-            for (std::uint32_t row = 0U; row < decoded.height; ++row) {
-                const std::uint16_t* const source = decoded.samples.data() +
-                    static_cast<std::size_t>(row) * source_stride;
-                for (std::uint32_t column = 0U; column < decoded.width; ++column) {
-                    result.image.pixels[static_cast<std::size_t>(row) * decoded.width + column]
-                        .alpha = static_cast<float>(source[static_cast<std::size_t>(column) * 4U + 3U]) *
-                            u16_scale;
-                }
-            }
+            negaflow::core::for_each_row_block(
+                decoded.height,
+                static_cast<std::uint64_t>(decoded.width) * decoded.height,
+                [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
+                    for (std::uint32_t row = first_row; row < first_row + row_count; ++row) {
+                        const std::uint16_t* const source = decoded.samples.data() +
+                            static_cast<std::size_t>(row) * source_stride;
+                        negaflow::core::Rgba32F* const destination = result.image.pixels.data() +
+                            static_cast<std::size_t>(row) * decoded.width;
+                        for (std::uint32_t column = 0U; column < decoded.width; ++column) {
+                            destination[column].alpha = static_cast<float>(
+                                source[static_cast<std::size_t>(column) * 4U + 3U]) * u16_scale;
+                        }
+                    }
+                });
         }
         if (result.status == ScannerToWorkingStatus::ok) {
             result.info.transform = ScannerWorkingTransform::embedded_icc_windows_icm_srgb16;

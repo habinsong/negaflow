@@ -210,10 +210,14 @@ public sealed partial class LibraryHostService
     }
 
     /// <summary>다중 recipe를 먼저 검증하고 전부 교체한다. 알림과 Undo는 묶음당 한 번이다.</summary>
+    /// <param name="gesture">
+    /// 이어지는 끌기의 이름입니다. 같은 이름이 이어지는 동안에는 처음 한 번만 Undo 칸을 만듭니다.
+    /// </param>
     public LibraryFrameError EditFrameRecordsUndoable(
         IReadOnlyList<string> frameIds,
         string actionName,
-        Func<string, System.Text.Json.Nodes.JsonObject, LibraryFrameWriteResult> edit)
+        Func<string, System.Text.Json.Nodes.JsonObject, LibraryFrameWriteResult> edit,
+        string? gesture = null)
     {
         ArgumentNullException.ThrowIfNull(frameIds);
         ArgumentNullException.ThrowIfNull(edit);
@@ -227,12 +231,16 @@ public sealed partial class LibraryHostService
             if (!System.Text.Json.Nodes.JsonNode.DeepEquals(before, after)) { pending.Add(id, after); }
         }
         if (pending.Count == 0) { return LibraryFrameError.None; }
-        open.CaptureUndo(actionName);
-        foreach (string id in pending.Keys) { frameEdits.Clear(id); }
+        if (gesture is null)
+        {
+            foreach (string id in pending.Keys) { frameEdits.Clear(id); }
+        }
+        bool captured = gesture is null || frameEdits.ConsumeCapture(gesture, DateTime.UtcNow);
+        if (captured) { open.CaptureUndo(actionName); }
         LibraryFrameError error = open.ReplaceFrameRecords(pending);
         if (error != LibraryFrameError.None)
         {
-            _ = ApplyHistoryResult(open.UndoWithResult(), publishEdit: false);
+            if (captured) { _ = ApplyHistoryResult(open.UndoWithResult(), publishEdit: false); }
             return error;
         }
         return AfterEdit(LibraryFrameError.None);

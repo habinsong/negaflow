@@ -392,6 +392,9 @@ void install_kernel_accelerator(const KernelAccelerator* table) noexcept;
 
 [[nodiscard]] const KernelAccelerator* kernel_accelerator() noexcept;
 
+// CPU 판이 호스트 화소를 읽기 직전에 부릅니다. 화상이 GPU 에 머물러 있으면 내립니다.
+void flush_resident_host(const void* pixels) noexcept;
+
 // 이 스코프 안에서만 **근사** 가속이 돕니다. 스레드마다 따로입니다.
 // 내보내기·골든 경로는 열지 않으므로 값이 그대로입니다.
 class ApproximateAcceleratorScope final {

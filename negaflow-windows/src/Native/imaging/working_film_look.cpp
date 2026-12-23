@@ -11,9 +11,6 @@
 namespace negaflow::imaging {
 namespace {
 
-void discard_pixels(WorkingImage& image) noexcept {
-    std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
-}
 
 [[nodiscard]] bool valid_source_kind(
     const DevelopSourceKind source_kind) noexcept {
@@ -34,6 +31,13 @@ void discard_pixels(WorkingImage& image) noexcept {
         image.height,
         image.stride_pixels,
     };
+}
+
+// GPU 에 머문 화상이 이 버퍼를 가리키고 있으면 먼저 풉니다 — 풀지 않으면 상주 스코프가 끝날 때
+// 놓은 메모리에 씁니다.
+void discard_pixels(WorkingImage& image) noexcept {
+    flush_resident_host(image.pixels.data());
+    negaflow::core::PixelBuffer{}.swap(image.pixels);
 }
 
 [[nodiscard]] negaflow::core::ImageView mutable_view(
@@ -326,8 +330,9 @@ WorkingFilmLookResult apply_working_film_look(
                     result.info.acutance_applied = applied.acutance;
                     result.info.digital_color_preset_applied = applied.preset;
                     result.info.digital_grain_applied = applied.grain;
-                    result.info.kernel_status =
-                        negaflow::core::validate_finite_pixels(const_view(result.image));
+                    result.info.kernel_status = applied.resident
+                        ? negaflow::core::KernelStatus::ok
+                        : negaflow::core::validate_finite_pixels(const_view(result.image));
                     if (result.info.kernel_status != negaflow::core::KernelStatus::ok) {
                         fail_kernel(result, result.info.kernel_status);
                         return result;
@@ -338,6 +343,7 @@ WorkingFilmLookResult apply_working_film_look(
             }
         }
     }
+    flush_resident_host(result.image.pixels.data());
 
     if (digital) {
         const double strength = std::clamp(parameters.intensity, 0.0, 1.0);

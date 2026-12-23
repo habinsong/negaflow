@@ -10,6 +10,7 @@ struct ExportFormatOptionsView: View {
             LabeledContent(localized(.jpegQuality)) {
                 HStack(spacing: 8) {
                     Slider(value: $model.exportJPEGQuality, in: 0...1, step: 0.01)
+                        .accessibilityLabel(localized(.jpegQuality))
                     Text(verbatim: "\(Int((model.exportJPEGQuality * 100).rounded()))%")
                         .monospacedDigit()
                         .frame(width: 40, alignment: .trailing)

@@ -61,8 +61,9 @@ extension FilmBaseEstimator {
                                      region: AnalysisRegion?) -> Double {
         var counted = 0
         var brighter = 0
+        let interior = region.map(grid.interior(of:))
         for sample in grid.samples {
-            if let region, !grid.isInterior(sample, of: region) { continue }
+            if let interior, !interior.contains(sample) { continue }
             let color = sample.color
             guard color.x.isFinite, color.y.isFinite, color.z.isFinite else { continue }
             counted += 1
@@ -152,24 +153,24 @@ extension FilmBaseEstimator {
         else { return base }
         let components = envelopeComponents(grid: grid)
         // 성분마다 밝은 절반(최소 24 칸) — 연결 성분 탐색이 베이스를 재는 방식과 같다.
-        let measurements: [FilmBaseMeasurement?] = components.map { component in
-            let members = component.cells.map { grid.samples[$0] }.sorted { $0.luma > $1.luma }
-            let selected = Array(members.prefix(max(members.count / 2, min(members.count, 24))))
-            return FilmBaseMeasurementBuilder.build(
-                method: .connectedComponent,
-                sampledPixelCount: grid.samples.count,
-                candidateCount: component.cells.count,
-                selected: selected,
-                gridWidth: grid.width,
-                gridHeight: grid.height
-            )
+        func brightHalf(_ index: Int) -> [FilmBaseSample] {
+            let members = components[index].cells.map { grid.samples[$0] }
+            return FilmBaseStatistics.brightest(
+                members, count: max(members.count / 2, min(members.count, 24)))
+        }
+        // 대개 첫 성분에서 끝난다. 볼 성분만 잰다.
+        var colors = [SIMD3<Double>??](repeating: nil, count: components.count)
+        func color(_ index: Int) -> SIMD3<Double>? {
+            if let known = colors[index] { return known }
+            let value = FilmBaseStatistics.coherentCluster(brightHalf(index))?.rgb
+            colors[index] = .some(value)
+            return value
         }
         func luma(_ c: SIMD3<Double>) -> Double { (c.x + c.y + c.z) / 3 }
         func logRB(_ c: SIMD3<Double>) -> Double { log10(max(c.x, 1e-5) / max(c.z, 1e-5)) }
         let currentLuma = luma(base.rgb)
         for index in components.indices {
-            guard let measured = measurements[index] else { continue }
-            let candidate = measured.rgb
+            guard let candidate = color(index) else { continue }
             // 밝은 순서이므로 지금 값보다 뚜렷이 밝지 않은 성분이 나오면 더 볼 것이 없다.
             if luma(candidate) < currentLuma * envelopeChannelFactor { break }
             // 오렌지로 보이는 면은 위의 탐색이 이미 판정했다.
@@ -190,11 +191,18 @@ extension FilmBaseEstimator {
             var litFilmBelow = false
             for darker in components.indices where darker > index && !litFilmBelow {
                 let ratio = components[darker].p75 / max(components[index].p75, 1e-9)
-                guard demoteRatioRange.contains(ratio), let below = measurements[darker] else { continue }
-                litFilmBelow = looksLikeLight(candidate, comparedWith: below.rgb)
+                guard demoteRatioRange.contains(ratio), let below = color(darker) else { continue }
+                litFilmBelow = looksLikeLight(candidate, comparedWith: below)
             }
             if litFilmBelow { continue }
-            return measured.filmBase(source: base.source)
+            return FilmBaseMeasurementBuilder.build(
+                method: .connectedComponent,
+                sampledPixelCount: grid.samples.count,
+                candidateCount: components[index].cells.count,
+                selected: brightHalf(index),
+                gridWidth: grid.width,
+                gridHeight: grid.height
+            )?.filmBase(source: base.source) ?? base
         }
         return base
     }

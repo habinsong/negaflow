@@ -6,6 +6,7 @@ extension LibraryCatalogHealthInspector {
     static func inspectScanWorkflow(
         _ catalog: LibraryCatalog,
         rollMemberships: [UUID: [(rollID: UUID, rollIndex: Int)]],
+        validatedSessions: [ScanSession] = [],
         issues: inout [LibraryCatalogHealthIssue]
     ) {
         let sessionsByID = Dictionary(grouping: catalog.scanSessions, by: \.id)
@@ -22,7 +23,7 @@ extension LibraryCatalogHealthInspector {
         var jobsByID: [UUID: [(sessionID: UUID, job: ScanJob)]] = [:]
         var manifestsByID: [UUID: [(sessionID: UUID, jobID: UUID)]] = [:]
 
-        for session in catalog.scanSessions {
+        for (sessionIndex, session) in catalog.scanSessions.enumerated() {
             if sessionsByID[session.id, default: []].count > 1 {
                 issues.append(issue(
                     .duplicateScanSessionID,
@@ -33,10 +34,16 @@ extension LibraryCatalogHealthInspector {
             if session.jobs.isEmpty {
                 issues.append(issue(.emptyScanSession, .error, sessionID: session.id))
             }
-            do {
-                try session.validate()
-            } catch {
-                issues.append(issue(.invalidScanSession, .error, sessionID: session.id))
+            // 지난 저장에서 검사를 통과한 기록과 같으면 그 안쪽 규칙은 다시 보지 않는다. 스캔 기록은
+            // 스캔할 때만 바뀌는데 저장할 때마다 전부 다시 보면 메인 스레드가 그만큼 멈춘다.
+            let isValidated = validatedSessions.indices.contains(sessionIndex)
+                && validatedSessions[sessionIndex] == session
+            if !isValidated {
+                do {
+                    try session.validate()
+                } catch {
+                    issues.append(issue(.invalidScanSession, .error, sessionID: session.id))
+                }
             }
             let assignments = assignmentsBySessionID[session.id, default: []]
             if assignments.isEmpty {

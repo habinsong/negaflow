@@ -11,6 +11,7 @@
 #include <iostream>
 #include <vector>
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_texture_grain.h"
 #include "negaflow/gpu/gpu_working_image.h"
@@ -39,8 +40,8 @@ constexpr std::uint32_t width = 97U;
 constexpr std::uint32_t height = 53U;
 constexpr float grain_strength = 0.40F;
 
-[[nodiscard]] std::vector<Rgba32F> make_pattern() {
-    std::vector<Rgba32F> pixels(static_cast<std::size_t>(width) * height);
+[[nodiscard]] negaflow::core::PixelBuffer make_pattern() {
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height, negaflow::core::Rgba32F{});
     for (std::uint32_t y = 0U; y < height; ++y) {
         for (std::uint32_t x = 0U; x < width; ++x) {
             const std::uint32_t seed = (x * 73856093U) ^ (y * 19349663U);
@@ -56,7 +57,7 @@ constexpr float grain_strength = 0.40F;
     return pixels;
 }
 
-[[nodiscard]] WorkingImage make_working(const std::vector<Rgba32F>& pixels) {
+[[nodiscard]] WorkingImage make_working(const negaflow::core::PixelBuffer& pixels) {
     WorkingImage image{};
     image.width = width;
     image.height = height;
@@ -75,9 +76,9 @@ constexpr float grain_strength = 0.40F;
 
 void compare(
     const char* const label,
-    const std::vector<Rgba32F>& source,
-    const std::vector<Rgba32F>& cpu,
-    const std::vector<Rgba32F>& gpu) {
+    const negaflow::core::PixelBuffer& source,
+    const negaflow::core::PixelBuffer& cpu,
+    const negaflow::core::PixelBuffer& gpu) {
     float worst = 0.0F;
     std::size_t changed = 0U;
     std::size_t alpha_changed = 0U;
@@ -101,7 +102,7 @@ void compare(
     }
 }
 
-void warp_matches_cpu(const std::vector<Rgba32F>& source, const std::vector<Rgba32F>& cpu) {
+void warp_matches_cpu(const negaflow::core::PixelBuffer& source, const negaflow::core::PixelBuffer& cpu) {
     using negaflow::gpu::GpuDevice;
     using negaflow::gpu::GpuDevicePreference;
     using negaflow::gpu::GpuImageStatus;
@@ -132,7 +133,7 @@ void warp_matches_cpu(const std::vector<Rgba32F>& source, const std::vector<Rgba
         expect(false, "WARP texture grain dispatch must succeed");
         return;
     }
-    std::vector<Rgba32F> gpu(source.size());
+    negaflow::core::PixelBuffer gpu(source.size(), negaflow::core::Rgba32F{});
     if (destination.download(warp, gpu.data(), width) != GpuImageStatus::ok) {
         expect(false, "WARP texture grain download must succeed");
         return;
@@ -151,7 +152,7 @@ int main() {
     }
     std::cout << "adapter: " << GpuAccelerator::shared().adapter_description() << '\n';
 
-    const std::vector<Rgba32F> source = make_pattern();
+    const negaflow::core::PixelBuffer source = make_pattern();
     TextureStageParameters parameters{};
     parameters.grain = grain_strength;
 
@@ -161,9 +162,9 @@ int main() {
         cpu_result.status == negaflow::imaging::TextureStageStatus::ok,
         "CPU texture stage must succeed");
     expect(cpu_result.info.grain_applied, "CPU grain must apply");
-    const std::vector<Rgba32F> cpu = cpu_result.image.pixels;
+    const negaflow::core::PixelBuffer cpu = cpu_result.image.pixels;
 
-    std::vector<Rgba32F> gpu = source;
+    negaflow::core::PixelBuffer gpu = source;
     const bool ran = GpuAccelerator::shared().apply_texture_grain(
         reinterpret_cast<float*>(gpu.data()),
         width,

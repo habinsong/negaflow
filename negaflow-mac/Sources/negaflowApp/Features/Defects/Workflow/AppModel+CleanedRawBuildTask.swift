@@ -10,22 +10,19 @@ extension AppModel {
                                     fromOriginal: Bool,
                                     preloadedOriginal: CGImage? = nil,
                                     recipeSnapshot: DefectRecipeSnapshot,
-                                    quiet: Bool = false) {
+                                    quiet: Bool = false,
+                                    preparesOnly: Bool = false,
+                                    earlyOriginal: Task<DefectOriginalDecode?, Never>? = nil) {
         frame.cleanRawRevision += 1
         let revision = frame.cleanRawRevision
         frame.cleanRawTask?.cancel()
+        frame.cleanRawBuildPreparesOnly = preparesOnly
         frame.cleanedRawPersistTask?.cancel()
         frame.cleanedRawPersistTask = nil
 
         let rawURL = frame.rawScanURL
         let frameID = frame.id
-        let sourceKind = frame.sourceKind
-        let inputGamma = frame.params.inputGamma
-        let gammaPreviewSource = frame.inputGammaPreviewSource
-        // RAW 디코드 의도는 develop 과 같아야 한다 — 다르면 cleaned raw 가 현상 입력과 다른
-        // 이미지가 된다.
-        let rawRendering = ImageLoader.RAWRendering
-            .forDigitalSource(frame.params.isDigitalSource, filmType: frame.filmType)
+        let original = DefectOriginalSource(frame)
         // 커밋될 픽셀이 담게 될 편집 접두(totalEditCount개)의 현재 상태 스탬프.
         let appliedStamps = frame.defectEdits.prefix(totalEditCount).map(\.appliedStamp)
         let cachedPatchEditID = frame.defectEdits.prefix(totalEditCount).last?.id
@@ -41,7 +38,7 @@ extension AppModel {
             fromOriginal ? .cleanedRawRebuild : .cleanedRawBuild,
             category: .defects
         )
-        let task = Task.detached(priority: .userInitiated) {
+        let task = Task.detached(priority: preparesOnly ? .utility : .userInitiated) {
             guard let sourceIdentity = try? AppModel.defectSourceIdentity(
                 for: rawURL,
                 bound: recipeSnapshot.identity.sourceIdentity ?? baseIdentity?.sourceIdentity
@@ -49,7 +46,8 @@ extension AppModel {
                 await self.finishFailedCleanedRawBuild(
                     frame,
                     revision: revision,
-                    quiet: quiet
+                    quiet: quiet,
+                    preparesOnly: preparesOnly
                 )
                 return
             }
@@ -59,7 +57,8 @@ extension AppModel {
                     frame,
                     revision: revision,
                     expectedRecipeIdentity: recipeSnapshot.identity,
-                    quiet: quiet
+                    quiet: quiet,
+                    preparesOnly: preparesOnly
                 )
                 return
             }
@@ -73,9 +72,14 @@ extension AppModel {
                 await self.finishFailedCleanedRawBuild(
                     frame,
                     revision: revision,
-                    quiet: quiet
+                    quiet: quiet,
+                    preparesOnly: preparesOnly
                 )
                 return
+            }
+            // 기록을 읽는 동안 먼저 풀어 둔 원본. 같은 파일·같은 해석일 때만 쓴다.
+            let early = await earlyOriginal?.value.flatMap {
+                $0.source == original && $0.identity == sourceIdentity ? $0.image : nil
             }
             // 풀해상도 디코딩·중간 비트맵은 autoreleasepool 안에서 처리해 산출물 외에는 즉시 해제한다.
             let built: (cleaned: CGImage, patches: [UUID: [DefectPatch]], canvas: CleanedRawCanvas?)? = autoreleasepool {
@@ -95,21 +99,7 @@ extension AppModel {
                     // (편집 0개에서의 원본, revision 일치)은 호출측이 보장한다.
                     inputCG = preloadedOriginal
                 } else {
-                    let engine = ChromabaseEngine()                // 전체: 원본 raw 디코드
-                    // 가져온 파일은 develop 과 동일 로더(방향·색 일치). 스캐너 TIFF는 기존 경로.
-                    let rawCI: CIImage?
-                    if let source = gammaPreviewSource, source.matches(rawURL) {
-                        rawCI = try? source.image(gamma: inputGamma, maxDimension: 0,
-                            applyOrientation: sourceKind == .importedFile)
-                    } else {
-                        rawCI = sourceKind == .importedFile
-                            ? engine.loadImportedImage(rawURL, rawRendering: rawRendering, inputGamma: inputGamma)
-                            : engine.loadScannerImage(rawURL, inputGamma: inputGamma)
-                    }
-                    if let rawCI, !Task.isCancelled {
-                        inputCG = cleanedRawContext.createCGImage(rawCI, from: rawCI.extent,
-                                                                  format: .RGBA16, colorSpace: linearColorSpace)
-                    } else { inputCG = nil }
+                    inputCG = early ?? original.decode()            // 전체: 원본 raw 디코드
                 }
                 guard let inputCG, !Task.isCancelled else { return nil }
                 // 레이어를 순서대로 합성한다. 패치 계산은 CIImage 체인에서 필요한 국소 창만
@@ -151,9 +141,7 @@ extension AppModel {
                     return (composed, computed, canvas)
                 }
                 // 폴백: 캔버스 생성/합성 실패 시 기존 CI 풀 flatten (결과 동일).
-                guard let flat = cleanedRawContext.createCGImage(
-                    working, from: working.extent, format: .RGBA16, colorSpace: linearColorSpace)
-                else { return nil }
+                guard let flat = solidLinearRaw(working) else { return nil }
                 return (flat, computed, nil)
             }
             guard !Task.isCancelled,
@@ -164,7 +152,8 @@ extension AppModel {
                 await self.finishFailedCleanedRawBuild(
                     frame,
                     revision: revision,
-                    quiet: quiet
+                    quiet: quiet,
+                    preparesOnly: preparesOnly
                 )
                 return
             }
@@ -173,7 +162,8 @@ extension AppModel {
                     frame,
                     revision: revision,
                     expectedRecipeIdentity: recipeSnapshot.identity,
-                    quiet: quiet
+                    quiet: quiet,
+                    preparesOnly: preparesOnly
                 )
                 return
             }
@@ -181,7 +171,8 @@ extension AppModel {
                 await self.finishFailedCleanedRawBuild(
                     frame,
                     revision: revision,
-                    quiet: quiet
+                    quiet: quiet,
+                    preparesOnly: preparesOnly
                 )
                 return
             }
@@ -191,11 +182,13 @@ extension AppModel {
                       frame.defectRecipeIdentity == recipeSnapshot.identity else {
                     return false
                 }
+                // 이웃 준비는 기록을 바꾸지 않는다. 처음 원본에 묶이는 기록은 고를 때 확정한다.
+                if preparesOnly, boundSnapshot.identity != recipeSnapshot.identity { return false }
                 self.installDefectRecipeIdentity(boundSnapshot.identity, on: frame)
                 // 강도 드래그는 revision 을 시작할 때 한 번만 올린다. 드래그 중 커밋마다 같은
                 // revision 의 다른 recipe 를 쓰면 충돌로 실패해 기록이 어긋난 채 남으므로,
                 // 디스크 기록은 드래그가 끝날 때 한 번 확정한다.
-                if !frame.defectGestureRecipeAdvanced {
+                if !frame.defectGestureRecipeAdvanced, !preparesOnly {
                     self.persistDefectRecipe(boundSnapshot, for: frame)
                 }
                 frame.cleanedRawImage = built.cleaned
@@ -216,9 +209,12 @@ extension AppModel {
             // 픽셀이 준비된 시점까지가 재빌드 비용이다 — 뒤따르는 현상/저장은 이 구간에 넣지 않는다.
             trace.finish()
             guard committed else {
-                await self.finishFailedCleanedRawBuild(frame, revision: revision, quiet: quiet)
+                await self.finishFailedCleanedRawBuild(
+                    frame, revision: revision, quiet: quiet, preparesOnly: preparesOnly
+                )
                 return
             }
+            if preparesOnly, await self.finishPreparedCleanedRaw(frame, revision: revision) { return }
             // 결함 제거가 "화면에 보이는" 시점 — 새 cleaned raw 를 소비한 첫(인터랙티브) 렌더
             // 발행(displayedCleanRawRevision) — 에 스피너/세션/persist/critical trim 을 먼저
             // 처리한다. 예전에는 0.14s 정착 대기 + 풀해상도 정착 렌더가 끝날 때까지 스피너가

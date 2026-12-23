@@ -19,9 +19,11 @@
 // **D3D11 즉시 컨텍스트는 스레드 안전하지 않습니다.** 이 클래스가 자물쇠를 하나 들고
 // 있고, 모든 GPU 호출이 그 안에서 돕니다. 자물쇠를 빼지 마십시오.
 
+#include <array>
 #include <cstdint>
 
 #include "negaflow/imaging/digital_film_color_preset.h"
+#include "negaflow/imaging/bw_toning.h"
 #include "negaflow/imaging/color_model.h"
 #include "negaflow/imaging/film_emulation_acutance.h"
 #include "negaflow/imaging/film_emulation_color.h"
@@ -93,6 +95,14 @@ public:
         std::uint32_t height,
         std::uint32_t stride_pixels,
         bool* all_finite) noexcept;
+    // 상주 화상에 미뤄 둔 카메라 색 변환(행 우선 3x3, `gpu_camera_matrix.h`)을 겁니다. 상주가
+    // 아니거나 걸지 못하면 거짓이고 화상은 그대로입니다 — 호출부가 내려서 CPU 판을 부릅니다.
+    [[nodiscard]] bool apply_resident_camera_matrix(
+        const float* pixels,
+        std::uint32_t width,
+        std::uint32_t height,
+        std::uint32_t stride_pixels,
+        const std::array<float, 9>& matrix) noexcept;
     // 상주 화상에 부분 대비(`gpu_local_contrast.h`)를 겁니다. 상주가 아니면 거짓이고 호스트가
     // 최신입니다. 상주인데 걸지 못하면(비유한 화소 포함 — CPU 질감 단계가 그때 실패를 보고합니다)
     // 화상을 내려 호스트를 최신으로 만든 뒤 거짓을 돌려줍니다. 참이면 결과가 상주 화상입니다.
@@ -101,6 +111,13 @@ public:
         std::uint32_t width,
         std::uint32_t height,
         float clarity) noexcept;
+    // 상주 화상에 흑백 중성화·조색을 겁니다(`imaging/bw_toning.cpp` 와 같은 식). 약속은 위 부분
+    // 대비와 같습니다 — 거짓이면 호스트가 최신입니다.
+    [[nodiscard]] bool apply_resident_bw_toning(
+        const float* pixels,
+        std::uint32_t width,
+        std::uint32_t height,
+        const imaging::BwToningSetup& setup) noexcept;
     // 상주 화상에서 점 표본 격자(칸마다 원본 화소 하나, `gpu_point_sample.h`)를 뽑아
     // `out` 에 칸마다 RGBA float 넷으로 씁니다. 격자는 `sample_width` x
     // max(`sample_height`, 2) 칸입니다. 상주가 아니면 거짓이고 호스트가 최신입니다.
@@ -419,6 +436,10 @@ private:
     [[nodiscard]] bool dispatch_negative_kernel(
         float* pixels, std::uint32_t width, std::uint32_t height,
         std::uint32_t stride_pixels, const gpu::GpuNegativeInvertParameters& parameters) noexcept;
+
+    [[nodiscard]] bool keep_resident_look(
+        const float* pixels, std::uint32_t width, std::uint32_t height,
+        std::uint32_t stride_pixels, int slot) noexcept;
 
     GpuAccelerator() noexcept;
     ~GpuAccelerator();

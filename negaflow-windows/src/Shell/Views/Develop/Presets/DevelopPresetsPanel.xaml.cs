@@ -17,15 +17,26 @@ public sealed partial class DevelopPresetsPanel : UserControl
 {
     private DevelopPanelState? panel;
 
-    public DevelopPresetsPanel() => InitializeComponent();
+    public DevelopPresetsPanel()
+    {
+        InitializeComponent();
+        RelativeAdjust.Adjusted += (_, _) => SelectionAdjusted?.Invoke(this, EventArgs.Empty);
+    }
 
     public event EventHandler? RecipeReplaced;
+
+    /// <summary>함께 조절 슬라이더를 끌고 있습니다. 끄는 동안 계속 옵니다.</summary>
+    public event EventHandler? SelectionAdjusted;
 
     public void Bind(DevelopPanelState hostPanel)
     {
         ArgumentNullException.ThrowIfNull(hostPanel);
         panel = hostPanel;
+        RelativeAdjust.Bind(hostPanel);
     }
+
+    /// <summary>고른 사진이나 그 톤 값이 바뀌었습니다. 함께 조절 구역만 맞춥니다.</summary>
+    public void UpdateSelection() => RelativeAdjust.Update();
 
     private void OnCopyDevelopSettingsClicked(object sender, RoutedEventArgs args)
     {
@@ -196,6 +207,7 @@ public sealed partial class DevelopPresetsPanel : UserControl
             return;
         }
 
+        RelativeAdjust.Update();
         CopyPasteSectionText.Text = AppResources.Get("developCopyPaste", "Text");
         UserPresetSectionText.Text = AppResources.Get("developUserPreset", "Text");
         UserPresetLabel.Text = AppResources.Get("developUserPreset", "Text");

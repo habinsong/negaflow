@@ -26,9 +26,11 @@ extension AppModel {
     }
 
     var actionableFrame: ScanFrame? {
-        guard let selectedFrameID,
-              interactionFrameIDs.contains(selectedFrameID) else { return nil }
-        return libraryFramesByIDCache[selectedFrameID]
+        // 화면마다 여러 번 읽는 값이다. 범위 전체를 새로 만들지 않고 들어 있는지만 본다.
+        guard let selectedFrameID, let frame = libraryFramesByIDCache[selectedFrameID],
+              interactionScopeFrameIDs?.contains(selectedFrameID)
+                ?? frames.contains(where: { $0.id == selectedFrameID }) else { return nil }
+        return frame
     }
 
     var actionableSelectedFrames: [ScanFrame] {
@@ -213,7 +215,9 @@ extension AppModel {
         selectedFrameDevelopTask?.cancel()
         frameStore.selectedFrameID = id
         CameraRAWSelectionTrace.begin(selectedFrame)
+        presentPreparedFirstImage()
         startSelectionDecodeHead()
+        startSelectionRenderHead()
         handleSelectedFrameChange(from: oldValue)
         // 마지막으로 작업하던 사진은 카탈로그에 남아야 다시 켰을 때 그 사진으로 돌아간다.
         // 종료 저장만 믿으면 비정상 종료에서 잃는다.
@@ -234,6 +238,7 @@ extension AppModel {
     var processingDetail: String { developController.processingDetail }
 
     func handleSelectedFrameChange(from oldValue: UUID?) {
+        noteSelectionStep(from: oldValue)
         cancelNeighborCameraRAWPrefetch(keeping: selectedFrameID)
         if let previous = frames.first(where: { $0.id == oldValue }),
            previous.defectActive || previous.defectIsDetecting {
@@ -297,14 +302,21 @@ extension AppModel {
 
     /// 선택한 사진의 결함 기록을 쓸 수 있게 한다. 아직 읽지 않은 기록은 지금 읽기 시작하고(현상
     /// 준비와 겹친다), 다 읽은 뒤 이 선택에 머물러 있으면 나머지 준비를 이어간다.
-    private func prepareSelectedFrameDefects(_ frame: ScanFrame) {
+    private func prepareSelectedFrameDefects(
+        _ frame: ScanFrame,
+        earlyOriginal: Task<DefectOriginalDecode?, Never>? = nil
+    ) {
         if frame.defectEditsLoadDeferred {
             let frameID = frame.id
             let load = startDeferredDefectEditsLoad(frame)
+            let original = startEarlyDefectOriginalDecode(frame)
             Task { [weak self, weak frame] in
                 guard await load.value, let self, let frame,
-                      self.actionableFrame?.id == frameID else { return }
-                self.prepareSelectedFrameDefects(frame)
+                      self.actionableFrame?.id == frameID else {
+                    original?.cancel()
+                    return
+                }
+                self.prepareSelectedFrameDefects(frame, earlyOriginal: original)
             }
             return
         }
@@ -313,7 +325,9 @@ extension AppModel {
            frame.identityMatchedCleanedRawDiskURL == nil,
            frame.cleanRawTask == nil {
             discardCleanedRaw(frame, preservingDefectSidecar: true)
-            rebuildCleanedRaw(frame)
+            rebuildCleanedRaw(frame, earlyOriginal: earlyOriginal)
+        } else {
+            earlyOriginal?.cancel()
         }
         // IR 쌍이 있으면 GrainMend IR 을 되살린다. 기록은 세션 메모리에만 살기 때문에,
         // 앱을 다시 켠 뒤 처음 선택하는 프레임은 여기서 다시 만들어야 레이어가 보인다.
@@ -358,10 +372,9 @@ extension AppModel {
     }
 
     private func normalizedInteractionFrameIDs(_ orderedFrameIDs: [UUID]) -> [UUID] {
-        let availableIDs = Set(libraryFramesByIDCache.keys)
-        var seen = Set<UUID>()
+        var seen = Set<UUID>(minimumCapacity: orderedFrameIDs.count)
         return orderedFrameIDs.filter { id in
-            availableIDs.contains(id) && seen.insert(id).inserted
+            libraryFramesByIDCache[id] != nil && seen.insert(id).inserted
         }
     }
 }

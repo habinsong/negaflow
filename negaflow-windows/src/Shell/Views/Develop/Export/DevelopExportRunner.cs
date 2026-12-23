@@ -18,7 +18,19 @@ internal sealed class DevelopExportRunner
     internal Task RunQuickExportAsync() => RunTrackedAsync(RunQuickExportCoreAsync);
     private async Task RunTrackedAsync(Func<Task> operation)
     {
-        try { await outputTasks.RunAsync(operation); }
+        try
+        {
+            await outputTasks.RunAsync(() =>
+            {
+                view.ClearFailures();
+                // 도는 동안에는 **동작 단추만** 잠급니다. 알약 전체를 잠그면 폴더 열기까지 죽고,
+                // 되살리는 것은 `RefreshPreview` 의 `IsActionEnabled` 뿐이라 알약이 영영 꺼진
+                // 채로 남습니다 - 내보내기가 딱 한 번만 되던 원인입니다. macOS 도
+                // `isActionEnabled` 만 씁니다.
+                view.RefreshPreview();
+                return operation();
+            });
+        }
         finally { view.RefreshPreview(); }
     }
 
@@ -30,16 +42,12 @@ internal sealed class DevelopExportRunner
     /// 보였습니다. 엔진은 이미 단계별 비용으로 진행도를 내고 있었고, 화면만 읽지 않았습니다.
     /// 콜백은 워커 스레드에서 오므로 UI 스레드로 넘깁니다.
     /// </remarks>
-    private Action<double> ReportSingleFrameProgress(bool quick)
+    private Action<double> ReportSingleFrameProgress(Action<ExportProgress> report)
     {
         return fraction =>
         {
             ExportProgress value = new(0, 1, fraction);
-            if (!view.DispatcherQueue.TryEnqueue(
-                    () => {
-                        if (quick) { view.ReportQuickExportProgress(value); }
-                        else { view.ReportExportProgress(value); }
-                    }))
+            if (!view.DispatcherQueue.TryEnqueue(() => report(value)))
             {
                 // 창이 닫히는 중이면 큐가 받지 않습니다. 진행 표시는 그대로 두면 됩니다.
             }
@@ -55,20 +63,37 @@ internal sealed class DevelopExportRunner
     /// </summary>
     internal static string ShellVersion => NegaflowProductVersion.Current;
 
-    private ExportArtifactSnapshot CaptureArtifacts(LibraryFrameSnapshot frame, string outputPath,
-        ExportSettings settings, ExportEncodingOptions encoding) =>
-        ExportArtifactSnapshot.Capture(frame, outputPath, settings, encoding,
-            settings.WriteSidecar ? view.libraryHost?.FrameRecord(frame.Id)?["params"] as JsonObject : null,
+    private ExportArtifactSnapshot CaptureArtifacts(ExportBatchPlan plan, ExportEncodingOptions encoding) =>
+        ExportArtifactSnapshot.Capture(plan.Snapshot, plan.DestinationPath, plan.Settings, encoding,
+            plan.Settings.WriteSidecar ? view.libraryHost?.FrameRecord(plan.FrameId)?["params"] as JsonObject : null,
             ShellVersion, view.engineVersion);
 
-    private async Task<bool> WriteExportArtifactsAsync(ExportArtifactSnapshot snapshot, DevelopExportResult? result)
+    /// <summary>사진이 나간 뒤 옆에 둘 파일들을 씁니다. 여기서 실패해도 사진은 남습니다.</summary>
+    private async Task<bool> WriteExportArtifactsAsync(
+        ExportBatchPlan plan,
+        ExportArtifactSnapshot snapshot,
+        DevelopExportResult? result,
+        ExportEncodingOptions encoding)
     {
-        string? failure = await Task.Run(() => ExportArtifactWriter.Write(snapshot, result));
-        if (failure is null) { return true; }
-        ExportTrace.Write("  artifacts failed: " + failure);
-        view.SetOutputStatus(AppResources.Get("developExportFolderFailed", "Text"));
-        return false;
+        if (await Task.Run(() => ExportArtifactWriter.Write(snapshot, result)) is { } failure)
+        {
+            ExportTrace.Write("  artifacts failed: " + failure);
+            return false;
+        }
+        if (!plan.Settings.WriteMainFlatMaster)
+        {
+            return true;
+        }
+        // **한 장을 두 번 현상하는 자리입니다.** 무보정본을 켜 두면 단추 한 번에 현상이
+        // 두 번 돕니다 — 걸린 시간이 갑절로 보이는 이유가 여기라면 이 줄이 말해 줍니다.
+        using (ExportTrace.Measure("  flat master (두 번째 현상)"))
+        {
+            return await WriteMainFlatMasterAsync(plan, WithoutProfile(encoding));
+        }
     }
+
+    private static ExportFailure ArtifactFailure(ExportBatchPlan plan) =>
+        new(plan.Label, AppResources.Get("exportArtifactsFailed", "Text"));
 
     /// <summary>
     /// 이 사진들을 게시할 때 쓸 프린터 ICC 입니다.
@@ -126,11 +151,10 @@ internal sealed class DevelopExportRunner
         {
             return;
         }
-        ExportSettings settings = view.exportSettings;
+        ExportSettings settings = view.exportSettings.Normalize();
         PrintOutputProfileChoice profile = OutputProfileFor(SelectedExportFrames(frame), settings.Format);
-        if (profile.Missing)
+        if (!HasRequiredProfile(profile))
         {
-            view.SetOutputStatus(AppResources.Get("printOutputProfileRequired", "Text"));
             return;
         }
         ExportTrace.Write(
@@ -139,86 +163,23 @@ internal sealed class DevelopExportRunner
             $"sidecar={settings.WriteSidecar} raw={settings.WriteOriginalRaw} " +
             $"flat={settings.WriteMainFlatMaster}");
         using IDisposable _pressed = ExportTrace.Measure("export total");
-        // 편집은 메모리에만 있었으므로, 현상하기 전에 저장해 파일과 catalog 가 어긋나지 않게 합니다.
-        using (ExportTrace.Measure("  save"))
+        if (!SaveBeforeExport())
         {
-            if (view.panel.Save() != CatalogStoreError.None)
-            {
-                view.SetOutputStatus(AppResources.Get("developExportSaveFailed", "Text"));
-                return;
-            }
+            return;
         }
-
-        // 도는 동안에는 **동작 단추만** 잠급니다. 알약 전체를 잠그면 폴더 열기까지 죽고,
-        // 되살리는 것은 `RefreshPreview` 의 `IsActionEnabled` 뿐이라 알약이 영영 꺼진 채로
-        // 남습니다 - 내보내기가 딱 한 번만 되던 원인입니다. macOS 도 `isActionEnabled` 만
-        // 씁니다.
-        view.ExportButton.IsActionEnabled = false;
-        view.SetOutputStatus(AppResources.Get("developExportRunning", "Text"));
-        string? completedPath = null;
-        view.ReportExportProgress(new ExportProgress(0, 1));
-        try
-        {
-            IReadOnlyList<LibraryFrameSnapshot> selection = SelectedExportFrames(frame);
-            if (selection.Count > 1)
-            {
-                await RunExportBatchAsync(selection);
-                return;
-            }
-            // 이미 있는 파일이면 빈 이름을 찾습니다. 배치는 이 자리를 지나는데 한 장은
-            // 지나지 않아, 같은 사진을 두 번째로 내보내면 언제나 `destination_exists` 였습니다.
-            ExportEncodingOptions encoding = With(settings.ToEncodingOptions(), profile);
-            string exportedPath = Negaflow.Shell.Develop.ExportBatchCoordinator.UniquePath(
-                settings.Destination.PathFor(
-                    frame.SourcePath,
-                    view.sync.NamingContextFor(frame)), settings, frame.SourcePath);
-            var artifacts = CaptureArtifacts(frame, exportedPath, settings, encoding);
-            DevelopExportResult? completedResult = null;
-            using (ExportTrace.Measure("  develop+encode"))
-            {
-                _ = await view.panel.ExportAsync(
-                    exportedPath,
-                    settings.Format,
-                    outcome =>
-                    {
-                        // **결과를 기록에 남깁니다.** 앞 판은 걸린 시간만 적어서, 내보내기가
-                        // 즉시 거부돼도 기록에는 "develop+encode 3 ms" 한 줄만 남았습니다 —
-                        // 화면의 한 줄을 놓치면 왜 안 나갔는지 알 길이 없었습니다.
-                        ExportTrace.Write(
-                            $"  outcome {outcome.Kind} -> {DevelopPanelState.Describe(outcome)} " +
-                            $"path={exportedPath}");
-                        view.SetOutputStatus(DevelopExportOutcomeText.For(outcome));
-                        if (outcome is { Kind: DevelopExportOutcomeKind.Completed, Result.Succeeded: true })
-                        {
-                            completedResult = outcome.Result;
-                            completedPath = exportedPath;
-                        }
-                    },
-                    encoding,
-                    ReportSingleFrameProgress(quick: false));
-                if (completedPath is not null && !await WriteExportArtifactsAsync(artifacts, completedResult))
-                { completedPath = null; }
-            }
-        }
-        finally
-        {
-            view.ReportExportProgress(ExportProgress.Idle);
-            using (ExportTrace.Measure("  refresh preview"))
-            {
-                view.RefreshPreview();
-            }
-        }
-
-        // 무보정본은 사진이 나간 뒤에 한 장 더 냅니다. 여기서 실패해도 사진은 남습니다.
-        if (completedPath is { } published && settings.WriteMainFlatMaster)
-        {
-            // **한 장을 두 번 현상하는 자리입니다.** 무보정본을 켜 두면 단추 한 번에 현상이
-            // 두 번 돕니다 — 걸린 시간이 갑절로 보이는 이유가 여기라면 이 줄이 말해 줍니다.
-            using (ExportTrace.Measure("  flat master (두 번째 현상)"))
-            {
-                await WriteMainFlatMasterAsync(frame, published, settings, WithoutProfile(settings.ToEncodingOptions()));
-            }
-        }
+        ExportEncodingOptions encoding = With(settings.ToEncodingOptions(), profile);
+        IReadOnlyList<LibraryFrameSnapshot> selection = SelectedExportFrames(frame);
+        await RunPlansAsync(
+            selection.Count > 1
+                ? ExportBatchCoordinator.Plan(selection, settings, RollFor)
+                // 이미 있는 파일이면 빈 이름을 찾습니다. 배치는 이 자리를 지나는데 한 장은
+                // 지나지 않아, 같은 사진을 두 번째로 내보내면 언제나 `destination_exists` 였습니다.
+                : [new ExportBatchPlan(frame, settings, ExportBatchCoordinator.UniquePath(
+                    settings.Destination.PathFor(frame.SourcePath, view.sync.NamingContextFor(frame)),
+                    settings,
+                    frame.SourcePath))],
+            plan => ForFrame(plan.Snapshot, encoding),
+            view.ReportExportProgress);
     }
 
     /// <summary>
@@ -243,86 +204,75 @@ internal sealed class DevelopExportRunner
             return;
         }
         PrintOutputProfileChoice profile = OutputProfileFor(SelectedExportFrames(frame));
-        if (profile.Missing)
+        if (!HasRequiredProfile(profile))
         {
-            view.SetOutputStatus(AppResources.Get("printOutputProfileRequired", "Text"));
             return;
         }
+        QuickExportSettings quick = view.quickExportSettings;
         ExportTrace.Write(
-            $"quick export press frame={frame.Id} format={view.quickExportSettings.Format} " +
+            $"quick export press frame={frame.Id} format={quick.Format} " +
             $"icc={(profile.Profile is { } quickBytes ? quickBytes.Length : 0)}");
         using IDisposable _pressed = ExportTrace.Measure("quick export total");
-        // 편집은 메모리에만 있었으므로, 현상하기 전에 저장해 파일과 catalog 가 어긋나지 않게 합니다.
-        using (ExportTrace.Measure("  save"))
+        if (!SaveBeforeExport())
         {
-            if (view.panel.Save() != CatalogStoreError.None)
-            {
-                view.SetOutputStatus(AppResources.Get("developExportSaveFailed", "Text"));
-                return;
-            }
+            return;
         }
+        ExportSettings settings = quick.ToBatchSettings().Normalize();
+        ExportEncodingOptions encoding = With(quick.Encoding, profile);
+        IReadOnlyList<LibraryFrameSnapshot> selection = SelectedExportFrames(frame);
+        await RunPlansAsync(
+            selection.Count > 1
+                ? ExportBatchCoordinator.Plan(selection, settings, RollFor)
+                // **이름은 카드 이름입니다.** 앞 판은 이름 문맥 없이 원본 경로만 넘겨서
+                // `{name}` 이 원본 스캔 파일 이름으로 풀렸습니다 — 같은 사진을 본 내보내기로
+                // 내면 `사진 48.tif`, 빠른 내보내기로 내면 `OpticFilm8100-0002.jpg` 가 나와
+                // 두 파일이 같은 사진인지 알 수 없었습니다. macOS `quickExport(_:)` 도 본
+                // 내보내기와 같은 `exportBaseName(for:)` 을 쓰고 순번만 1 로 고정합니다.
+                : [new ExportBatchPlan(frame, settings, ExportBatchCoordinator.UniquePath(
+                    quick.Destination.PathFor(
+                        frame.SourcePath,
+                        view.sync.QuickNamingContextFor(frame))))],
+            plan => ForFrame(plan.Snapshot, encoding),
+            view.ReportQuickExportProgress);
+    }
 
-        view.QuickExportButton.IsActionEnabled = false;
-        view.SetOutputStatus(AppResources.Get("developExportRunning", "Text"));
-        view.ReportQuickExportProgress(new ExportProgress(0, 1));
-        try
+    private LibraryRollSnapshot? RollFor(LibraryFrameSnapshot frame) =>
+        view.libraryHost?.RollFor(frame.Id);
+
+    private bool HasRequiredProfile(PrintOutputProfileChoice profile)
+    {
+        if (profile.Missing)
         {
-            IReadOnlyList<LibraryFrameSnapshot> selection = SelectedExportFrames(frame);
-            if (selection.Count > 1)
-            {
-                await RunExportBatchAsync(
-                    selection,
-                    view.quickExportSettings.ToBatchSettings(),
-                    With(view.quickExportSettings.Encoding, profile));
-                return;
-            }
-            // **이름은 카드 이름입니다.** 앞 판은 이름 문맥 없이 원본 경로만 넘겨서
-            // `{name}` 이 원본 스캔 파일 이름으로 풀렸습니다 — 같은 사진을 본 내보내기로
-            // 내면 `사진 48.tif`, 빠른 내보내기로 내면 `OpticFilm8100-0002.jpg` 가 나와
-            // 두 파일이 같은 사진인지 알 수 없었습니다. macOS `quickExport(_:)` 도 본
-            // 내보내기와 같은 `exportBaseName(for:)` 을 쓰고 순번만 1 로 고정합니다.
-            string quickPath = Negaflow.Shell.Develop.ExportBatchCoordinator.UniquePath(
-                view.quickExportSettings.Destination.PathFor(
-                    frame.SourcePath,
-                    view.sync.QuickNamingContextFor(frame)));
-            using (ExportTrace.Measure("  develop+encode"))
-            {
-                _ = await view.panel.ExportAsync(
-                    quickPath,
-                    view.quickExportSettings.Format,
-                    outcome =>
-                    {
-                        ExportTrace.Write(
-                            $"  outcome {outcome.Kind} -> {DevelopPanelState.Describe(outcome)} " +
-                            $"path={quickPath}");
-                        view.SetOutputStatus(DevelopExportOutcomeText.For(outcome));
-                    },
-                    With(view.quickExportSettings.Encoding, profile),
-                    ReportSingleFrameProgress(quick: true));
-            }
+            view.ReportFailure(AppResources.Get("printOutputProfileRequired", "Text"));
         }
-        finally
+        return !profile.Missing;
+    }
+
+    /// <summary>
+    /// 편집은 메모리에만 있었으므로, 현상하기 전에 저장해 파일과 catalog 가 어긋나지 않게 합니다.
+    /// </summary>
+    private bool SaveBeforeExport()
+    {
+        using IDisposable _save = ExportTrace.Measure("  save");
+        if (view.panel?.Save() == CatalogStoreError.None)
         {
-            view.ReportQuickExportProgress(ExportProgress.Idle);
-            using (ExportTrace.Measure("  refresh preview"))
-            {
-                view.RefreshPreview();
-            }
+            return true;
         }
+        view.ReportFailure(AppResources.Get("developExportSaveFailed", "Text"));
+        return false;
     }
 
     /// <summary>
     /// 같은 원본을 조정 없이 MAIN 으로 한 번 더 현상합니다. 인코딩은 본 산출물과 같게 두어
     /// 두 파일이 같은 형식·같은 크기로 나란히 놓이게 합니다.
     /// </summary>
-    internal async Task<bool> WriteMainFlatMasterAsync(LibraryFrameSnapshot frame, string outputPath,
-        ExportSettings settings, ExportEncodingOptions encoding)
+    private async Task<bool> WriteMainFlatMasterAsync(ExportBatchPlan plan, ExportEncodingOptions encoding)
     {
         if (view.libraryHost is null) { return false; }
-        string masterPath = ExportFlatMaster.PathFor(outputPath);
         bool succeeded = false;
         _ = await view.libraryHost.ExportAsync(
-            ExportFlatMaster.Neutralize(frame), masterPath, settings.Format,
+            ExportFlatMaster.Neutralize(plan.Snapshot), ExportFlatMaster.PathFor(plan.DestinationPath),
+            plan.Format,
             outcome =>
             {
                 succeeded = outcome is { Kind: DevelopExportOutcomeKind.Completed, Result.Succeeded: true };
@@ -342,87 +292,92 @@ internal sealed class DevelopExportRunner
     }
 
     /// <summary>
-    /// 여러 장을 차례로 내보내며 진행을 한 줄로 보여 줍니다. 계획은 먼저 전부 세우므로 같은
-    /// 경로가 두 번 나오지 않고, 한 장이 실패해도 나머지는 계속 나갑니다.
+    /// 세워 둔 계획을 모두 내보냅니다. 본 내보내기와 빠른 내보내기가 같이 씁니다. 한 장이 실패해도 나머지는 계속 나가고, 실패한 출력은 이유와 함께 남아 그것만 다시
+    /// 낼 수 있습니다.
     /// </summary>
-    internal Task RunExportBatchAsync(IReadOnlyList<LibraryFrameSnapshot> frames) =>
-        RunExportBatchAsync(
-            frames,
-            view.exportSettings,
-            With(view.exportSettings.ToEncodingOptions(), OutputProfileFor(frames, view.exportSettings.Format)),
-            quick: false);
-
-    /// <summary>
-    /// 본 내보내기와 빠른 내보내기가 같이 쓰는 배치입니다. macOS 도 <c>startExportBatch</c>
-    /// 하나를 값만 달리해서 부릅니다.
-    /// </summary>
-    internal async Task RunExportBatchAsync(
-        IReadOnlyList<LibraryFrameSnapshot> frames,
-        ExportSettings settings,
-        ExportEncodingOptions encoding,
-        bool quick = true)
+    private async Task RunPlansAsync(
+        IReadOnlyList<ExportBatchPlan> plans,
+        Func<ExportBatchPlan, ExportEncodingOptions> encodingFor,
+        Action<ExportProgress> report)
     {
-        if (view.libraryHost is null)
+        if (view.libraryHost is not { } library || plans.Count == 0)
         {
             return;
         }
-        IReadOnlyList<ExportBatchPlan> plans = ExportBatchCoordinator.Plan(
-            frames,
-            settings,
-            frame => view.libraryHost.RollFor(frame.Id));
-        var artifacts = plans.ToDictionary(plan => plan.DestinationPath,
-            plan => CaptureArtifacts(plan.Snapshot!, plan.DestinationPath, settings, ForFrame(plan.Snapshot!, encoding)),
+        // 부속 파일에 적을 값은 사진이 나가기 전에 붙잡습니다. 도는 동안 고친 값이 섞이지 않습니다.
+        Dictionary<string, ExportArtifactSnapshot> artifacts = plans.ToDictionary(
+            plan => plan.DestinationPath,
+            plan => CaptureArtifacts(plan, encodingFor(plan)),
             StringComparer.OrdinalIgnoreCase);
         List<ExportBatchItem> completed = [];
-        var coordinator = new ExportBatchCoordinator(view.libraryHost);
+        List<ExportBatchPlan> failed = [];
+        List<ExportFailure> failures = [];
+        var coordinator = new ExportBatchCoordinator(library)
+        {
+            // 한 장짜리는 0/1 로 시작해 끝날 때까지 그대로라 엔진 진행도를 대신 얹습니다.
+            FrameProgress = plans.Count == 1 ? ReportSingleFrameProgress(report) : null,
+        };
         int finished = 0;
-        view.ReportBatchProgress(quick, new ExportProgress(0, plans.Count));
+        report(new ExportProgress(0, plans.Count));
         coordinator.ItemChanged += (_, item) =>
         {
             if (item.State is ExportBatchItemState.Running)
             {
                 return;
             }
-            if (item.State == ExportBatchItemState.Succeeded) { completed.Add(item); }
+            if (item.Outcome is { } outcome)
+            {
+                // **결과를 기록에 남깁니다.** 앞 판은 걸린 시간만 적어서, 내보내기가 즉시
+                // 거부돼도 기록에는 걸린 시간 한 줄만 남았습니다.
+                ExportTrace.Write(
+                    $"  outcome {outcome.Kind} -> {DevelopPanelState.Describe(outcome)} " +
+                    $"path={item.Plan.DestinationPath}");
+            }
+            if (item.State == ExportBatchItemState.Succeeded)
+            {
+                completed.Add(item);
+            }
+            else if (item.State == ExportBatchItemState.Failed)
+            {
+                failed.Add(item.Plan);
+                failures.Add(new ExportFailure(item.Plan.Label, item.Outcome is { } reason
+                    ? DevelopExportOutcomeText.For(reason, item.Plan.SourcePath)
+                    : AppResources.Get("developExportFolderFailed", "Text")));
+            }
             ++finished;
-            view.ReportBatchProgress(quick, new ExportProgress(finished, plans.Count));
-            view.SetOutputStatus(AppResources.FormatIntegers(
-                "exportBatchFrameProgress",
-                "Text",
-                finished,
-                plans.Count));
+            report(new ExportProgress(finished, plans.Count));
         };
         try
         {
             ExportTrace.Write(
-                $"  batch start frames={plans.Count} slots={DevelopExportCoordinator.MaximumConcurrentExports}");
+                $"  batch start files={plans.Count} slots={DevelopExportCoordinator.MaximumConcurrentExports}");
             using IDisposable _batch = ExportTrace.Measure("  batch");
-            ExportBatchSummary summary = await coordinator.RunAsync(plans, frame => ForFrame(frame, encoding));
+            ExportBatchSummary summary = await coordinator.RunAsync(plans, encodingFor);
             int artifactFailures = 0;
-            foreach (var item in completed)
+            foreach (ExportBatchItem item in completed)
             {
-                bool success = await WriteExportArtifactsAsync(artifacts[item.Plan.DestinationPath], item.Result);
-                if (success && settings.WriteMainFlatMaster)
+                if (!await WriteExportArtifactsAsync(
+                        item.Plan,
+                        artifacts[item.Plan.DestinationPath],
+                        item.Outcome?.Result,
+                        encodingFor(item.Plan)))
                 {
-                    success = await WriteMainFlatMasterAsync(item.Plan.Snapshot!, item.Plan.DestinationPath, settings, WithoutProfile(encoding));
+                    ++artifactFailures;
+                    failures.Add(ArtifactFailure(item.Plan));
                 }
-                if (!success) { artifactFailures++; }
             }
-            ExportTrace.Write($"  batch done ok={summary.Succeeded}/{summary.Total} artifacts_failed={artifactFailures}");
-            if (artifactFailures > 0)
-            {
-                view.SetOutputStatus(AppResources.Get("developExportFolderFailed", "Text"));
-                return;
-            }
-            view.SetOutputStatus(AppResources.FormatIntegers(
-                "exportBatchFrameProgress",
-                "Text",
-                summary.Succeeded,
-                summary.Total));
+            ExportTrace.Write(
+                $"  batch done ok={summary.Succeeded}/{summary.Total} artifacts_failed={artifactFailures}");
         }
         finally
         {
-            view.ReportBatchProgress(quick, ExportProgress.Idle);
+            report(ExportProgress.Idle);
         }
+        view.ReportFailures(
+            failures,
+            failed.Count == 0
+                ? null
+                : () => RunTrackedAsync(() =>
+                    RunPlansAsync(ExportBatchCoordinator.Replan(failed), encodingFor, report)));
     }
 }

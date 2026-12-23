@@ -69,7 +69,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="NoiseReductionLabelText" Grid.Column="0" VerticalAlignment="Center" FontSize="13" />
-                    <ToggleSwitch x:Name="NoiseReductionToggle" Grid.Column="1" MinWidth="44" Toggled="OnNoiseReductionToggled" />
+                    <ToggleSwitch x:Name="NoiseReductionToggle" AutomationProperties.LabeledBy="{Binding ElementName=NoiseReductionLabelText}" Grid.Column="1" MinWidth="44" Toggled="OnNoiseReductionToggled" />
                 </Grid>
                 <StackPanel x:Name="NoiseReductionControls" HorizontalAlignment="Stretch" Spacing="10">
                     <controls:InspectorSlider x:Name="NoiseReductionStrengthControl" HorizontalAlignment="Stretch" ResetValue="0" SliderAutomationId="negaflow.develop.noise-reduction.strength" ValueChanged="OnNoiseReductionChanged" />

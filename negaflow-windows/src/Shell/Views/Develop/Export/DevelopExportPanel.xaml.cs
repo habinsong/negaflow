@@ -135,6 +135,31 @@ public sealed partial class DevelopExportPanel : UserControl
         ProgressChanged?.Invoke(this, progress);
     }
 
+    /// <summary>
+    /// 나가지 못한 것이 생겼습니다. 새로 내보내기 시작하면 비어 있는 값이 옵니다. 도구줄이 이
+    /// 값을 보여 줍니다.
+    /// </summary>
+    public event EventHandler<ExportFailureReport?>? FailuresChanged;
+
+    internal void ClearFailures() => FailuresChanged?.Invoke(this, null);
+
+    /// <summary>사진 하나가 아니라 내보내기 전체를 막은 이유입니다.</summary>
+    internal void ReportFailure(string reason) =>
+        ReportFailures([new ExportFailure(string.Empty, reason)]);
+
+    internal void ReportFailures(IReadOnlyList<ExportFailure> failures, Func<Task>? retry = null)
+    {
+        if (failures.Count == 0)
+        {
+            return;
+        }
+        foreach (ExportFailure failure in failures)
+        {
+            SetOutputStatus($"{failure.Name} {failure.Reason}");
+        }
+        FailuresChanged?.Invoke(this, new ExportFailureReport(failures, retry));
+    }
+
     /// <summary>배치는 어느 단추에서 시작했는지에 따라 그쪽에만 얹습니다.</summary>
     internal void ReportBatchProgress(bool quick, ExportProgress progress)
     {
@@ -207,7 +232,8 @@ public sealed partial class DevelopExportPanel : UserControl
     /// <remarks>
     /// 저장한 경로·진행·실패를 단추 바로 밑에 쌓으면 카드가 움직이고, 성공했을 때조차
     /// 읽을 일이 없는 줄이 남습니다. 진행은 도구줄의 원형 표시가, 결과는 파일 자체가
-    /// 말합니다. 다만 조용히 삼키지는 않습니다 — 진단 기록에는 남깁니다.
+    /// 말합니다. 여기서는 진단 기록에만 남깁니다. 실패는 <see cref="ReportFailures"/> 가
+    /// 도구줄로 보냅니다.
     /// </remarks>
     internal void SetOutputStatus(string text)
     {
@@ -337,7 +363,7 @@ public sealed partial class DevelopExportPanel : UserControl
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             NotSupportedException or ArgumentException or PathTooLongException)
         {
-            SetOutputStatus(AppResources.Get("developExportFolderFailed", "Text"));
+            ReportFailure(AppResources.Get("developExportFolderFailed", "Text"));
             return null;
         }
     }
@@ -380,7 +406,7 @@ public sealed partial class DevelopExportPanel : UserControl
             NotSupportedException or ArgumentException or
             System.ComponentModel.Win32Exception)
         {
-            SetOutputStatus(AppResources.Get("developExportFolderFailed", "Text"));
+            ReportFailure(AppResources.Get("developExportFolderFailed", "Text"));
         }
     }
 

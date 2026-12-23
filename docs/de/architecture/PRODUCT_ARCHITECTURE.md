@@ -156,7 +156,7 @@ Mehrere virtuelle Kopien können ein Original teilen. Verweise auf ein Original 
 
 Bearbeitungen bleiben erhalten, wenn ein externer Datenträger getrennt wird. Das Original wird als offline markiert, und Sie verknüpfen es nach Datei oder Ordner neu. Ist die ID nicht die erwartete, wird nichts automatisch ausgetauscht.
 
-Jeder registrierte physische Quellordner hat einen Dateisystem-Beobachter. Ereignisse werden kurz zusammengefasst, dann wird nur der geänderte Ordner neu geprüft. Die Neuverknüpfung über Lesezeichen erhält die Ordner-ID im Katalog, wenn der Finder eine Quelle verschiebt oder umbenennt, und neu hinzugekommene Bilder direkt im Ordner werden ohne Polling und ohne erneutes Durchsuchen der ganzen Mediathek importiert.
+Jeder registrierte physische Quellordner hat einen Dateisystem-Beobachter. Ereignisse werden kurz zusammengefasst, dann wird nur der geänderte Ordner neu geprüft. Wird eine Quelle verschoben oder umbenannt, findet macOS sie über ihr Lesezeichen und Windows über Volumeseriennummer und Datei-ID wieder, und die Ordner-ID im Katalog bleibt erhalten. Der Beobachter importiert keine neuen Bilder. Sie kommen über den Ordnerimport oder das Aktualisieren der Mediathek hinzu.
 
 ## Entwicklung und GrainMend
 

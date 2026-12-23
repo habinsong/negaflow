@@ -65,6 +65,7 @@ extension AppModel {
         for item in checkpoint.items {
             let compression = item.tiffCompression.flatMap(ExportTIFFCompression.init(rawValue:))
             let bitDepth = item.tiffBitDepth.flatMap(ExportTIFFBitDepth.init(rawValue:))
+            let pngBitDepth = item.pngBitDepth.flatMap(ExportBitDepth.init(rawValue:))
             let metadataPolicy = item.metadataPolicy.flatMap(ExportMetadataPolicy.init(rawValue:))
             let sharpeningMedium = item.outputSharpeningMedium.flatMap(
                 OutputSharpeningMedium.init(rawValue:)
@@ -80,6 +81,7 @@ extension AppModel {
                   item.dpi >= 0,
                   item.tiffCompression == nil || compression != nil,
                   item.tiffBitDepth == nil || bitDepth != nil,
+                  item.pngBitDepth == nil || pngBitDepth != nil,
                   item.metadataPolicy == nil || metadataPolicy != nil,
                   item.outputSharpeningMedium == nil || sharpeningMedium != nil,
                   hasRestorablePrinterOutputProfile,
@@ -93,6 +95,7 @@ extension AppModel {
                 jpegQuality: item.jpegQuality ?? 0.95,
                 tiffCompression: compression ?? .none,
                 tiffBitDepth: bitDepth ?? .sixteen,
+                pngBitDepth: pngBitDepth ?? .sixteen,
                 preserveAlpha: item.preserveAlpha ?? false,
                 metadataPolicy: metadataPolicy ?? .minimal,
                 outputSharpening: item.outputSharpening ?? 0,

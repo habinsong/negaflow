@@ -2,7 +2,8 @@
 <UserControl
     x:Class="Negaflow.Shell.Views.Develop.Presets.DevelopPresetsPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:presets="using:Negaflow.Shell.Views.Develop.Presets">
     <ScrollViewer>
                     <StackPanel Padding="12,14" Spacing="16">
                         <StackPanel Spacing="9">
@@ -87,6 +88,8 @@
                             </Grid>
                         </StackPanel>
 
+                        <presets:DevelopRelativeAdjustSection x:Name="RelativeAdjust" />
+
                         <StackPanel Spacing="9">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon FontSize="12" Glyph="&#xE9E9;" VerticalAlignment="Center" />
@@ -100,6 +103,7 @@
                                 <TextBlock x:Name="UserPresetLabel" VerticalAlignment="Center" FontSize="12" />
                                 <ComboBox
                                     x:Name="UserPresetSelector"
+                                    AutomationProperties.LabeledBy="{Binding ElementName=UserPresetLabel}"
                                     Grid.Column="1"
                                     MinWidth="128"
                                     AutomationProperties.AutomationId="negaflow.develop.presets.user"

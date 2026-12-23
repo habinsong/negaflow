@@ -28,6 +28,12 @@ public enum DestinationGamutWarning {
         return checkCache.check(for: destinationICC) != nil
     }
 
+    /// 판정표를 미리 만든다. 처음 쓰는 대상은 모든 색을 한 번 변환해야 해서 첫 화면이 그만큼 늦다.
+    public static func prepare(for settings: SoftProofSettings) {
+        guard settings.isEnabled, let destinationICC = destinationICCData(for: settings) else { return }
+        _ = checkCache.table(for: destinationICC)
+    }
+
     public static func makeOverlay(
         for image: CIImage,
         context: CIContext,
@@ -36,7 +42,7 @@ public enum DestinationGamutWarning {
         guard !Task.isCancelled,
               settings.isEnabled,
               let destinationICC = destinationICCData(for: settings),
-              let gamutCheck = checkCache.check(for: destinationICC) else {
+              let table = checkCache.table(for: destinationICC) else {
             return nil
         }
 
@@ -47,54 +53,54 @@ public enum DestinationGamutWarning {
               width <= Int.max / 4,
               height <= Int.max / (width * 4) else { return nil }
 
-        let sourceBytesPerRow = width * 4
-        var sourcePixels = [UInt8](repeating: 0, count: sourceBytesPerRow * height)
+        guard table.hasOutOfGamutColors else {
+            return makeResult(overlay: Data(count: width * height * 4), width: width, height: height, warnings: 0)
+        }
+
+        let bytesPerRow = width * 4
+        var sourcePixels = [UInt8](repeating: 0, count: bytesPerRow * height)
         context.render(
             image,
             toBitmap: &sourcePixels,
-            rowBytes: sourceBytesPerRow,
+            rowBytes: bytesPerRow,
             bounds: bounds,
             format: .RGBA8,
             colorSpace: sourceColorSpace
         )
         guard !Task.isCancelled else { return nil }
 
-        // ColorSync는 같은 RGB gamut의 수학적 경계(정확한 0/255)를 반올림 때문에 바깥으로
-        // 판정할 수 있다. 판정 전용 버퍼만 1 LSB 안쪽으로 넣어 동일-profile 거짓 경고를 막는다.
-        // 표시·현상·내보내기 픽셀은 변경하지 않는다.
-        // 투명 화소(원근 보정의 빈 곳)는 사진이 아니라 판정하지 않는다. 알파를 기억해 두고
-        // 판정 버퍼는 불투명으로 넘긴다.
-        var transparent = [Bool](repeating: false, count: width * height)
-        for offset in stride(from: 0, to: sourcePixels.count, by: 4) {
-            transparent[offset / 4] = sourcePixels[offset + 3] == 0
-            sourcePixels[offset] = min(max(sourcePixels[offset], 1), 254)
-            sourcePixels[offset + 1] = min(max(sourcePixels[offset + 1], 1), 254)
-            sourcePixels[offset + 2] = min(max(sourcePixels[offset + 2], 1), 254)
-            sourcePixels[offset + 3] = 255
+        let rowsPerBand = max(1, height / 16)
+        let bands = (height + rowsPerBand - 1) / rowsPerBand
+        var counts = [Int](repeating: 0, count: bands)
+        var overlayPixels = Data(count: bytesPerRow * height)
+        overlayPixels.withUnsafeMutableBytes { overlayBytes in
+            sourcePixels.withUnsafeBufferPointer { source in
+                counts.withUnsafeMutableBufferPointer { counts in
+                    nonisolated(unsafe) let overlay = overlayBytes.bindMemory(to: UInt8.self).baseAddress!
+                    nonisolated(unsafe) let source = source.baseAddress!
+                    nonisolated(unsafe) let counts = counts.baseAddress!
+                    DispatchQueue.concurrentPerform(iterations: bands) { band in
+                        for y in (band * rowsPerBand)..<min(height, (band + 1) * rowsPerBand) {
+                            counts[band] += table.markRow(
+                                source + y * bytesPerRow, width: width, into: overlay + y * bytesPerRow)
+                        }
+                    }
+                }
+            }
         }
+        return makeResult(overlay: overlayPixels, width: width, height: height, warnings: counts.reduce(0, +))
+    }
 
-        guard let outOfGamut = gamutCheck.outOfGamutMask(
-            rgbx: sourcePixels,
-            width: width,
-            height: height
-        ) else { return nil }
-        guard !Task.isCancelled else { return nil }
-
-        var warningCount = 0
-        var overlayPixels = [UInt8](repeating: 0, count: sourceBytesPerRow * height)
-        for index in 0..<(width * height) where outOfGamut[index] != 0 && !transparent[index] {
-            warningCount += 1
-            overlayPixels[index * 4] = 255
-            overlayPixels[index * 4 + 3] = 166
-        }
-
-        guard let provider = CGDataProvider(data: Data(overlayPixels) as CFData),
+    private static func makeResult(
+        overlay pixels: Data, width: Int, height: Int, warnings: Int
+    ) -> DestinationGamutWarningResult? {
+        guard let provider = CGDataProvider(data: pixels as CFData),
               let overlay = CGImage(
                   width: width,
                   height: height,
                   bitsPerComponent: 8,
                   bitsPerPixel: 32,
-                  bytesPerRow: sourceBytesPerRow,
+                  bytesPerRow: width * 4,
                   space: overlayColorSpace,
                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                   provider: provider,
@@ -105,7 +111,7 @@ public enum DestinationGamutWarning {
 
         return DestinationGamutWarningResult(
             overlay: overlay,
-            warningPixelCount: warningCount,
+            warningPixelCount: warnings,
             totalPixelCount: width * height
         )
     }

@@ -72,6 +72,26 @@ final class SourceRelinkTests: XCTestCase {
         )
     }
 
+    func testInfraredCompanionFollowsSourceOnlyWhenMovedTogether() {
+        let infrared = URL(fileURLWithPath: "/Volumes/Roll/frame-ir.tiff")
+        let source = URL(fileURLWithPath: "/Volumes/Other/frame.tiff")
+        let moved = URL(fileURLWithPath: "/Volumes/Other/frame-ir.tiff")
+
+        XCTAssertEqual(
+            SourceRelinkPlanner.movedCompanionMapping(
+                infrared, besideMovedSource: source, fileExists: { $0.path == moved.path }
+            ),
+            .init(oldSourceURL: infrared, newSourceURL: moved)
+        )
+        // 옛 자리에 남아 있으면 그대로 쓰고, 어디에도 없으면 적힌 경로를 지킨다.
+        XCTAssertNil(SourceRelinkPlanner.movedCompanionMapping(
+            infrared, besideMovedSource: source, fileExists: { _ in true }
+        ))
+        XCTAssertNil(SourceRelinkPlanner.movedCompanionMapping(
+            infrared, besideMovedSource: source, fileExists: { _ in false }
+        ))
+    }
+
     func testPersistentBookmarkResolvesFileMovedOnSameVolume() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("negaflow-bookmark-\(UUID().uuidString)", isDirectory: true)

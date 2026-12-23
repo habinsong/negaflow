@@ -860,8 +860,13 @@ Chargez un scanner depuis Bibliothèque pour numériser un film.</value>
   <data name="developExportRunning.Text" xml:space="preserve"><value>Développement…</value></data>
   <data name="developExportSaveFailed.Text" xml:space="preserve"><value>Impossible d'enregistrer le catalogue.</value></data>
   <data name="developExportFolderFailed.Text" xml:space="preserve"><value>Impossible d'utiliser ce dossier.</value></data>
+  <data name="exportFailuresFormat.Text" xml:space="preserve"><value>Échecs d’exportation : %d</value><comment>Windows only: export failure button in the toolbar.</comment></data>
+  <data name="exportRetryFailed.Content" xml:space="preserve"><value>Réessayer les échecs</value><comment>BatchExportLocalizedText.retryFailed</comment></data>
+  <data name="exportArtifactsFailed.Text" xml:space="preserve"><value>La photo a été exportée, mais un fichier d’accompagnement n’a pas pu être écrit.</value><comment>Windows only: sidecar, original copy or MAIN copy failed.</comment></data>
   <data name="developExportCompleteFormat.Text" xml:space="preserve"><value>Exporté %d×%d en %d ms</value></data>
   <data name="developExportFailedFormat.Text" xml:space="preserve"><value>Échec de l’exportation : %@</value></data>
+  <data name="libraryRefreshStatusFormat.Text" xml:space="preserve"><value>Bibliothèque actualisée : %d nouveau(x) · %d reconnecté(s) · %d hors ligne</value><comment>AppLocalizedPhrase.libraryRefreshStatusFormat</comment></data>
+  <data name="sourceOfflineDevelopFormat.Text" xml:space="preserve"><value>Fichier original introuvable : %@ — utilisez « Localiser l’original » pour le relier.</value><comment>AppLocalizedPhrase.sourceOfflineDevelopFormat</comment></data>
   <data name="developExportEngineFailedFormat.Text" xml:space="preserve"><value>Le moteur a échoué : %@</value></data>
   <data name="developExportBusy.Text" xml:space="preserve"><value>Un développement est déjà en cours.</value></data>
   <data name="developExportNoResult.Text" xml:space="preserve"><value>Le développement n’a produit aucun résultat.</value></data>
@@ -905,6 +910,7 @@ Chargez un scanner depuis Bibliothèque pour numériser un film.</value>
   <data name="developPasteHelp.Value" xml:space="preserve"><value>Colle les paramètres de développement copiés.</value></data>
   <data name="developPasteScope.Text" xml:space="preserve"><value>Portée du collage</value></data>
   <data name="developPasteScopeHelp.Value" xml:space="preserve"><value>Choisissez les paramètres de développement à coller.</value></data>
+  <data name="relativeAdjustTitle.Text" xml:space="preserve"><value>Ajuster les photos choisies ensemble</value><comment>AppLocalizedPhrase.relativeAdjustTitle</comment></data>
   <data name="developPasteScopeAll.Text" xml:space="preserve"><value>Tous les paramètres</value></data>
   <data name="developPasteScopeNone.Text" xml:space="preserve"><value>Aucun</value></data>
   <data name="developScopeBase.Text" xml:space="preserve"><value>Base</value></data>
@@ -1030,6 +1036,7 @@ Chargez un scanner depuis Bibliothèque pour numériser un film.</value>
   <data name="scanNext.Content" xml:space="preserve"><value>Numériser la suivante</value><comment>AppLocalizedPhrase.scanNext</comment></data>
   <data name="scanPluginApprovalTitle.Text" xml:space="preserve"><value>Approbation des modules scanner</value><comment>AppLocalizedPhrase.scannerPluginApprovalTitle</comment></data>
   <data name="scanPluginApprove.Content" xml:space="preserve"><value>Approuver</value><comment>AppLocalizedPhrase.scannerPluginApprove</comment></data>
+  <data name="scannerPluginRevokeApproval.Content" xml:space="preserve"><value>Révoquer l’approbation</value><comment>AppLocalizedPhrase.scannerPluginRevokeApproval</comment></data>
   <data name="scanPluginMissingBody.Text" xml:space="preserve"><value>Les scanners de film sont fournis sous forme de modules séparés pour des raisons de licence. Une fois le module installé, vous pourrez numériser ici. En attendant, commencez le développement en important des images.</value><comment>AppLocalizedPhrase.scannerPluginMissingBody</comment></data>
   <data name="scanPluginMissingTitle.Text" xml:space="preserve"><value>Aucun module scanner n'est installé.</value><comment>AppLocalizedPhrase.scannerPluginMissingTitle</comment></data>
   <data name="scanPreview.Content" xml:space="preserve"><value>Aperçu</value><comment>AppLocalizedPhrase.preview</comment></data>
@@ -1101,6 +1108,7 @@ Chargez un scanner depuis Bibliothèque pour numériser un film.</value>
   <data name="scanRemoveFrame.Text" xml:space="preserve"><value>Supprimer l'image</value><comment>AppLocalizedPhrase.flatbedRemoveFrame</comment></data>
   <data name="libraryNewSmartCollection.Content" xml:space="preserve"><value>Nouvelle collection dynamique</value><comment>AppLocalizedPhrase.libraryNewSmartCollection</comment></data>
   <data name="librarySaveCurrentSearch.Content" xml:space="preserve"><value>Enregistrer la recherche actuelle</value><comment>AppLocalizedPhrase.librarySaveCurrentSearch</comment></data>
+  <data name="libraryUpdateStoredSearch.Content" xml:space="preserve"><value>Mettre à jour avec la recherche actuelle</value><comment>AppLocalizedPhrase.libraryUpdateStoredSearch</comment></data>
   <data name="librarySavedSearches.Text" xml:space="preserve"><value>Recherches enregistrées</value><comment>AppLocalizedPhrase.librarySavedSearches</comment></data>
   <data name="librarySearchName.Text" xml:space="preserve"><value>Nom de la recherche</value><comment>AppLocalizedPhrase.librarySearchName</comment></data>
   <data name="librarySmartCollections.Text" xml:space="preserve"><value>Collections dynamiques</value><comment>AppLocalizedPhrase.librarySmartCollections</comment></data>

@@ -1,0 +1,75 @@
+diff --git a/libraw/libraw_const.h b/libraw/libraw_const.h
+index a86dd58..3b8088e 100644
+--- a/libraw/libraw_const.h
++++ b/libraw/libraw_const.h
+@@ -1,3 +1,4 @@
++// Modifications by the Negaflow project (2026), distributed under CDDL-1.0.
+ /* -*- C++ -*-
+  * File: libraw_const.h
+  * Copyright 2008-2026 LibRaw LLC (info@libraw.org)
+@@ -88,7 +89,9 @@ LIBRAW_MEMPOOL_CHECK define will result in error on pool overflow */
+ #define LIBRAW_CRXTRACKS_MAXCOUNT 16
+ #define LIBRAW_AFDATA_MAXCOUNT 4
+ 
+-#define LIBRAW_AHD_TILE 512
++/* Upstream uses 512. The AHD output does not depend on the tile size; the buffers of a tile of 128
++   stay inside a core's own cache. X-Trans keeps its own size, which does change its output. */
++#define LIBRAW_AHD_TILE 128
+ 
+ #ifndef LIBRAW_NO_IOSTREAMS_DATASTREAM
+ 
+diff --git a/src/demosaic/ahd_demosaic.cpp b/src/demosaic/ahd_demosaic.cpp
+index fb0d59c..4a0c29c 100644
+--- a/src/demosaic/ahd_demosaic.cpp
++++ b/src/demosaic/ahd_demosaic.cpp
+@@ -1,3 +1,4 @@
++// Modifications by the Negaflow project (2026), distributed under CDDL-1.0.
+ /* -*- C++ -*-
+  * Copyright 2019-2026 LibRaw LLC (info@libraw.org)
+  *
+@@ -302,14 +303,32 @@ void LibRaw::ahd_interpolate()
+     int buffer_count = 1;
+ #endif
+ 
+-    size_t buffer_size = 26 * LIBRAW_AHD_TILE * LIBRAW_AHD_TILE; /* 1664 kB */
++    size_t buffer_size = 26 * LIBRAW_AHD_TILE * LIBRAW_AHD_TILE; /* 416 kB */
+     char** buffers = malloc_omp_buffers(buffer_count, buffer_size);
+ 
++    /* The unit of work is one tile. Tiles only read the samples the sensor recorded and never
++       change them, so neither their size nor their order affects the output. */
++    const int step = LIBRAW_AHD_TILE - 6;
++    const int tile_columns = width > 7 ? (width - 7 + step - 1) / step : 0;
++    const int tile_rows = height > 7 ? (height - 7 + step - 1) / step : 0;
+ #ifdef LIBRAW_USE_OPENMP
+-#pragma omp parallel for schedule(dynamic) default(none) shared(terminate_flag) firstprivate(buffers)
++#pragma omp parallel for schedule(dynamic) default(none) shared(terminate_flag) firstprivate(buffers, step, tile_columns, tile_rows)
+ #endif
+-    for (int top = 2; top < height - 5; top += LIBRAW_AHD_TILE - 6)
++    for (int tile = 0; tile < tile_rows * tile_columns; tile++)
+     {
++        if (terminate_flag)
++            continue;
++        const int top = 2 + tile / tile_columns * step;
++        const int left = 2 + tile % tile_columns * step;
++        try
++        {
++            checkCancel();
++        }
++        catch (...)
++        {
++            terminate_flag = 1; /* An exception must not leave the OpenMP region. */
++            continue;
++        }
+ #ifdef LIBRAW_USE_OPENMP
+         if (0 == omp_get_thread_num())
+ #endif
+@@ -338,8 +357,7 @@ void LibRaw::ahd_interpolate()
+         homo = (char(*)[LIBRAW_AHD_TILE][2])(buffer + 24 * LIBRAW_AHD_TILE *
+             LIBRAW_AHD_TILE);
+ 
+-        for (int left = 2; !terminate_flag && (left < width - 5);
+-            left += LIBRAW_AHD_TILE - 6)
++        if (!terminate_flag)
+         {
+             ahd_interpolate_green_h_and_v(top, left, rgb);
+             ahd_interpolate_r_and_b_and_convert_to_cielab(top, left, rgb, lab);

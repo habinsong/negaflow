@@ -89,8 +89,10 @@ public sealed partial class PreviewCoordinator
             {
                 activeRunIsSettled = false;
             }
+            // 롤 교정의 재료는 정착 입력에서만 잽니다. 첫 화면 크기에서 잰 값은 창 크기에 따라 달라집니다
+            // (macOS `rangeShapeAttempted` 의 `!baseIsProvisional`).
             LeasedOutcome interactive = await PreviewOnceAsync(
-                developRequest,
+                interactiveIsFinal ? developRequest : developRequest.WithoutRangeShape(),
                 frame.Id,
                 interactiveEdge,
                 interactiveEdge,
@@ -128,6 +130,10 @@ public sealed partial class PreviewCoordinator
             // 지금 이 장은 화면에 있는 것보다 **분명히 새것**이고, 더 새 장이 오면
             // `ShowPreview` 의 리비전 검사가 이 장을 밀어냅니다 — 옛 그림이 남을 길은
             // 없습니다.
+            if (request.FreshFrame)
+            {
+                interactive = interactive with { Outcome = interactive.Outcome with { Provisional = true } };
+            }
             Deliver(interactive, request.OnCompleted);
 
             if (!request.FreshFrame && !await WaitForSettleAsync(revision, run).ConfigureAwait(false))
@@ -226,40 +232,37 @@ public sealed partial class PreviewCoordinator
     /// <summary>UI 스레드에서 마지막으로 읽은 캔버스 표시 화소입니다.</summary>
     private long lastDisplayTargetBits;
 
-    /// <summary>macOS <c>waitForDevelopSettle</c> — 0.14초 동안 새 요청이 없으면 true.</summary>
+    /// <summary>
+    /// macOS <c>waitForDevelopSettle</c> — 이어질 편집이 없으면 곧바로, 있을 수 있으면 0.14초 동안
+    /// 새 요청이 없을 때 true 입니다.
+    /// </summary>
     private async Task<bool> WaitForSettleAsync(int revision, DevelopRun run)
     {
-        DateTime deadline = DateTime.UtcNow + DevelopPreviewProxy.SettleWindow;
-        while (DateTime.UtcNow < deadline)
+        TimeSpan deadline = clock.Elapsed + DevelopPreviewProxy.SettleWindow;
+        while (true)
         {
-            if (run.IsCancelRequested)
-            {
-                return false;
-            }
-
+            Task interrupted;
             lock (gate)
             {
-                if (pending is not null || developRevision != revision)
+                if (pending is not null || developRevision != revision || run.IsCancelRequested)
                 {
+                    settleInterrupt = null;
                     return false;
                 }
+                if (clock.Elapsed >= deadline || settleTiming.ExpectsNoMoreEdits(pointerIsPressed()))
+                {
+                    settleInterrupt = null;
+                    return true;
+                }
+                settleInterrupt ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                interrupted = settleInterrupt.Task;
             }
-
-            try
-            {
-                await Task.Delay(25).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return false;
-            }
-        }
-
-        lock (gate)
-        {
-            return pending is null && developRevision == revision && !run.IsCancelRequested;
+            // 새 요청은 신호로 바로 깨우고, 손을 떼는 것은 알림이 없어 화면 한 프레임 안팎으로 봅니다.
+            await Task.WhenAny(interrupted, Task.Delay(SettlePollInterval)).ConfigureAwait(false);
         }
     }
+
+    private static readonly TimeSpan SettlePollInterval = TimeSpan.FromMilliseconds(8);
 
     private async Task<LeasedOutcome> PreviewOnceAsync(
         DevelopExportRequest developRequest,
@@ -288,7 +291,7 @@ public sealed partial class PreviewCoordinator
                 " " + width + "x" + height +
                 " settled=" + settled +
                 " rev=" + revision);
-            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            TimeSpan started = clock.Elapsed;
             result = await Task.Run(() => transientInputGamma && proof is null && !clippingOverlay
                 && exporter is NativeDevelopExporterAdapter native
                 ? native.PreviewBackground(developRequest, width, height, pixels, run)
@@ -306,7 +309,7 @@ public sealed partial class PreviewCoordinator
                 " fail=" + (result.FailureName ?? "") +
                 " w=" + result.ImageWidth +
                 " h=" + result.ImageHeight +
-                " ms=" + clock.ElapsedMilliseconds);
+                " ms=" + (long)(clock.Elapsed - started).TotalMilliseconds);
         }
         catch
         {

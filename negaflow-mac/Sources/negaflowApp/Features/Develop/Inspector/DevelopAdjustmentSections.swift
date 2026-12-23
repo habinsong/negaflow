@@ -1,33 +1,63 @@
 import SwiftUI
 import Chromabase
 
-struct DevelopAdjustmentSections: View {
-    @EnvironmentObject private var model: AppModel
-
-    let frame: ScanFrame
+/// 조정 구역이 화면에 보여 주는 값. 이것이 같으면 다시 계산하지 않는다.
+///
+/// 사진 객체는 현상 결과·썸네일·진행 상태가 바뀔 때도 알린다. 그때마다 슬라이더 수십 개를 다시
+/// 만들면 사진 한 장을 넘기는 동안 같은 패널을 열 번 넘게 계산한다. 바인딩은 읽는 시점의 값을
+/// 돌려주므로 비교에 쓸 수 없어, 만든 시점의 값을 따로 들고 있는다.
+struct DevelopAdjustmentDisplayState: Equatable {
+    let frameID: ObjectIdentifier
+    let params: DevelopParameters
     let expandedPanel: InspectorPanel?
     let isBWToningAvailable: Bool
-    let showNoiseReductionStrength: Bool
     let debugMetricsText: String?
+    let debugOverlayEnabled: Bool
+    let debugOverlayStage: DevelopDebugStage
+    let neutralPickerActive: Bool
+}
 
+/// 조정 구역이 값을 읽고 쓰는 통로.
+///
+/// 화면의 저장 속성으로 `Binding` 을 두면 SwiftUI 는 `==` 와 상관없이 매번 바뀐 것으로 본다. 한 겹
+/// 싸 두면 비교는 `DevelopAdjustmentDisplayState` 만으로 정해진다.
+struct DevelopAdjustmentBindings {
     let debugOverlayEnabled: Binding<Bool>
     let debugOverlayStage: Binding<DevelopDebugStage>
-    let focusedSlider: FocusState<InspectorSliderFocus?>.Binding
     let pointCurves: Binding<PointCurves>
     let colorMixer: Binding<ColorMixer>
     let colorGrading: Binding<ColorGrading>
     let bwToning: Binding<BWToning>
     let noiseReductionEnabled: Binding<Bool>
+}
+
+struct DevelopAdjustmentSections: View, Equatable {
+    @EnvironmentObject private var model: AppModel
+
+    let displayState: DevelopAdjustmentDisplayState
+    let frame: ScanFrame
+
+    let focusedSlider: FocusState<InspectorSliderFocus?>.Binding
+    let bindings: DevelopAdjustmentBindings
 
     let toneBinding: (WritableKeyPath<DevelopParameters, Double>) -> Binding<Double>
     let batchWBBinding: (WritableKeyPath<DevelopParameters, Double>) -> Binding<Double>
-    let neutralPickerActive: Bool
     let toggleNeutralPicker: () -> Void
     let resetWhiteBalance: () -> Void
     let calibrationBinding: (WritableKeyPath<CalibrationAdjust, Double>) -> Binding<Double>
     let toggle: (InspectorPanel) -> Void
     let reset: (InspectorPanel) -> Void
     let onAdjustmentChange: () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.displayState == rhs.displayState
+    }
+
+    private var expandedPanel: InspectorPanel? { displayState.expandedPanel }
+    private var isBWToningAvailable: Bool { displayState.isBWToningAvailable }
+    private var debugMetricsText: String? { displayState.debugMetricsText }
+    private var neutralPickerActive: Bool { displayState.neutralPickerActive }
+    private var showNoiseReductionStrength: Bool { displayState.params.noiseReduction > 1e-3 }
 
     var body: some View {
         basicToneSection
@@ -77,7 +107,7 @@ struct DevelopAdjustmentSections: View {
             InspectorSlider(model.text(AppLocalizedPhrase.darks), value: toneBinding(\.curveDarks), range: -1...1, focusID: .curveDarks, focusedSlider: focusedSlider)
             InspectorSlider(model.text(AppLocalizedPhrase.shadows), value: toneBinding(\.curveShadows), range: -1...1, focusID: .curveShadows, focusedSlider: focusedSlider)
             Divider().opacity(0.4).padding(.vertical, 2)
-            ToneCurveEditor(curves: pointCurves, onChange: onAdjustmentChange)
+            ToneCurveEditor(curves: bindings.pointCurves, onChange: onAdjustmentChange)
         }
     }
 
@@ -113,7 +143,7 @@ struct DevelopAdjustmentSections: View {
             toggle: { toggle(.colorMixer) },
             reset: { reset(.colorMixer) }
         ) {
-            ColorMixerSection(mixer: colorMixer, onChange: onAdjustmentChange)
+            ColorMixerSection(mixer: bindings.colorMixer, onChange: onAdjustmentChange)
         }
     }
 
@@ -125,7 +155,7 @@ struct DevelopAdjustmentSections: View {
             toggle: { toggle(.colorGrading) },
             reset: { reset(.colorGrading) }
         ) {
-            ColorGradingSection(grading: colorGrading, onChange: onAdjustmentChange)
+            ColorGradingSection(grading: bindings.colorGrading, onChange: onAdjustmentChange)
         }
     }
 
@@ -137,7 +167,7 @@ struct DevelopAdjustmentSections: View {
             toggle: { toggle(.bwToning) },
             reset: { reset(.bwToning) }
         ) {
-            BWToningSection(toning: bwToning, onChange: onAdjustmentChange)
+            BWToningSection(toning: bindings.bwToning, onChange: onAdjustmentChange)
         }
     }
 
@@ -178,7 +208,7 @@ struct DevelopAdjustmentSections: View {
             reset: { reset(.detail) }
         ) {
             InspectorRow(model.text(AppLocalizedPhrase.noiseReduction)) {
-                Toggle("", isOn: noiseReductionEnabled)
+                Toggle("", isOn: bindings.noiseReductionEnabled)
                     .labelsHidden()
                     .toggleStyle(.switch)
             }
@@ -207,18 +237,18 @@ struct DevelopAdjustmentSections: View {
             reset: nil
         ) {
             InspectorRow(model.text(AppLocalizedPhrase.debugOverlay)) {
-                Toggle("", isOn: debugOverlayEnabled)
+                Toggle("", isOn: bindings.debugOverlayEnabled)
                     .labelsHidden()
                     .toggleStyle(.switch)
             }
             InspectorRow(model.text(AppLocalizedPhrase.stage)) {
-                Picker(model.text(AppLocalizedPhrase.stage), selection: debugOverlayStage) {
+                Picker(model.text(AppLocalizedPhrase.stage), selection: bindings.debugOverlayStage) {
                     ForEach(DevelopDebugStage.allCases, id: \.self) { stage in
                         Text(stage.displayName).tag(stage)
                     }
                 }
                 .labelsHidden()
-                .disabled(!debugOverlayEnabled.wrappedValue)
+                .disabled(!displayState.debugOverlayEnabled)
             }
             if let debugMetricsText {
                 Text(debugMetricsText)

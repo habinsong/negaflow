@@ -7,8 +7,8 @@ extension AppModel {
         let url = frame.rawScanURL
         let requestedGamma = frame.params.inputGamma
         let mayPreparePreview = !frame.isPreviewScan && requestedGamma != .automatic
-        frame.inputGammaSupportChecked = false
-        frame.inputGammaSourceInfo = nil
+        frame.setIfChanged(\.inputGammaSupportChecked, false)
+        frame.setIfChanged(\.inputGammaSourceInfo, nil)
         frame.inputGammaPreviewSource = nil
         frame.inputGammaPreviewMeasurements.clear()
         // The selected render populates the source-info cache. Browsing an automatic
@@ -27,7 +27,7 @@ extension AppModel {
         switch result {
         case .success(let (info, previewSource)):
             frame.inputGammaSourceInfo = info
-            frame.inputGammaSourceError = info.manualError
+            frame.setIfChanged(\.inputGammaSourceError, info.manualError)
             if let previewSource, frame.params.inputGamma == requestedGamma,
                frame.inputGammaPreviewSource == nil {
                 frame.inputGammaPreviewSource = previewSource

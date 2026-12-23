@@ -433,9 +433,7 @@ extension AppModel {
             ) else {
                 return nil
             }
-            return cleanedRawContext.createCGImage(
-                ci, from: ci.extent, format: .RGBA16, colorSpace: linearColorSpace
-            )
+            return solidLinearRaw(ci)
         }
     }
 

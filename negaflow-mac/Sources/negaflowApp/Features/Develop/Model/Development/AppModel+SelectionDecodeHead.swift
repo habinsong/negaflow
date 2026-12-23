@@ -94,7 +94,7 @@ extension AppModel {
     func startSelectionDecodeHead() {
         selectionDecodeHead?.cancel()
         selectionDecodeHead = nil
-        guard activeWorkspaceModule == .develop, let frame = selectedFrame,
+        guard activeWorkspaceModule == .develop, let frame = selectedFrame, presentedFirstImage == nil,
               frame.isSourceAvailable, librarySourceAvailability(for: frame) != .offline,
               !frame.developedIsSettled, frame.initialThumbnailSeedTask == nil,
               selectedFrameNeedsDevelopment(frame),
@@ -124,9 +124,9 @@ extension AppModel {
     func selectionPreviewSessionKey(for frame: ScanFrame) -> SelectionDecodeHead.SessionKey? {
         let rendering = ImageLoader.RAWRendering.forDigitalSource(frame.params.isDigitalSource, filmType: frame.filmType)
         let cleaned = frame.identityMatchedCleanedRawDiskURL
-        let ext = frame.rawScanURL.pathExtension.lowercased()
-        guard cleaned != nil || ["tif", "tiff"].contains(ext)
-                || (ImageLoader.rawExtensions.contains(ext) && rendering != .cameraNativeNegative) else { return nil }
+        guard cleaned != nil || ImagePreviewSession.canShareDecode(frame.rawScanURL, rawRendering: rendering) else {
+            return nil
+        }
         return SelectionDecodeHead.SessionKey(
             url: cleaned ?? frame.rawScanURL,
             inputGamma: cleaned == nil ? frame.params.inputGamma : .automatic,

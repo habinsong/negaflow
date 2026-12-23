@@ -273,6 +273,37 @@ internal static class ScanSessionTests
                     == "OpticFilm8200i",
                 "scan_storage_layout_abbreviates_the_scanner");
 
+            // 사용자가 거둔 승인은 장치 목록을 곧바로 비우고, 다시 연 저장소에서도 풀려 있습니다.
+            InstalledScannerPlugin approvedPlugin = session.Plugins[0];
+            Check(session.Revoke(approvedPlugin), "scan_session_revokes_on_request");
+            Check(
+                session.State == ScanSessionState.NeedsApproval &&
+                session.Devices.Count == 0 && session.Capabilities is null,
+                "scan_session_revocation_drops_the_devices");
+            int detectsBeforeRevocation = gateway.DetectCalls;
+            session.RefreshDevicesAsync().GetAwaiter().GetResult();
+            Check(
+                gateway.DetectCalls == detectsBeforeRevocation,
+                "scan_session_never_asks_a_revoked_plugin");
+            Check(
+                new ScannerPluginTrustStore(Path.Combine(root, "trust.json"))
+                    .StateFor(approvedPlugin) == ScannerPluginApprovalState.Unapproved,
+                "scan_session_revocation_is_saved");
+            session.Approve(approvedPlugin);
+            session.RefreshDevicesAsync().GetAwaiter().GetResult();
+            Check(session.State == ScanSessionState.Ready, "scan_session_ready_after_reapproval");
+
+            // 저장하지 못한 취소는 취소가 아닙니다. 화면에서만 거두면 다음 실행에 되살아납니다.
+            string blockedStore = Path.Combine(root, "blocked-trust.json");
+            var blockedTrust = new ScannerPluginTrustStore(blockedStore);
+            blockedTrust.Approve(approvedPlugin);
+            Directory.CreateDirectory(blockedStore + ".tmp");
+            Check(
+                !blockedTrust.Revoke(approvedPlugin.Manifest.Id) &&
+                blockedTrust.LastWriteError is not null &&
+                blockedTrust.StateFor(approvedPlugin) == ScannerPluginApprovalState.Approved,
+                "scanner_trust_keeps_an_unsaved_revocation_approved");
+
             // 승인은 그때 본 바이트에만 붙습니다. 실행 파일이 바뀌면 승인이 풀립니다.
             File.WriteAllText(Path.Combine(pluginDirectory, "scanner.exe"), "different bytes");
             session.Refresh();

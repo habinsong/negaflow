@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Negaflow.Catalog;
 using Negaflow.Interop;
+using Negaflow.Shell.Develop;
 using Negaflow.Shell.Library;
 using static Negaflow.Shell.UnitTests.TestAssert;
 using static Negaflow.Shell.UnitTests.DevelopTestResults;
@@ -10,6 +11,70 @@ namespace Negaflow.Shell.UnitTests;
 
 internal static class DevelopPresetTransferTests
 {
+    /// <summary>
+    /// 함께 조절은 사진마다의 차이를 남기고, 선택 밖 사진은 건드리지 않으며, 되돌리기 한 번에
+    /// 전부 돌아와야 합니다. macOS RelativeAdjustmentTests 와 같은 값입니다.
+    /// </summary>
+    private static void VerifyRelativeAdjustment(LibraryHostService host, DevelopPanelState panel)
+    {
+        double Exposure(string id) => host.Frames.Single(frame => frame.Id == id).Tone.Exposure;
+        host.Undo(); // 붙여넣기 전의 서로 다른 값(-0.3, 0.2)으로 돌아간다.
+        panel.RefreshSelectedFrame();
+        JsonObject beforeFirst = host.FrameRecord("first")!;
+        JsonObject beforeSecond = host.FrameRecord("second")!;
+        JsonObject beforeSource = host.FrameRecord("source")!;
+
+        Check(panel.Tone.SelectionTargets.Count == 2, "relative_adjust_targets_the_selection");
+        foreach (double value in new[] { -0.32, -0.37, -0.4 })
+        {
+            Check(panel.Tone.AdjustSelection(RelativeAdjustmentKind.Exposure, value) == LibraryFrameError.None,
+                "relative_adjust_succeeds");
+        }
+        Check(Exposure("first") == -0.4 && Exposure("second") == 0.1,
+            "relative_adjust_keeps_the_differences");
+        Check(panel.Tone.Exposure == -0.4 &&
+              panel.Tone.RelativeValue(RelativeAdjustmentKind.Exposure) == -0.4,
+            "relative_adjust_refreshes_the_active_frame");
+        Check(JsonNode.DeepEquals(host.FrameRecord("source"), beforeSource),
+            "relative_adjust_leaves_other_photos_alone");
+        Check(host.Undo() is not null &&
+              JsonNode.DeepEquals(host.FrameRecord("first"), beforeFirst) &&
+              JsonNode.DeepEquals(host.FrameRecord("second"), beforeSecond),
+            "relative_adjust_drag_is_one_undo_step");
+        panel.RefreshSelectedFrame();
+
+        // 끄는 도중 끝에 닿았다 돌아오면 차이도 돌아와야 합니다.
+        _ = panel.Tone.AdjustSelection(RelativeAdjustmentKind.Exposure, 5.0);
+        Check(Exposure("first") == 5.0 && Exposure("second") == 5.0, "relative_adjust_clamps_at_the_limit");
+        _ = panel.Tone.AdjustSelection(RelativeAdjustmentKind.Exposure, 0.7);
+        Check(Exposure("first") == 0.7 && Exposure("second") == 1.2,
+            "relative_adjust_limit_does_not_lose_the_differences");
+
+        // 다른 값을 끌면 새 조작이고, 그 값만 바뀝니다.
+        _ = panel.Tone.AdjustSelection(RelativeAdjustmentKind.Warmth, 0.1);
+        Check(host.Frames.Single(frame => frame.Id == "second").ColorModel.Warmth == 0.1 &&
+              Exposure("second") == 1.2,
+            "relative_adjust_changes_only_its_own_value");
+        _ = host.Undo();
+        Check(host.Frames.Single(frame => frame.Id == "second").ColorModel.Warmth == 0.0 &&
+              Exposure("second") == 1.2,
+            "relative_adjust_another_value_is_another_undo_step");
+        panel.RefreshSelectedFrame();
+
+        // 끌던 중에 되돌리면 되돌린 값에서 다시 시작합니다.
+        _ = host.Undo();
+        panel.RefreshSelectedFrame();
+        _ = panel.Tone.AdjustSelection(RelativeAdjustmentKind.Exposure, -0.2);
+        Check(Exposure("first") == -0.2 && Exposure("second") == 0.3,
+            "relative_adjust_restarts_after_undo");
+        _ = host.Undo();
+        panel.RefreshSelectedFrame();
+        Check(JsonNode.DeepEquals(host.FrameRecord("first"), beforeFirst) &&
+              JsonNode.DeepEquals(host.FrameRecord("second"), beforeSecond),
+            "relative_adjust_undoes_back_to_the_start");
+        _ = panel.PasteDevelopSettings();
+    }
+
     public static void Run()
     {
         string root = Path.Combine(Path.GetTempPath(), "negaflow-preset-transfer-" + Guid.NewGuid().ToString("N"));
@@ -52,6 +117,8 @@ internal static class DevelopPresetTransferTests
             edits = 0;
             panel.PasteDevelopSettings();
             Check(edits == 0 && JsonNode.DeepEquals(once, host.FrameRecord("first")), "repeated_paste_is_a_noop");
+
+            VerifyRelativeAdjustment(host, panel);
 
             panel.OpenUserPresets(Path.Combine(root, "presets.json"));
             panel.Select("source");

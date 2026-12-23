@@ -8,17 +8,19 @@
 
 `negaflow-mac` の Swift、Python、シェルの連携は、negaflow のために書いたものです。
 
-ネガのカメラ RAW のデコードには、固定した LibRaw のリビジョンを CDDL-1.0 でビルドして使い、macOS では差し替え可能な `libraw.dylib`、Windows では `libraw.dll`（Microsoft の `vcomp140.dll` を含む）を使います。両プラットフォームとも同じ3つの並列パッチを当てます。
+ネガのカメラ RAW のデコードには、固定した LibRaw のリビジョンを CDDL-1.0 でビルドして使い、macOS では差し替え可能な `libraw.dylib`、Windows では `libraw.dll`（Microsoft の `vcomp140.dll` を含む）を使います。両プラットフォームとも、速度と出力の再現性のために同じ5つのパッチを当てます。
 
-- [`xtrans-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/xtrans-parallel-rows.patch): `src/demosaic/xtrans_demosaic.cpp` で、Fuji X-Trans のタイルを順番どおりに処理し、タイル内の行を並列に処理し、互いに触れない行のまとまりごとに緑の境界パスを実行します
+- [`xtrans-parallel-tiles.patch`](../../../negaflow-mac/scripts/libraw/xtrans-parallel-tiles.patch): `src/demosaic/xtrans_demosaic.cpp` で、1つのスレッドが Fuji X-Trans のタイル1枚を最初から最後まで処理し、互いに触れない行のまとまりごとに緑の境界パスを実行します
+- [`ahd-parallel-tiles.patch`](../../../negaflow-mac/scripts/libraw/ahd-parallel-tiles.patch): `libraw/libraw_const.h` と `src/demosaic/ahd_demosaic.cpp` で、Bayer のタイルを128ピクセルに縮め、1枚ずつスレッドに割り当てます
+- [`half-size-row-pairs.patch`](../../../negaflow-mac/scripts/libraw/half-size-row-pairs.patch): `src/preprocessing/raw2image.cpp` で、半分のサイズの出力1行を作るセンサーの2行を同じスレッドに置き、X-Trans のプレビューが実行のたびに同じになるようにします
 - [`mem-image-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/mem-image-parallel-rows.patch): `src/postprocessing/mem_image.cpp` で、出力ビットマップの行を並列にコピーします
 - [`raw-decoders-parallel.patch`](../../../negaflow-mac/scripts/libraw/raw-decoders-parallel.patch): `src/decoders/decoders_dcraw.cpp` で、通常のロスレス JPEG(CR2)と Nikon NEF のデータを並列のハフマンデコーダーに渡し、Sony ARW2 の行を並列にデコードします
 
 パッチを当てたビルドは、試験した RAW ファイルで、パッチなしの直列ビルドと同じ結果になります。
 
-macOS では、LLVM OpenMP(libomp 20.1.8、Apache License v2.0 with LLVM Exceptions)をライブラリに静的にリンクします。アプリには、ソースアーカイブ、パッチ、ビルドスクリプト、著作権とライセンスのファイルが `Contents/Resources/licenses/libraw/` に入っています。`native-preview-bridge.cpp`(Negaflow contributors、CDDL-1.0)には、ピクセル単位の3つのループを並列に動かしながら出力がバイト単位で同一になる LibRaw のサブクラスと、デコーダーのパッチが呼ぶ並列ハフマンデコーダーがあります。LibRaw のソースは Apache のソースツリーに混ぜません。
+macOS では、LLVM OpenMP(libomp 20.1.8、Apache License v2.0 with LLVM Exceptions)をライブラリに静的にリンクします。アプリには、ソースアーカイブ、パッチ、ビルドスクリプト、著作権とライセンスのファイルが `Contents/Resources/licenses/libraw/` に入っています。`native-preview-bridge.cpp`(Negaflow contributors、CDDL-1.0)には、ピクセル単位の3つのループを並列に動かす LibRaw のサブクラスと、デコーダーのパッチが呼ぶ並列ハフマンデコーダーがあります。LibRaw のソースは Apache のソースツリーに混ぜません。
 
-Windows も同じ上流のリビジョンと共通の3つのパッチを使い、さらに `Makefile.msvc` に `native-preview-bridge-msvc.patch` を当てます。Microsoft のオプションの WIC Raw Image Extension が入っていないときは、ネガではない通常のカメラ RAW のフォールバックにも `libraw.dll` を使います。Windows の `native-preview-bridge.cpp`(CDDL-1.0)は、リニア DNG 向けの Windows 専用の関数を加え、そのほかの構成要素は [`negaflow-windows/THIRD-PARTY-NOTICES.md`](../../../negaflow-windows/THIRD-PARTY-NOTICES.md) に記録しています。テスト専用の `CameraNativeRaw.dng` は raw.pixls.us の2204番のエントリーにある CC0-1.0 の資料で、隣にある出どころの JSON で特定でき、アプリからは除外します。補足の告知ファイルがなければ、ビルドとパッケージングの段階は警告して続行し、上流のライセンスファイルと対応するソースは含めたままにします。
+Windows も同じ上流のリビジョンと共通のパッチを使い、さらに `Makefile.msvc` に `native-preview-bridge-msvc.patch` を当てます。Microsoft のオプションの WIC Raw Image Extension が入っていないときは、ネガではない通常のカメラ RAW のフォールバックにも `libraw.dll` を使います。Windows の `native-preview-bridge.cpp`(CDDL-1.0)は、リニア DNG 向けの Windows 専用の関数を加え、そのほかの構成要素は [`negaflow-windows/THIRD-PARTY-NOTICES.md`](../../../negaflow-windows/THIRD-PARTY-NOTICES.md) に記録しています。テスト専用の `CameraNativeRaw.dng` は raw.pixls.us の2204番のエントリーにある CC0-1.0 の資料で、隣にある出どころの JSON で特定でき、アプリからは除外します。補足の告知ファイルがなければ、ビルドとパッケージングの段階は警告して続行し、上流のライセンスファイルと対応するソースは含めたままにします。
 
 フィルムの反転には、濃度、トウ、直線部、ショルダーという公表された感光測定の考え方を使います。カーブと係数は、第三者のプログラムの式や定数ではなく、negaflow の4つの測光アンカーから出したものです。式と導出は[ネガ反転応答](../reference/PRINT_RESPONSE.md)にあります。
 

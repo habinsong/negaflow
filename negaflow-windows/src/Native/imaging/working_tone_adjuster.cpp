@@ -11,7 +11,7 @@ namespace {
 
 
 void discard_pixels(WorkingImage& image) noexcept {
-    std::vector<negaflow::core::Rgba32F>{}.swap(image.pixels);
+    negaflow::core::PixelBuffer{}.swap(image.pixels);
 }
 
 [[nodiscard]] bool finite_in_range(

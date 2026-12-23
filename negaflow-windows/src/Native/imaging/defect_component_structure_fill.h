@@ -16,7 +16,7 @@ namespace negaflow::imaging::defect_component_repair_detail {
 // 손상 화소 하나를 이웃 평균으로 채웁니다. 반경 안에 성한 화소가 하나도 없으면 답하지
 // 않습니다.
 [[nodiscard]] std::optional<FillColor> neighborhood_fill(
-    const std::vector<negaflow::core::Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     int width,
     int height,
@@ -33,7 +33,7 @@ namespace negaflow::imaging::defect_component_repair_detail {
 
 // 채운 색을 0…1 로 자르고 씁니다. 알파는 건드리지 않습니다.
 void write_fill(
-    std::vector<negaflow::core::Rgba32F>& destination,
+    negaflow::core::PixelBuffer& destination,
     int pixel,
     FillColor fill) noexcept;
 
@@ -43,7 +43,7 @@ void write_fill(
 // 정의합니다 - 호출부가 자기 방향표로 실체화합니다.
 template <std::size_t DirectionCount>
 [[nodiscard]] std::optional<FillColor> directional_fill(
-    const std::vector<negaflow::core::Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const std::vector<std::uint8_t>* const structure_damaged,
     const int width,

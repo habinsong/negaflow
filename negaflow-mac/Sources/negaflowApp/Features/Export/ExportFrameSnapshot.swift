@@ -61,6 +61,36 @@ struct ExportFrameSnapshot: @unchecked Sendable {
     var watermarkReference: CGImage?
 }
 
+extension ExportFrameSnapshot {
+    /// 화면의 정착 패스와 같은 입력·같은 베이스 조건. 베이스를 아직 재지 않은 사진에만 쓴다.
+    var settledDevelopSnapshot: DevelopFrameSnapshot {
+        var settled = params
+        settled.filmType = filmType
+        settled.baseEstimationMode = baseMode
+        settled.manualBaseRGB = manualBaseRGB
+        return DevelopFrameSnapshot(
+            rawScanURL: rawScanURL,
+            sourceKind: sourceKind,
+            preloadedRaw: preloadedRaw,
+            cleanedRawURL: cleanedRawURL,
+            filmType: filmType,
+            params: settled,
+            preset: nil,
+            imageTransform: params.imageTransform,
+            cachedBase: nil,
+            baseKey: FilmBaseCacheKey(
+                filmType: filmType, mode: baseMode, manualBaseRGB: manualBaseRGB,
+                filmStockDminID: params.filmStockDminID, lightSourceProfileID: params.lightSourceProfileID,
+                imageTransform: params.imageTransform),
+            needsRawPreview: false, needsNeutralPreview: false, needsDebugPreviews: false,
+            needsThumbnail: false,
+            cleanedRawFrameID: cleanedRawFrameID,
+            cleanedRawIdentity: cleanedRawIdentity,
+            requiresCleanedRaw: requiresCleanedRaw
+        )
+    }
+}
+
 struct ExportFrameResult: @unchecked Sendable {
     let commitTransactionID: UUID
     let base: FilmBase?

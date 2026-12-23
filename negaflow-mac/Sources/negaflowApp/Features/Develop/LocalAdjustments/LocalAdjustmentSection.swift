@@ -213,6 +213,7 @@ struct LocalAdjustmentSection: View {
         HStack(spacing: 8) {
             Text(title).font(.caption).frame(width: 52, alignment: .leading)
             Slider(value: value, in: range, onEditingChanged: onEditingChanged)
+                .accessibilityLabel(title)
             Text(String(format: "%.0f", value.wrappedValue * 100))
                 .font(.caption2.monospacedDigit())
                 .frame(width: 28, alignment: .trailing)

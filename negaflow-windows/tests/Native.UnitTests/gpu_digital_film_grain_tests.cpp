@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_digital_film_grain.h"
 #include "negaflow/gpu/gpu_working_image.h"
@@ -52,8 +53,8 @@ constexpr float tolerance = 1.0e-5F;
 constexpr std::uint32_t width = 1024U;
 constexpr std::uint32_t height = 96U;
 
-[[nodiscard]] std::vector<Rgba32F> make_pattern() {
-    std::vector<Rgba32F> pixels(static_cast<std::size_t>(width) * height);
+[[nodiscard]] negaflow::core::PixelBuffer make_pattern() {
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height, negaflow::core::Rgba32F{});
     for (std::uint32_t y = 0U; y < height; ++y) {
         for (std::uint32_t x = 0U; x < width; ++x) {
             const std::uint32_t seed = (x * 73856093U) ^ (y * 19349663U);
@@ -72,7 +73,7 @@ constexpr std::uint32_t height = 96U;
     return pixels;
 }
 
-[[nodiscard]] WorkingImage make_working_image(const std::vector<Rgba32F>& pixels) {
+[[nodiscard]] WorkingImage make_working_image(const negaflow::core::PixelBuffer& pixels) {
     WorkingImage image{};
     image.width = width;
     image.height = height;
@@ -82,9 +83,9 @@ constexpr std::uint32_t height = 96U;
 }
 
 // GPU 한 번 돌리고 결과를 돌려줍니다. 실패하면 비어 있습니다.
-[[nodiscard]] std::vector<Rgba32F> run_gpu(
+[[nodiscard]] negaflow::core::PixelBuffer run_gpu(
     const GpuDevice& device,
-    const std::vector<Rgba32F>& pixels,
+    const negaflow::core::PixelBuffer& pixels,
     const GpuDigitalFilmGrain::Parameters& parameters) {
     GpuDigitalFilmGrain kernel{};
     if (GpuDigitalFilmGrain::create(device, kernel) != GpuKernelStatus::ok) {
@@ -103,7 +104,7 @@ constexpr std::uint32_t height = 96U;
         expect(false, "grain dispatch must succeed");
         return {};
     }
-    std::vector<Rgba32F> output(pixels.size());
+    negaflow::core::PixelBuffer output(pixels.size(), negaflow::core::Rgba32F{});
     if (destination.download(device, output.data(), width) != GpuImageStatus::ok) {
         expect(false, "grain download must succeed");
         return {};
@@ -113,8 +114,8 @@ constexpr std::uint32_t height = 96U;
 
 // 두 결과의 최대 오차. 알파까지 봅니다 — 커널이 알파를 건드리면 여기서 걸립니다.
 [[nodiscard]] float max_delta(
-    const std::vector<Rgba32F>& left,
-    const std::vector<Rgba32F>& right) {
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) {
     float worst = 0.0F;
     for (std::size_t index = 0U; index < left.size(); ++index) {
         worst = std::max(worst, std::abs(left[index].red - right[index].red));
@@ -130,7 +131,7 @@ void grain_matches_cpu(
     const char* const label,
     const DigitalFilmGrainProfile& profile,
     const float expected_tolerance) {
-    const std::vector<Rgba32F> pixels = make_pattern();
+    const negaflow::core::PixelBuffer pixels = make_pattern();
     constexpr double strength = 0.85;
 
     auto cpu = negaflow::imaging::apply_digital_film_grain_material(
@@ -143,7 +144,7 @@ void grain_matches_cpu(
     const GpuDigitalFilmGrain::Parameters parameters =
         GpuDigitalFilmGrain::resolve(profile, strength);
     expect(parameters.applied, "GPU resolve must agree that grain applies");
-    const std::vector<Rgba32F> gpu = run_gpu(device, pixels, parameters);
+    const negaflow::core::PixelBuffer gpu = run_gpu(device, pixels, parameters);
     if (gpu.empty()) {
         return;
     }
@@ -162,7 +163,7 @@ void grain_matches_cpu(
 // 밀도 응답뿐입니다. 밝기를 정확히 0.18 로 두면 밀도가 0 이라 응답이 노이즈에만
 // 의존하고, CPU 와 **같은 초월함수 입력**을 받습니다.
 void hash_field_matches_cpu_exactly(const GpuDevice& device, const char* const label) {
-    std::vector<Rgba32F> pixels(static_cast<std::size_t>(width) * height);
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height, negaflow::core::Rgba32F{});
     for (Rgba32F& pixel : pixels) {
         pixel = Rgba32F{0.18F, 0.18F, 0.18F, 1.0F};
     }
@@ -175,7 +176,7 @@ void hash_field_matches_cpu_exactly(const GpuDevice& device, const char* const l
         cpu.status == negaflow::imaging::DigitalFilmGrainStatus::ok,
         "CPU hash-only grain must succeed");
 
-    const std::vector<Rgba32F> gpu =
+    const negaflow::core::PixelBuffer gpu =
         run_gpu(device, pixels, GpuDigitalFilmGrain::resolve(profile, strength));
     if (gpu.empty()) {
         return;
@@ -196,12 +197,12 @@ void hash_field_matches_cpu_exactly(const GpuDevice& device, const char* const l
 // 진폭을 켜면 밀도 변화의 평균이 0 근처여야 합니다 — DC 바이어스가 있으면
 // 그레인을 켤 때마다 이미지가 밝아지거나 어두워집니다.
 void grain_has_no_dc_bias(const GpuDevice& device, const char* const label) {
-    std::vector<Rgba32F> pixels(static_cast<std::size_t>(width) * height);
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height, negaflow::core::Rgba32F{});
     for (Rgba32F& pixel : pixels) {
         pixel = Rgba32F{0.18F, 0.18F, 0.18F, 1.0F};
     }
     const DigitalFilmGrainProfile profile{0.30, 1.0, 1.15};
-    const std::vector<Rgba32F> gpu =
+    const negaflow::core::PixelBuffer gpu =
         run_gpu(device, pixels, GpuDigitalFilmGrain::resolve(profile, 1.0));
     if (gpu.empty()) {
         return;

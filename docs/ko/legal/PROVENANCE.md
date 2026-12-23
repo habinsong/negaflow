@@ -8,9 +8,11 @@
 
 `negaflow-mac`의 Swift와 Python, 셸 연동 코드는 negaflow를 위해 직접 작성했습니다.
 
-네거티브 카메라 RAW 디코딩에는 고정된 LibRaw 리비전을 CDDL-1.0으로 빌드하며, macOS에서는 교체 가능한 `libraw.dylib`, Windows에서는 `libraw.dll`(Microsoft `vcomp140.dll` 포함)을 사용합니다. 양쪽 플랫폼에 똑같은 병렬 패치 세 개가 들어갑니다.
+네거티브 카메라 RAW 디코딩에는 고정된 LibRaw 리비전을 CDDL-1.0으로 빌드하며, macOS에서는 교체 가능한 `libraw.dylib`, Windows에서는 `libraw.dll`(Microsoft `vcomp140.dll` 포함)을 사용합니다. 양쪽 플랫폼에 속도와 출력 재현성을 위한 똑같은 패치 다섯 개가 들어갑니다.
 
-- [`xtrans-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/xtrans-parallel-rows.patch): `src/demosaic/xtrans_demosaic.cpp`에서 Fuji X-Trans 타일을 순서대로 처리하면서 타일 안의 행을 병렬로 계산하고 서로 겹치지 않는 행 그룹 단위로 초록 경계 패스를 수행합니다
+- [`xtrans-parallel-tiles.patch`](../../../negaflow-mac/scripts/libraw/xtrans-parallel-tiles.patch): `src/demosaic/xtrans_demosaic.cpp`에서 스레드 하나가 Fuji X-Trans 타일 하나를 처음부터 끝까지 맡고 서로 겹치지 않는 행 그룹 단위로 초록 경계 패스를 수행합니다
+- [`ahd-parallel-tiles.patch`](../../../negaflow-mac/scripts/libraw/ahd-parallel-tiles.patch): `libraw/libraw_const.h`와 `src/demosaic/ahd_demosaic.cpp`에서 Bayer 타일을 128픽셀로 줄여 하나씩 스레드에 나눠 줍니다
+- [`half-size-row-pairs.patch`](../../../negaflow-mac/scripts/libraw/half-size-row-pairs.patch): `src/preprocessing/raw2image.cpp`에서 반 크기 출력 한 행을 만드는 센서의 두 행을 같은 스레드에 두어 X-Trans 프리뷰가 실행할 때마다 똑같이 나오게 합니다
 - [`mem-image-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/mem-image-parallel-rows.patch): `src/postprocessing/mem_image.cpp`에서 출력 비트맵 행을 병렬로 복사합니다
 - [`raw-decoders-parallel.patch`](../../../negaflow-mac/scripts/libraw/raw-decoders-parallel.patch): `src/decoders/decoders_dcraw.cpp`에서 일반 무손실 JPEG(CR2)와 Nikon NEF 데이터를 병렬 허프만 디코더에 넘기고 Sony ARW2 행을 병렬로 디코딩합니다
 
@@ -18,9 +20,9 @@
 
 macOS에서는 LLVM OpenMP(libomp 20.1.8, Apache License v2.0 with LLVM Exceptions)를 라이브러리에 정적으로 링크하며 앱 번들의 `Contents/Resources/licenses/libraw/` 안에 소스 아카이브와 패치, 빌드 스크립트와 저작권 라이선스 파일을 함께 넣습니다.
 
-`native-preview-bridge.cpp`(Negaflow contributors, CDDL-1.0)는 픽셀 단위 반복 세 개를 병렬로 실행하면서 출력이 바이트 단위로 일치하는 LibRaw 하위 클래스와 디코더 패치용 병렬 허프만 디코더를 제공하며 LibRaw 소스는 Apache 소스 트리와 분리해 관리합니다.
+`native-preview-bridge.cpp`(Negaflow contributors, CDDL-1.0)는 픽셀 단위 반복 세 개를 병렬로 실행하는 LibRaw 하위 클래스와 디코더 패치용 병렬 허프만 디코더를 제공하며 LibRaw 소스는 Apache 소스 트리와 분리해 관리합니다.
 
-Windows도 똑같은 업스트림 리비전과 공통 패치 세 개를 따르며 `Makefile.msvc`에 `native-preview-bridge-msvc.patch`를 추가로 거칩니다. Microsoft의 선택적 WIC Raw Image Extension이 없을 때는 비네거티브 카메라 RAW의 대체 경로로도 `libraw.dll`을 호출합니다.
+Windows도 똑같은 업스트림 리비전과 공통 패치를 따르며 `Makefile.msvc`에 `native-preview-bridge-msvc.patch`를 추가로 거칩니다. Microsoft의 선택적 WIC Raw Image Extension이 없을 때는 비네거티브 카메라 RAW의 대체 경로로도 `libraw.dll`을 호출합니다.
 
 Windows의 `native-preview-bridge.cpp`(CDDL-1.0)는 선형 DNG용 Windows 전용 함수를 포함하고 그 밖의 구성 요소는 [`negaflow-windows/THIRD-PARTY-NOTICES.md`](../../../negaflow-windows/THIRD-PARTY-NOTICES.md)에 있습니다.
 

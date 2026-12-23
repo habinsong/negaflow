@@ -28,7 +28,8 @@ public sealed record ScannerPluginProcessLimits(
     TimeSpan WallTimeout,
     int MaximumStandardOutputBytes,
     int MaximumStandardErrorBytes,
-    int MaximumStandardOutputLineBytes)
+    int MaximumStandardOutputLineBytes,
+    TimeSpan CancelGrace = default)
 {
     public static ScannerPluginProcessLimits ForOperation(string operation) => operation switch
     {
@@ -36,9 +37,14 @@ public sealed record ScannerPluginProcessLimits(
         // 끝났습니다(가장 느린 것이 0.43 초). 90 초는 장치가 물렸을 때 그 시간 내내 "스캐너를
         // 찾는 중" 만 띄우고 사용자가 할 수 있는 일이 없게 만들었을 뿐입니다. 가장 느린 성공의
         // 서른 배를 주고, 그 안에 답이 없으면 물린 것으로 보고 사유를 진단에 남깁니다.
-        "detect" => new(TimeSpan.FromSeconds(15), 4 * 1024 * 1024, 512 * 1024, 256 * 1024),
-        "capabilities" => new(TimeSpan.FromSeconds(180), 4 * 1024 * 1024, 512 * 1024, 256 * 1024),
-        "scan" => new(TimeSpan.FromHours(2), 8 * 1024 * 1024, 512 * 1024, 256 * 1024),
+        // 마지막 값은 정상 취소를 청한 뒤 강제로 내리기까지의 유예입니다. 스캔은 플러그인이
+        // scanimage 에 주는 15 초보다 길어야 합니다.
+        "detect" => new(
+            TimeSpan.FromSeconds(15), 4 * 1024 * 1024, 512 * 1024, 256 * 1024, TimeSpan.FromSeconds(3)),
+        "capabilities" => new(
+            TimeSpan.FromSeconds(180), 4 * 1024 * 1024, 512 * 1024, 256 * 1024, TimeSpan.FromSeconds(3)),
+        "scan" => new(
+            TimeSpan.FromHours(2), 8 * 1024 * 1024, 512 * 1024, 256 * 1024, TimeSpan.FromSeconds(20)),
         _ => throw new ArgumentOutOfRangeException(nameof(operation)),
     };
 }
@@ -122,6 +128,11 @@ public static class ScannerPluginProcessHost
             startInfo.ArgumentList.Add(argument);
         }
 
+        using var cancelChannel = new ScannerPluginCancelChannel();
+        startInfo.Environment[ScannerPluginCancelChannel.VariableName] = cancelChannel.Name;
+        // 적외선 패스만 실패하면 컬러 결과를 `infraredFailure` 와 함께 받겠다는 뜻입니다.
+        startInfo.Environment["NEGAFLOW_ACCEPT_IR_FAILURE"] = "1";
+
         using Process process = new() { StartInfo = startInfo, EnableRaisingEvents = true };
         try
         {
@@ -149,16 +160,30 @@ public static class ScannerPluginProcessHost
             return new(ScannerPluginProcessStatus.LaunchFailed, null, [], string.Empty);
         }
 
+        // 취소·시간 초과 뒤에도 유예 동안은 출력을 계속 비웁니다. 파이프가 차면 플러그인이
+        // 정리를 끝내지 못합니다. 그 사이에 온 진행률은 듣는 쪽에 넘기지 않습니다.
+        using var readers = new CancellationTokenSource();
+        using CancellationTokenRegistration drainLimit = cancelled.Token.Register(
+            () => readers.CancelAfter(effectiveLimits.CancelGrace + TimeSpan.FromSeconds(5)));
+        Action<string>? forwardLine = onStandardOutputLine is null
+            ? null
+            : line =>
+            {
+                if (!cancelled.IsCancellationRequested)
+                {
+                    onStandardOutputLine(line);
+                }
+            };
         Task<StandardOutput> outputTask = ReadStandardOutputAsync(
             process.StandardOutput,
             effectiveLimits.MaximumStandardOutputBytes,
             effectiveLimits.MaximumStandardOutputLineBytes,
-            cancelled.Token,
-            onStandardOutputLine);
+            readers.Token,
+            forwardLine);
         Task<string> errorTask = ReadBoundedTextAsync(
             process.StandardError,
             effectiveLimits.MaximumStandardErrorBytes,
-            cancelled.Token);
+            readers.Token);
         try
         {
             if (standardInput is not null)
@@ -202,13 +227,13 @@ public static class ScannerPluginProcessHost
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
-            StopProcessTree(process);
+            await StopAsync(process, cancelChannel, effectiveLimits.CancelGrace);
             await DrainAfterStopAsync(outputTask, errorTask);
             return new(ScannerPluginProcessStatus.TimedOut, ExitCode(process), [], string.Empty);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            StopProcessTree(process);
+            await StopAsync(process, cancelChannel, effectiveLimits.CancelGrace);
             await DrainAfterStopAsync(outputTask, errorTask);
             return new(ScannerPluginProcessStatus.Cancelled, ExitCode(process), [], string.Empty);
         }
@@ -328,6 +353,35 @@ public static class ScannerPluginProcessHost
     }
 
     /// <summary>
+    /// 정상 취소를 먼저 청하고, 유예 안에 끝나지 않으면 프로세스 나무를 내립니다.
+    /// </summary>
+    /// <remarks>
+    /// 강제 종료는 <c>sane_cancel()</c> 을 부르지 않으므로 취소 뒤 스캐너가 물릴 수 있습니다.
+    /// 통로(<see cref="ScannerPluginCancelChannel"/>)를 받을 준비를 알린 플러그인은 그 전에 스스로
+    /// 정리합니다.
+    /// </remarks>
+    private static async Task StopAsync(
+        Process process,
+        ScannerPluginCancelChannel cancelChannel,
+        TimeSpan grace)
+    {
+        if (grace > TimeSpan.Zero && ExitCode(process) is null && cancelChannel.TryRequest())
+        {
+            using var limit = new CancellationTokenSource(grace);
+            try
+            {
+                await process.WaitForExitAsync(limit.Token);
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                ScannerDiagnosticsLog.Write("the plugin did not stop within the cancel grace");
+            }
+        }
+        StopProcessTree(process);
+    }
+
+    /// <summary>
     /// 플러그인 프로세스 나무를 내립니다.
     /// </summary>
     /// <remarks>
@@ -336,11 +390,7 @@ public static class ScannerPluginProcessHost
     /// 그러려면 플러그인이 만들어 둔 콘솔에 우리도 잠시 붙어야 하는데, 그 콘솔로 보낸 신호는
     /// 붙어 있는 <b>모두</b>에게 갑니다 - 앱 자신을 포함해서. 처리기를 달아 삼키게 해도 실기에서
     /// 앱이 그대로 꺼졌습니다(두 번 확인). 하네스에서는 삼켜졌으므로 앱 안에서만 다른 조건이
-    /// 있다는 뜻이고, 그것을 모른 채 다시 넣으면 사용자의 스캔과 스캐너를 또 죽입니다.
-    ///
-    /// 강제 종료는 <c>sane_cancel()</c> 을 부르지 않으므로 취소 뒤 스캐너가 물릴 수 있습니다.
-    /// 그것은 여전히 고쳐야 할 일이지만, <b>앱이 꺼지는 것보다는 낫습니다.</b> 다시 손대려면
-    /// 앱 밖에서 같은 조건을 재현해 원인을 먼저 밝혀야 합니다.
+    /// 있다는 뜻입니다. 정상 취소는 <see cref="StopAsync"/> 의 이벤트 통로로만 청합니다.
     /// </remarks>
     private static void StopProcessTree(Process process)
     {

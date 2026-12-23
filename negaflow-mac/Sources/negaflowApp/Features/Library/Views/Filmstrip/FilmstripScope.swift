@@ -31,8 +31,9 @@ enum FilmstripScope: String, CaseIterable, Identifiable {
         case .all:
             return frames
         case .folder:
-            let path = Self.folderPath(of: reference)
-            return frames.filter { Self.folderPath(of: $0) == path }
+            var folders = SourceFolderPathResolver()
+            let path = folders.path(for: reference)
+            return frames.filter { folders.path(for: $0) == path }
         case .process:
             let process = Self.process(of: reference)
             return frames.filter { Self.process(of: $0) == process }
@@ -40,11 +41,6 @@ enum FilmstripScope: String, CaseIterable, Identifiable {
             let target = reference.params.developTarget
             return frames.filter { $0.params.developTarget == target }
         }
-    }
-
-    @MainActor
-    private static func folderPath(of frame: ScanFrame) -> String {
-        LibraryPresentation.normalizedFolderPath(LibraryPresentation.folderURL(for: frame))
     }
 
     @MainActor

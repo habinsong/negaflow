@@ -106,6 +106,7 @@ struct TransformSection: View {
                 )
             }
             ResettableSlider(value: binding, in: range, resetValue: neutral)
+                .accessibilityLabel(model.text(title))
         }
     }
 

@@ -71,6 +71,7 @@
                     <TextBlock x:Name="BwToningModeLabel" VerticalAlignment="Center" FontSize="12" />
                     <ComboBox
                         x:Name="BwToningModeSelector"
+                        AutomationProperties.LabeledBy="{Binding ElementName=BwToningModeLabel}"
                         Grid.Column="1"
                         MinWidth="128"
                         AutomationProperties.AutomationId="negaflow.develop.bw-toning.mode"

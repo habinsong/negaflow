@@ -20,7 +20,7 @@ using negaflow::core::Rgba32F;
 using negaflow::imaging::WorkingImage;
 
 void discard_pixels(WorkingImage& image) noexcept {
-    std::vector<Rgba32F>{}.swap(image.pixels);
+    negaflow::core::PixelBuffer{}.swap(image.pixels);
 }
 
 [[nodiscard]] bool valid_image_layout(const WorkingImage& image) noexcept {

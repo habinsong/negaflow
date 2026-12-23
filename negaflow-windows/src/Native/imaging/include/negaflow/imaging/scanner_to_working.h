@@ -3,6 +3,7 @@
 #include "negaflow/color/icc_profile.h"
 #include "negaflow/color/input_gamma_profile.h"
 #include "negaflow/core/pixel.h"
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imageio/decoded_image.h"
 
 #include "negaflow/core/machine_memory.h"
@@ -54,7 +55,8 @@ struct WorkingImage final {
     std::uint32_t width{0};
     std::uint32_t height{0};
     std::uint32_t stride_pixels{0};
-    std::vector<negaflow::core::Rgba32F> pixels{};
+    // `resize` 는 새 화소를 0 으로 채우지 않습니다(`pixel_buffer.h`).
+    negaflow::core::PixelBuffer pixels{};
     std::optional<negaflow::imageio::CameraToWorkingMatrix> camera_to_working{};
 };
 

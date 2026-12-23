@@ -274,6 +274,7 @@ struct ExportSection: View {
             LabeledContent(exportEncodingText(.jpegQuality)) {
                 HStack(spacing: 8) {
                     Slider(value: $model.quickExportJPEGQuality, in: 0...1, step: 0.01)
+                        .accessibilityLabel(exportEncodingText(.jpegQuality))
                     Text(verbatim: "\(Int((model.quickExportJPEGQuality * 100).rounded()))%")
                         .monospacedDigit()
                         .frame(width: 40, alignment: .trailing)

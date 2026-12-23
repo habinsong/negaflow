@@ -165,6 +165,7 @@ extension LibraryWorkspaceView {
     ) -> some View {
         FrameStripItemView(
             frame: frame,
+            context: FrameCardContext(model: model, frame: frame, orderedFrameIDs: orderedFrameIDs),
             isSelected: model.isFrameSelected(frame),
             itemSize: cardSize,
             presentationPolicy: .developedWhenAvailable,
@@ -177,6 +178,7 @@ extension LibraryWorkspaceView {
                 model.selectFrame(frame, orderedFrameIDs: orderedFrameIDs)
             }
         )
+        .equatable()
         .librarySourceDraggable(count: model.contextActionFrameCount(for: frame)) {
             LibrarySourceDragItem(
                 frameIDs: model.framesForContextAction(

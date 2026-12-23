@@ -1,3 +1,4 @@
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/digital_film_grain.h"
 #include "negaflow/imaging/digital_halation.h"
 #include "negaflow/imaging/digital_film_color_preset.h"
@@ -154,8 +155,8 @@ void expect(const bool condition, const char* const message) {
 }
 
 [[nodiscard]] bool same_pixels(
-    const std::vector<negaflow::core::Rgba32F>& left,
-    const std::vector<negaflow::core::Rgba32F>& right) noexcept {
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) noexcept {
     return left.size() == right.size() &&
            std::memcmp(
                left.data(), right.data(),

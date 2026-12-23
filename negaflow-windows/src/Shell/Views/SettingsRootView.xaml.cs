@@ -414,6 +414,7 @@ public sealed partial class SettingsRootView : UserControl
         _ = args;
         Negaflow.Shell.Services.DisplayColorManagement.Changed -= OnDisplayColorChanged;
         AppResources.LanguageChanged -= OnLanguageResourcesChanged;
+        DetachScannerSession();
         if (workspaceState is not null)
         {
             workspaceState.Changed -= OnStateChanged;

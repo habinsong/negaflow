@@ -23,6 +23,7 @@ extension AppModel {
         cancelNeighborCameraRAWPrefetch()
         // 인스펙터의 모든 조정이 여기로 모인다 — 되돌리기 기록도 여기 한 곳에서 남긴다.
         recordFrameEditIfChanged(frame)
+        developController.noteEdit()
         developController.requestDevelop(frame) { [weak self] frame in
             await self?.developFrame(frame)
         }
@@ -89,6 +90,7 @@ extension AppModel {
            frame.identityMatchedCleanedRawImage == nil,
            frame.identityMatchedCleanedRawDiskURL == nil {
             if frame.cleanRawTask == nil { rebuildCleanedRaw(frame) }
+            frame.cleanRawBuildPreparesOnly = false
             return
         }
         if frame.inputGammaPreviewOverride == nil {
@@ -101,7 +103,10 @@ extension AppModel {
         }
         frame.developRevision += 1
         // 이미 진행 중이면 리비전만 올리고 종료 — 진행 중 루프가 최신 값으로 재렌더한다(코얼레싱).
-        guard developController.beginFrame(frame) else { return }
+        guard developController.beginFrame(frame) else {
+            supersedeSettledDevelop(frame)
+            return
+        }
         guard await developController.acquireDevelopSlot() else {
             developController.endFrame(frame)
             return

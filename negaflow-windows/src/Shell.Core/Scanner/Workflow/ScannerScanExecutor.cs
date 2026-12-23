@@ -156,7 +156,8 @@ internal static class ScannerScanExecutor
                     out string? infraredPath,
                     out ScannerArtifactRequirements? artifactRequirements,
                     out ScannerPluginScanArea? appliedScanArea,
-                    out string? mismatch))
+                    out string? mismatch,
+                    out string? infraredFailure))
             {
                 // **어긋난 필드 이름을 그대로 답니다.** `ResultMismatch` 한 단어만 남기면
                 // 열몇 가지 검사 중 무엇이 틀렸는지 기록으로 좁힐 수 없습니다.
@@ -198,7 +199,8 @@ internal static class ScannerScanExecutor
                 process,
                 stream.Status,
                 committed,
-                appliedScanArea);
+                appliedScanArea,
+                InfraredFailure: infraredFailure);
         }
         finally
         {

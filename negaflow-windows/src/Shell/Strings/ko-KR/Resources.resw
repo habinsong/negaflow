@@ -860,8 +860,13 @@
   <data name="developExportRunning.Text" xml:space="preserve"><value>현상 중…</value></data>
   <data name="developExportSaveFailed.Text" xml:space="preserve"><value>카탈로그를 저장하지 못했습니다.</value></data>
   <data name="developExportFolderFailed.Text" xml:space="preserve"><value>그 폴더를 쓸 수 없습니다.</value></data>
+  <data name="exportFailuresFormat.Text" xml:space="preserve"><value>내보내기 실패: %d</value><comment>Windows only: export failure button in the toolbar.</comment></data>
+  <data name="exportRetryFailed.Content" xml:space="preserve"><value>실패 항목 재시도</value><comment>BatchExportLocalizedText.retryFailed</comment></data>
+  <data name="exportArtifactsFailed.Text" xml:space="preserve"><value>사진은 내보냈지만 옆에 둘 파일을 쓰지 못했습니다.</value><comment>Windows only: sidecar, original copy or MAIN copy failed.</comment></data>
   <data name="developExportCompleteFormat.Text" xml:space="preserve"><value>%d×%d 를 %d ms 에 내보냈습니다</value></data>
   <data name="developExportFailedFormat.Text" xml:space="preserve"><value>내보내기에 실패했습니다: %@</value></data>
+  <data name="libraryRefreshStatusFormat.Text" xml:space="preserve"><value>라이브러리 새로고침: 신규 %d개 · 재연결 %d개 · 오프라인 %d개</value><comment>AppLocalizedPhrase.libraryRefreshStatusFormat</comment></data>
+  <data name="sourceOfflineDevelopFormat.Text" xml:space="preserve"><value>원본 파일이 없습니다: %@ — ‘원본 찾기’로 다시 연결하세요.</value><comment>AppLocalizedPhrase.sourceOfflineDevelopFormat</comment></data>
   <data name="developExportEngineFailedFormat.Text" xml:space="preserve"><value>엔진이 실패했습니다: %@</value></data>
   <data name="developExportBusy.Text" xml:space="preserve"><value>이미 현상 중입니다.</value></data>
   <data name="developExportNoResult.Text" xml:space="preserve"><value>현상이 아무 결과도 내지 않았습니다.</value></data>
@@ -905,6 +910,7 @@
   <data name="developPasteHelp.Value" xml:space="preserve"><value>복사한 현상 설정 붙여넣기</value></data>
   <data name="developPasteScope.Text" xml:space="preserve"><value>붙여넣기 범위</value></data>
   <data name="developPasteScopeHelp.Value" xml:space="preserve"><value>붙여넣을 현상 설정 범위 선택</value></data>
+  <data name="relativeAdjustTitle.Text" xml:space="preserve"><value>선택한 사진 함께 조절</value><comment>AppLocalizedPhrase.relativeAdjustTitle</comment></data>
   <data name="developPasteScopeAll.Text" xml:space="preserve"><value>모든 설정</value></data>
   <data name="developPasteScopeNone.Text" xml:space="preserve"><value>없음</value></data>
   <data name="developScopeBase.Text" xml:space="preserve"><value>베이스</value></data>
@@ -1030,6 +1036,7 @@
   <data name="scanNext.Content" xml:space="preserve"><value>다음 스캔</value><comment>AppLocalizedPhrase.scanNext</comment></data>
   <data name="scanPluginApprovalTitle.Text" xml:space="preserve"><value>스캐너 플러그인 승인</value><comment>AppLocalizedPhrase.scannerPluginApprovalTitle</comment></data>
   <data name="scanPluginApprove.Content" xml:space="preserve"><value>승인</value><comment>AppLocalizedPhrase.scannerPluginApprove</comment></data>
+  <data name="scannerPluginRevokeApproval.Content" xml:space="preserve"><value>승인 취소</value><comment>AppLocalizedPhrase.scannerPluginRevokeApproval</comment></data>
   <data name="scanPluginMissingBody.Text" xml:space="preserve"><value>필름 스캐너는 라이선스 분리를 위해 별도 플러그인으로 제공됩니다. 설치하면 여기에서 스캔할 수 있습니다. 지금은 이미지 가져오기로 현상을 시작할 수 있습니다.</value><comment>AppLocalizedPhrase.scannerPluginMissingBody</comment></data>
   <data name="scanPluginMissingTitle.Text" xml:space="preserve"><value>스캐너 플러그인이 설치되지 않았습니다.</value><comment>AppLocalizedPhrase.scannerPluginMissingTitle</comment></data>
   <data name="scanPreview.Content" xml:space="preserve"><value>프리뷰</value><comment>AppLocalizedPhrase.preview</comment></data>
@@ -1101,6 +1108,7 @@
   <data name="scanRemoveFrame.Text" xml:space="preserve"><value>프레임 제거</value><comment>AppLocalizedPhrase.flatbedRemoveFrame</comment></data>
   <data name="libraryNewSmartCollection.Content" xml:space="preserve"><value>새 스마트 컬렉션</value><comment>AppLocalizedPhrase.libraryNewSmartCollection</comment></data>
   <data name="librarySaveCurrentSearch.Content" xml:space="preserve"><value>현재 검색 저장</value><comment>AppLocalizedPhrase.librarySaveCurrentSearch</comment></data>
+  <data name="libraryUpdateStoredSearch.Content" xml:space="preserve"><value>현재 검색으로 업데이트</value><comment>AppLocalizedPhrase.libraryUpdateStoredSearch</comment></data>
   <data name="librarySavedSearches.Text" xml:space="preserve"><value>저장된 검색</value><comment>AppLocalizedPhrase.librarySavedSearches</comment></data>
   <data name="librarySearchName.Text" xml:space="preserve"><value>검색 이름</value><comment>AppLocalizedPhrase.librarySearchName</comment></data>
   <data name="librarySmartCollections.Text" xml:space="preserve"><value>스마트 컬렉션</value><comment>AppLocalizedPhrase.librarySmartCollections</comment></data>

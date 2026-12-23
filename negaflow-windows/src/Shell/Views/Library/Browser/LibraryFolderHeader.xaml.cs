@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Negaflow.Catalog;
 using Negaflow.Shell.Develop;
@@ -50,8 +51,12 @@ public sealed partial class LibraryFolderHeader : UserControl
     public event EventHandler<RoutedEventArgs>? ApplyClicked;
 
     /// <summary>x:Uid 대신 코드에서 겁니다 — 언어를 바꾸면 머리줄이 다시 만들어집니다.</summary>
-    public void Localize() =>
+    public void Localize()
+    {
         ApplyButton.Content = AppResources.Get("libraryFolderApply", "Content");
+        AutomationProperties.SetName(ProcessSelector, AppResources.Get("libraryProcess", "Text"));
+        AutomationProperties.SetName(TargetSelector, AppResources.Get("libraryTarget", "Text"));
+    }
 
     /// <summary>
     /// macOS <c>LibraryTaskProgressView</c> 자리입니다. 적용이 도는 동안만 보이고,

@@ -28,6 +28,7 @@ Scanner-Aufnahmen sind anders: Filmart, Prozess und Ziel werden beim Scannen gew
 - Eingeklappter und ausgeklappter Zustand bleiben erhalten. Einen Ordner anzulegen oder die App neu zu öffnen klappt die anderen Ordner nicht auf.
 - Jede Ordnerzeile hat dasselbe Bedienelement `×`. Es entfernt diesen Ordner und seine Fotos **nur aus der Mediathek**. Die Quelldateien bleiben im Finder.
 - Die Fotoliste eines Ordners in Entwickeln hat einen eigenen Scrollbereich mit begrenzter Höhe, eine lange Liste oder ein kleines Fenster schiebt den Rest der Seitenleiste daher nicht weg.
+- Eine gespeicherte Suche oder Smart-Sammlung kann neue Bedingungen bekommen: Rechtsklick, dann **Mit aktueller Suche aktualisieren**. Name und Platz in der Liste bleiben.
 - In der Mediathek und im Filmstreifen unterstützen Bilder außerdem Sternebewertungen (`1`–`5`) und Auswahl-/Ablehnungsmarkierungen (Pick/Reject), virtuelle Kopien und Stapel, Sammlungen, Schnappschüsse und Bearbeitungsverlauf sowie Katalogsicherungen und portable `.negaflowarchive`-Archive.
 
 ### Fotos in einen anderen Ordner verschieben
@@ -42,11 +43,12 @@ negaflow überwacht die registrierten physischen Quellordner. Nach einer kurzen 
 
 - Das Verschieben oder Umbenennen einer Quelldatei
 - Das Verschieben oder Umbenennen eines registrierten Ordners
-- Ein neues Bild direkt in einem registrierten Ordner
 
-Findet unter macOS das dauerhafte Lesezeichen der Quelle den neuen Ort, wird das vorhandene Bild neu verknüpft. Unter Windows überwacht `FileSystemWatcher` jeden registrierten Ordner und gleicht verschobene, umbenannte und neu hinzugekommene Bilder mit dem Katalog ab. Ein verschobener Ordner behält seine Ordner-ID und sein Hinzufügedatum. Eine neu hinzugekommene Datei wird importiert, ohne Duplikate bereits bekannter Dateien zu erzeugen.
+Liegt eine Quelle nicht mehr am gespeicherten Pfad, sucht negaflow dieselbe Datei: unter macOS über ihr dauerhaftes Lesezeichen, unter Windows über Volumeseriennummer und Datei-ID. Taucht sie an anderer Stelle auf demselben Volume auf, wird das vorhandene Bild neu verknüpft, und eine in denselben Ordner mitverschobene IR-Datei folgt ihr. Ein verschobener Ordner behält seine Ordner-ID und sein Hinzufügedatum. Wird die Datei nicht gefunden, bleiben Bild und Bearbeitungen in der Mediathek, und das Bild wird als offline angezeigt.
 
-Das ist eine ereignisgesteuerte Ordnerüberwachung, kein regelmäßiger Durchlauf der ganzen Mediathek. Bilder mit demselben physischen Elternordner teilen sich eine Überwachung, und nur Ordner, die eine Änderung melden, werden geprüft.
+Die Überwachung importiert keine neuen Dateien. Sie kommen über den Ordnerimport oder das Aktualisieren der Mediathek hinzu (`⌘R` unter macOS, `Ctrl+R` unter Windows).
+
+Das ist eine ereignisgesteuerte Ordnerüberwachung, kein regelmäßiger Durchlauf der ganzen Mediathek. Bilder mit demselben physischen Elternordner teilen sich eine Überwachung, und nur Ordner, die eine Änderung melden, werden geprüft. Wird ein übergeordneter Ordner umbenannt, meldet die Überwachung das nicht. Windows prüft deshalb auch beim Start der App und bei der Rückkehr in ihr Fenster, ob Quellen verschoben wurden.
 
 ## Entwicklung nach Ordner
 
@@ -83,6 +85,8 @@ Ein vollständiges Einfügen oder eine Nutzervorgabe ersetzt die Entwicklungsein
 Einfügen und Nutzervorgaben gelten für alle ausgewählten Fotos. Ein Rückgängig oder Wiederholen deckt die ganze Auswahl ab, und Windows prüft jedes Ziel, bevor es eines ändert. Miniaturen und die aktive Vorschau werden aus dem neuen Rezept aktualisiert. Originaldateien, Bewertungen und quellgebundene Defektbearbeitungen werden nicht kopiert.
 
 Nutzervorgaben speichern den vollständigen Entwicklungszustand und die Geometrie. Ältere Vorgaben oder Einfügebereiche ohne Geometrie enthalten sie aus Kompatibilitätsgründen. Ein leerer Name erhält den ersten freien nummerierten Namen, und Speichern überschreibt nie eine vorhandene Vorgabe, nur weil der Name übereinstimmt.
+
+Sind zwei oder mehr Fotos ausgewählt, erscheint im Tab Vorgaben **Ausgewählte Fotos gemeinsam anpassen**. Die Regler Belichtung, Dichte, Temperatur und Tonung zeigen die Werte des angezeigten Fotos. Zieht man an einem Regler, verschieben sich die anderen ausgewählten Fotos um denselben Betrag, und die Unterschiede zwischen ihnen bleiben. Ein Ziehen ist ein Schritt beim Widerrufen.
 
 ## Ohne Scanner-Plug-in
 
@@ -127,6 +131,10 @@ Das C-Print-Proof-Profil ist die vom Labor gelieferte Prozessvorschau. Es wird n
 DNG schreibt das entwickelte Bild als unkomprimierte lineare 16-Bit-RGB-Datei (`PhotometricInterpretation = LinearRaw`) im gewählten Ausgabefarbraum: sRGB, Display P3 oder Adobe RGB. Tonwert und Farbe sind bereits eingebrannt, andere Apps lesen die Datei daher als ausgabebezogen. Die Datei trägt Urheberrecht und Scanner sowie Software, Datum und Filmnotizen nach denselben Metadatenregeln wie TIFF. EXIF, IPTC und GPS der Quellkamera werden nicht kopiert. Sie braucht 6 Byte pro Pixel, ein Bild mit 24 Megapixeln hat also rund 144 MB.
 
 Neben JPEG, PNG, 8-Bit-/16-Bit-TIFF und Raw TIFF wird DNG für unkomprimierte Quellen angeboten: TIFF, BMP, Kamera-RAW und DNG. Alle Bilder der aktuellen Auswahl müssen geeignet sein, damit DNG angeboten wird; JPEG-, PNG- und HEIC/HEIF-Quellen sowie WebP-, AVIF- und GIF-Quellen lassen sich nicht als DNG exportieren. Entwickeln, das Ziel `PRINT` und die Abzugslayouts unterstützen alle DNG. Das Abzug-DNG hält die zusammengesetzte Seite in Standard-RGB mit einer ColorMatrix fest, die ICC-Umrechnung des Druckers entfällt. Der DNG-Export nutzt den in Export gewählten Ordner und behält die Endung `.dng`. Abgeschlossen ist er erst, wenn die endgültige Datei veröffentlicht und geprüft ist. exiftool und der Bilddecoder von Apple lesen die Datei. Die Darstellung in anderen RAW-Editoren wurde nicht gemessen.
+
+## Wenn ein Export fehlschlägt
+
+Lassen sich einzelne Fotos eines Stapels nicht schreiben, werden die übrigen trotzdem zu Ende exportiert. Die fehlgeschlagenen Fotos stehen mit dem Grund in der Liste, und **Fehler erneut versuchen** exportiert nur diese noch einmal. Eine schon vorhandene Datei wird nie überschrieben, die neue bekommt eine Nummer.
 
 ## Was die Quelle verändert
 

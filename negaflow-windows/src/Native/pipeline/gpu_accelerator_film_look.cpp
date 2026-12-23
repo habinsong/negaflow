@@ -7,8 +7,8 @@
 //
 // 다섯 다 **근사**입니다. 호출부가 `ApproximateAcceleratorScope` 안에서만 부릅니다.
 //
-// 주의 지금은 재료마다 올렸다 내립니다. 사슬 전체를 GPU 에 머무르게 하는 오케스트레이터가
-// 다음 단계이고, 그러면 왕복이 다섯에서 하나로 줍니다.
+// 사슬 전체는 `GpuFilmLookStage` 가 한 번에 돌립니다. 화상이 이미 GPU 에 머물러 있으면 왕복 없이
+// 거기서 이어 돌리고 결과도 머문 채로 둡니다. 재료별 진입점은 사슬 밖에서 부르는 자리용입니다.
 
 #include "gpu_accelerator_state.h"
 
@@ -218,6 +218,25 @@ bool GpuAccelerator::apply_film_emulation_acutance(
     return pool[1].download(state_->device, rgba, stride_pixels) == gpu::GpuImageStatus::ok;
 }
 
+// 룩을 건 결과를 상주 화상으로 삼습니다. CPU 판은 끝에 비유한 화소를 검사해 실패로 끝내므로 같은
+// 판정을 여기서 합니다 — 비유한이면 원본 칸을 남겨 두고 CPU 로 넘깁니다.
+bool GpuAccelerator::keep_resident_look(
+    const float* const pixels,
+    const std::uint32_t width,
+    const std::uint32_t height,
+    const std::uint32_t stride_pixels,
+    const int slot) noexcept {
+    bool finite = false;
+    if (!state_->finite_ready ||
+        state_->finite.dispatch(state_->device, state_->pool.images()[slot], finite) !=
+            gpu::GpuKernelStatus::ok ||
+        !finite) {
+        return false;
+    }
+    state_->bind_resident(pixels, width, height, stride_pixels, slot);
+    return true;
+}
+
 bool GpuAccelerator::apply_digital_film_look(
     float* const pixels,
     const std::uint32_t width,
@@ -234,6 +253,16 @@ bool GpuAccelerator::apply_digital_film_look(
     const std::lock_guard<std::recursive_mutex> guard{state_->lock};
     if (!state_->film_look_ready) {
         return false;
+    }
+    if (state_->resident_matches(pixels, width, height)) {
+        const gpu::GpuFilmLookResult resident = state_->film_look.apply_resident(
+            state_->device, state_->pool, width, height, state_->resident.read_slot, *plan);
+        if (!resident.handled || !keep_resident_look(pixels, width, height, stride_pixels, resident.slot)) {
+            return false;
+        }
+        *applied = resident.applied;
+        applied->resident = true;
+        return true;
     }
     const gpu::GpuFilmLookResult result = state_->film_look.apply(
         state_->device, state_->pool, pixels, width, height, stride_pixels, *plan);
@@ -260,6 +289,16 @@ bool GpuAccelerator::apply_digital_bw_film_look(
     const std::lock_guard<std::recursive_mutex> guard{state_->lock};
     if (!state_->film_look_ready) {
         return false;
+    }
+    if (state_->resident_matches(pixels, width, height)) {
+        const gpu::GpuFilmLookStage::BwResult resident = state_->film_look.apply_bw_resident(
+            state_->device, state_->pool, width, height, state_->resident.read_slot, *plan);
+        if (!resident.handled || !keep_resident_look(pixels, width, height, stride_pixels, resident.slot)) {
+            return false;
+        }
+        *applied = resident.applied;
+        applied->resident = true;
+        return true;
     }
     const gpu::GpuFilmLookStage::BwResult result = state_->film_look.apply_bw(
         state_->device, state_->pool, pixels, width, height, stride_pixels, *plan);

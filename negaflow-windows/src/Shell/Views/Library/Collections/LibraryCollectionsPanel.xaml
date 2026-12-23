@@ -75,6 +75,10 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Button
                     x:Name="CollectionRenameButton" x:FieldModifier="internal"
                     HorizontalAlignment="Stretch"
@@ -88,6 +92,18 @@
                     AutomationProperties.AutomationId="negaflow.library.collections.delete"
                     Click="OnDeleteCollectionClicked"
                     FontSize="11" />
+                <!-- 저장된 검색과 스마트 컬렉션을 골랐을 때만 나옵니다. macOS 는 같은 일을 행의
+                     상황별 메뉴에 둡니다. -->
+                <Button
+                    x:Name="StoredSearchUpdateButton" x:FieldModifier="internal"
+                    Grid.Row="1"
+                    Grid.ColumnSpan="2"
+                    Margin="0,6,0,0"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.AutomationId="negaflow.library.collections.update"
+                    Click="OnUpdateStoredSearchClicked"
+                    FontSize="11"
+                    Visibility="Collapsed" />
             </Grid>
         </StackPanel>
     </Grid>

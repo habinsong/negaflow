@@ -14,18 +14,18 @@ internal readonly record struct DevelopedFileObservation(
 public sealed class DevelopedPreviewCacheIdentity
 {
     internal DevelopedPreviewCacheIdentity(
-        byte[] recipeBytes,
+        DevelopedPreviewRecipe recipe,
         DevelopedFileObservation source,
         DevelopedFileObservation nativeEngine,
         Guid shellModuleVersion)
     {
-        RecipeBytes = recipeBytes;
+        Recipe = recipe;
         Source = source;
         NativeEngine = nativeEngine;
         ShellModuleVersion = shellModuleVersion;
     }
 
-    internal byte[] RecipeBytes { get; }
+    internal DevelopedPreviewRecipe Recipe { get; }
 
     internal DevelopedFileObservation Source { get; }
 
@@ -37,7 +37,7 @@ public sealed class DevelopedPreviewCacheIdentity
         Source == other.Source &&
         NativeEngine == other.NativeEngine &&
         ShellModuleVersion == other.ShellModuleVersion &&
-        RecipeBytes.AsSpan().SequenceEqual(other.RecipeBytes);
+        Recipe.Matches(other.Recipe);
 }
 
 /// <summary>
@@ -85,13 +85,9 @@ internal static class DevelopedPreviewCacheIdentityFactory
         observation = default;
         try
         {
-            using SafeFileHandle handle = File.OpenHandle(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete,
-                FileOptions.RandomAccess);
-            if (!GetFileInformationByHandle(handle, out ByHandleFileInformation info) ||
+            using SafeFileHandle handle = FileAttributeHandle.Open(path);
+            if (handle.IsInvalid ||
+                !GetFileInformationByHandle(handle, out ByHandleFileInformation info) ||
                 (info.FileAttributes & FileAttributeDirectory) != 0U)
             {
                 return false;

@@ -7,6 +7,8 @@
 // `gpu_accelerator_film_look.cpp` 가 맡습니다. 둘이 **같은 상태 하나**를 봐야 하므로
 // 정의를 여기 둡니다.
 
+#include "negaflow/gpu/gpu_camera_matrix.h"
+#include "negaflow/gpu/gpu_color_kernels.h"
 #include "negaflow/gpu/gpu_custom_color_target.h"
 #include <array>
 #include <mutex>
@@ -52,6 +54,10 @@ struct GpuAccelerator::State final {
     gpu::GpuToneStage tone{};
     gpu::GpuCustomColorTarget custom_color_target{};
     bool custom_color_target_ready{false};
+    gpu::GpuCameraMatrix camera_matrix{};
+    bool camera_matrix_ready{false};
+    gpu::GpuBwToning bw_toning{};
+    bool bw_toning_ready{false};
     gpu::GpuFilmScanDenoiseStage denoise{};
     gpu::GpuMorphology morphology{};
     bool morphology_ready{false};

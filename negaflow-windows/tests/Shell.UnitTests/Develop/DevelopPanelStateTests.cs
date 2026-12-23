@@ -90,6 +90,15 @@ internal static class DevelopPanelStateTests
                 DevelopBaseReadout.Format("base %.2f %.2f %.2f", expectedApplied) ==
                     "base 0.72 0.54 0.34",
                 "panel_base_readout_uses_macos_fixed2_format");
+            int contentChanges = 0;
+            host.LibraryContentChanged += (_, _) => ++contentChanges;
+            panel.RememberAppliedBase(0.72F, 0.54F, 0.34F);
+            Check(contentChanges == 0, "panel_does_not_save_the_same_applied_base_again");
+            panel.RememberAppliedBase(0.86F, 0.68F, 0.50F, provisional: true);
+            Check(contentChanges == 0 && panel.LastAppliedBase == new ManualBaseRgb(0.86F, 0.68F, 0.50F) &&
+                host.Frames[0].AppliedBase == expectedApplied,
+                "panel_shows_a_provisional_base_without_saving_it");
+            panel.RememberAppliedBase(0.72F, 0.54F, 0.34F);
             Check(panel.Select("frame-2") && panel.LastAppliedBase is null,
                 "panel_clears_applied_base_when_the_frame_has_none");
             Check(
@@ -473,7 +482,8 @@ internal static class DevelopPanelStateTests
 
             DevelopExportOutcome? outcome = null;
             Check(
-                panel.ExportAsync(
+                host.ExportAsync(
+                    panel.SelectedFrame!,
                     @"C:\exports\IMG_0001.png",
                     DevelopExportFormat.Png16,
                     completed => outcome = completed).GetAwaiter().GetResult(),

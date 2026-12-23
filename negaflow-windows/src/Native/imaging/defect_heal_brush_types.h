@@ -51,7 +51,7 @@ struct StoredPatch final {
     int top{0};
     int width{0};
     int height{0};
-    std::vector<Rgba32F> pixels{};
+    negaflow::core::PixelBuffer pixels{};
 };
 
 // 성한 화소를 어디서 끌어올지 나타내는 화소 변위입니다.

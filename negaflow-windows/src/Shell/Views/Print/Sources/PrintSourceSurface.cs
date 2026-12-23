@@ -25,4 +25,7 @@ internal sealed class PrintSourceSurface
     /// 값을 씁니다.
     /// </summary>
     public required Func<WorkspacePresentationState?> Presentation { get; init; }
+
+    /// <summary>인화뷰가 지금 보이는지입니다. 숨은 동안에는 갱신을 모아 둡니다.</summary>
+    public required Func<bool> IsShown { get; init; }
 }

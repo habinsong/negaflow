@@ -64,6 +64,7 @@ Un module ne s'ouvre que si le manifeste et l'exécutable sont tous deux valides
 - Le SHA-256 du manifeste et de l'exécutable est enregistré sur les deux plateformes.
 - L'utilisateur approuve le module à la première utilisation.
 - Des octets modifiés annulent l'approbation.
+- **Révoquer l'approbation**, dans les réglages du scanner, la retire. Le module ne s'exécute plus tant qu'il n'est pas approuvé de nouveau.
 - Les empreintes et les identifiants sont recalculés juste avant l'exécution.
 
 ## Commandes
@@ -127,6 +128,8 @@ Une fois les contrôles passés, l'application enregistre son propre identifiant
 
 En v1, `ScanResult.resolution` et `bitDepth` peuvent se rabattre sur les valeurs demandées. Les champs qui indiquent l'origine, `reportedResolution` et `reportedBitDepth`, ne prennent que des valeurs correctes que le résultat a rapportées lui-même.
 
+L'échec de la passe infrarouge est la seule exception à la règle IR. L'application lance le module avec `NEGAFLOW_ACCEPT_IR_FAILURE=1`. Quand seule la passe infrarouge échoue, le module peut alors renvoyer le résultat couleur avec `hasInfrared: false`, `appliedOptions.infrared: false` et `infraredFailure` contenant la raison. L'application conserve la numérisation couleur et signale cette raison. Un résultat qui omet l'infrarouge demandé sans `infraredFailure` est refusé.
+
 ## Zone de numérisation positionnée sur scanner à plat
 
 L'aperçu de ce flux demande une résolution explicite, la valeur prise en charge la plus proche de 300 dpi, au lieu de la laisser à l'appareil. Une valeur par défaut peut descendre à 25 dpi, bien trop grossière pour placer ou détecter des vues. Un aperçu qui porte une résolution est une numérisation ordinaire : il n'emploie donc pas le chemin d'aperçu du module.
@@ -147,6 +150,11 @@ L'application étend la zone choisie vers l'extérieur jusqu'au pas du module et
 - Plafonds sous Windows : stdout 4 Mio pour `detect` et `capabilities`, 8 Mio pour `scan` (256 Kio par ligne stdout), stderr 512 Kio ; délais de 15 s pour `detect`, 180 s pour `capabilities` et 2 heures pour `scan`, avec validation du flux v2 après la fin du processus.
 
 Dépasser le plafond termine le processus et échoue. Pendant le nettoyage, seuls les octets déjà arrivés sont lus. Même si un processus enfant a hérité du tube, rien n'attend l'EOF.
+
+Comment un module est invité à s'arrêter :
+
+- macOS : `SIGTERM`, puis `SIGKILL` après un délai de grâce (2 s pour `detect` et `capabilities`, 5 s pour `scan`).
+- Windows : à chaque exécution l'application crée deux événements nommés et place le premier nom dans `NEGAFLOW_CANCEL_EVENT`. Un module à l'écoute signale `<nom>.ready`. Pour annuler, l'application signale alors `<nom>` et attend au plus 3 s (`detect`, `capabilities`) ou 20 s (`scan`) avant de terminer l'arbre de processus. Un module qui n'a jamais signalé `.ready` est terminé immédiatement. Les événements de contrôle de console ne sont pas utilisés.
 
 `cancelScan()` ne rend la main qu'une fois le module terminé, les gestionnaires de tube fermés et l'emplacement du travail suivant libéré.
 

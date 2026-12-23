@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_digital_film_color_preset.h"
 #include "negaflow/gpu/gpu_working_image.h"
@@ -53,8 +54,8 @@ constexpr float tolerance = 1.0e-5F;
 constexpr std::uint32_t width = 1200U;
 constexpr std::uint32_t height = 1000U;
 
-[[nodiscard]] std::vector<Rgba32F> make_pattern() {
-    std::vector<Rgba32F> pixels(static_cast<std::size_t>(width) * height);
+[[nodiscard]] negaflow::core::PixelBuffer make_pattern() {
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height, negaflow::core::Rgba32F{});
     for (std::uint32_t y = 0U; y < height; ++y) {
         for (std::uint32_t x = 0U; x < width; ++x) {
             const std::uint32_t seed = (x * 73856093U) ^ (y * 19349663U);
@@ -76,7 +77,7 @@ constexpr std::uint32_t height = 1000U;
     return pixels;
 }
 
-[[nodiscard]] WorkingImage make_working_image(const std::vector<Rgba32F>& pixels) {
+[[nodiscard]] WorkingImage make_working_image(const negaflow::core::PixelBuffer& pixels) {
     WorkingImage image{};
     image.width = width;
     image.height = height;
@@ -86,8 +87,8 @@ constexpr std::uint32_t height = 1000U;
 }
 
 [[nodiscard]] float max_delta(
-    const std::vector<Rgba32F>& left,
-    const std::vector<Rgba32F>& right) {
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) {
     float worst = 0.0F;
     for (std::size_t index = 0U; index < left.size(); ++index) {
         worst = std::max(worst, std::abs(left[index].red - right[index].red));
@@ -109,7 +110,7 @@ void preset_matches_cpu(
         expect(false, "preset table must know this emulation");
         return;
     }
-    const std::vector<Rgba32F> pixels = make_pattern();
+    const negaflow::core::PixelBuffer pixels = make_pattern();
 
     auto cpu = negaflow::imaging::apply_digital_film_color_preset(
         make_working_image(pixels), {emulation, intensity});
@@ -149,7 +150,7 @@ void preset_matches_cpu(
         expect(false, "preset dispatch must succeed");
         return;
     }
-    std::vector<Rgba32F> gpu(pixels.size());
+    negaflow::core::PixelBuffer gpu(pixels.size(), negaflow::core::Rgba32F{});
     if (result->download(device, gpu.data(), width) != GpuImageStatus::ok) {
         expect(false, "preset download must succeed");
         return;

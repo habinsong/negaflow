@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "GpuFilmScan/gpu_film_scan_chain.h"
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/imaging/film_scan_denoise.h"
 
@@ -96,8 +97,8 @@ struct Comparison final {
 };
 
 [[nodiscard]] Comparison compare(
-    const std::vector<Rgba32F>& reference,
-    const std::vector<Rgba32F>& measured) noexcept {
+    const auto& reference,
+    const auto& measured) noexcept {
     Comparison result{};
     if (measured.size() != reference.size()) {
         // 사슬이 실패해 빈 결과가 온 경우입니다. 이미 `failures` 가 올라가 있습니다.
@@ -162,7 +163,7 @@ void film_scan_matches_cpu(const GpuDevice& device, const char* const label) {
         cpu_image.width = width;
         cpu_image.height = height;
         cpu_image.stride_pixels = width;
-        cpu_image.pixels = source;
+        cpu_image.pixels.assign(source.begin(), source.end());
         const auto cpu =
             negaflow::imaging::apply_film_scan_denoise(std::move(cpu_image), parameters);
         if (cpu.status != negaflow::imaging::FilmScanDenoiseStatus::ok || !cpu.info.applied) {

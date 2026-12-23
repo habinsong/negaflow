@@ -1,6 +1,7 @@
 #pragma once
 
 #include "negaflow/core/pixel.h"
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/texture_stage.h"
 
 #include <cstdint>
@@ -44,8 +45,8 @@ void expect(bool condition, const char* message);
     std::uint32_t height) noexcept;
 
 [[nodiscard]] bool same_pixels(
-    const std::vector<negaflow::core::Rgba32F>& left,
-    const std::vector<negaflow::core::Rgba32F>& right) noexcept;
+    const negaflow::core::PixelBuffer& left,
+    const negaflow::core::PixelBuffer& right) noexcept;
 
 // golden 파일에서 RGBA float 이미지를 읽습니다.
 [[nodiscard]] negaflow::imaging::WorkingImage load_rgba_f32(

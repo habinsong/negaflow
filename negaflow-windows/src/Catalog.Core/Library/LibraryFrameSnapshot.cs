@@ -192,6 +192,9 @@ public sealed record LibraryFrameSnapshot(
     /// </summary>
     public string? InfraredPath { get; init; }
 
+    /// <summary>원본 파일이 옮겨져도 다시 찾는 표식입니다. macOS <c>rawScanBookmarkData</c> 자리입니다.</summary>
+    public string? SourceFileReference { get; init; }
+
     /// <summary>
     /// 사용자가 적어 둔 제목·설명·키워드·저작권과 촬영 기록입니다. 원본 파일이 아니라
     /// 카탈로그에만 살며, 적은 적이 없으면 null 입니다.

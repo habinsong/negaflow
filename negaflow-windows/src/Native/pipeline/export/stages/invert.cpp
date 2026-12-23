@@ -159,10 +159,7 @@ std::optional<DevelopExportOutcome> invert_source(
     out.analysis_region = negaflow::imaging::analysis_region_from_transform(
         request.image_transform, decoded_image.width, decoded_image.height);
     out.negative.analysis_region = out.analysis_region;
-    const bool needs_base =
-        out.negative_source &&
-        (request.base_estimation_mode == NegativeBaseEstimationMode::auto_estimate ||
-         request.base_estimation_mode == NegativeBaseEstimationMode::preset);
+    const bool needs_base = measures_negative_base(request);
     tracker.begin(
         DevelopExportStage::develop,
         cost_of(auto_base_cost, needs_base && (hint == nullptr || !hint->has_base)) +
@@ -273,9 +270,21 @@ std::optional<DevelopExportOutcome> invert_source(
     }
 
     if (out.image.camera_to_working) {
-        GpuAccelerator::shared().flush_resident();
-        if (!negaflow::imaging::apply_deferred_camera_transform(out.image)) {
-            return fail(DevelopExportStage::develop, "invalid_camera_to_working_matrix");
+        // 화상이 GPU 에 머물러 있으면 거기서 겁니다. 내려서 걸면 뒤 단계가 다시 올립니다(실측 정착
+        // 크기 왕복 11~54 ms).
+        if (negaflow::imageio::valid_camera_matrix(*out.image.camera_to_working) &&
+            GpuAccelerator::shared().apply_resident_camera_matrix(
+                reinterpret_cast<const float*>(out.image.pixels.data()),
+                out.image.width,
+                out.image.height,
+                out.image.stride_pixels,
+                *out.image.camera_to_working)) {
+            out.image.camera_to_working.reset();
+        } else {
+            GpuAccelerator::shared().flush_resident();
+            if (!negaflow::imaging::apply_deferred_camera_transform(out.image)) {
+                return fail(DevelopExportStage::develop, "invalid_camera_to_working_matrix");
+            }
         }
     }
 

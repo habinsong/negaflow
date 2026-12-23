@@ -62,6 +62,13 @@ extension AppModel {
         )
     }
 
+    /// 색역 경고를 켜 둔 채 시작하면 판정표를 미리 만든다. 첫 사진의 첫 화면이 기다리지 않는다.
+    func prepareDestinationGamutWarning() {
+        guard softProofEnabled, destinationGamutWarningEnabled else { return }
+        let settings = softProofSettings
+        Task.detached(priority: .utility) { DestinationGamutWarning.prepare(for: settings) }
+    }
+
     var softProofICCProfileData: Data? { exportSettingsStore.softProofICCProfileData }
     var softProofICCProfileName: String? { exportSettingsStore.softProofICCProfileName }
     var printerOutputICCProfileData: Data? { exportSettingsStore.printerOutputICCProfileData }
@@ -374,12 +381,7 @@ extension AppModel {
         _ lhs: SoftProofSettings,
         _ rhs: SoftProofSettings
     ) -> Bool {
-        lhs.isEnabled == rhs.isEnabled
-            && lhs.colorSpace == rhs.colorSpace
-            && lhs.simulation == rhs.simulation
-            && lhs.iccProfileData == rhs.iccProfileData
-            && lhs.printerOutputICCProfileData == rhs.printerOutputICCProfileData
-            && lhs.media == rhs.media
+        lhs == rhs
     }
 
     var quickExportOptions: ExportOptions {

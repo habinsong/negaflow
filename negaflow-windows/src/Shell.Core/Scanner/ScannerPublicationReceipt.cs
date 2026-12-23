@@ -83,40 +83,46 @@ public static class ScannerPublicationReceiptStore
             return [];
         }
 
-        List<(string, ScannerPublicationReceipt)> result = [];
+        string[] paths;
         try
         {
-            foreach (string path in Directory.EnumerateFiles(root, "*.json", SearchOption.TopDirectoryOnly))
+            paths = Directory.GetFiles(root, "*.json", SearchOption.TopDirectoryOnly);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+
+        List<(string, ScannerPublicationReceipt)> result = [];
+        foreach (string path in paths)
+        {
+            // 영수증은 서로 무관합니다. 하나가 깨졌다고 나머지 스캔의 복구를 멈추지 않습니다.
+            if (!IsReparsePoint(path) && TryRead(path) is { } receipt)
             {
-                if (IsReparsePoint(path))
-                {
-                    continue;
-                }
-                ScannerPublicationReceipt? receipt;
-                using (System.IO.FileStream stream = new(
-                    path,
-                    System.IO.FileMode.Open,
-                    System.IO.FileAccess.Read,
-                    System.IO.FileShare.Read))
-                {
-                    receipt = JsonSerializer.Deserialize<ScannerPublicationReceipt>(stream, Json);
-                }
-                if (receipt is not null && IsValidScan(ToScan(receipt)))
-                {
-                    result.Add((path, receipt));
-                }
+                result.Add((path, receipt));
             }
         }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-        catch (JsonException)
-        {
-        }
         return result;
+    }
+
+    private static ScannerPublicationReceipt? TryRead(string path)
+    {
+        try
+        {
+            using System.IO.FileStream stream = new(
+                path,
+                System.IO.FileMode.Open,
+                System.IO.FileAccess.Read,
+                System.IO.FileShare.Read);
+            ScannerPublicationReceipt? receipt =
+                JsonSerializer.Deserialize<ScannerPublicationReceipt>(stream, Json);
+            // 필드가 빠진 JSON 은 해독에 성공하고 경로만 null 로 남습니다.
+            return receipt?.VisiblePath is not null && IsValidScan(ToScan(receipt)) ? receipt : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
     }
 
     public static void Complete(string receiptPath)

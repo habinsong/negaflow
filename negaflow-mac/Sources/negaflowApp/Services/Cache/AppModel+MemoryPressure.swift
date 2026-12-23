@@ -32,6 +32,7 @@ extension AppModel {
         if pressure != .normal {
             cancelNeighborCameraRAWPrefetch()
             NativeCameraRAW.purgePreviewCache()
+            ChromabaseEngine.releaseRenderCaches()
         }
         frameCacheManager.applyPressure(
             pressure,

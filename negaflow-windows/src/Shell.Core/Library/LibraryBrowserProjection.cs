@@ -23,6 +23,9 @@ public sealed record LibraryBrowserFolderSection(
     bool IsCollapsed = false,
     bool IsFirst = false) : IReadOnlyList<LibraryFrameListItem>
 {
+    /// <summary>폴더 묶음의 접근성 이름이 됩니다. 내레이터가 이 글자를 읽습니다.</summary>
+    public override string ToString() => Title;
+
     /// <summary>
     /// macOS <c>.padding(6).padding(.top, isFirst ? 0 : 16)</c> — 격자에는 줄 간격이 하나뿐이라
     /// 폴더 사이를 벌리는 여백을 머리줄이 스스로 답니다. 첫 폴더는 위가 붙어야 제목줄 바로

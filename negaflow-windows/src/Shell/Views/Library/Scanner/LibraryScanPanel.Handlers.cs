@@ -15,7 +15,7 @@ namespace Negaflow.Shell.Views.Library.Scanner;
 /// </remarks>
 public sealed partial class LibraryScanPanel
 {
-    private void OnScanApprovePluginClicked(object sender, RoutedEventArgs args)
+    private async void OnScanApprovePluginClicked(object sender, RoutedEventArgs args)
     {
         _ = sender;
         _ = args;
@@ -26,6 +26,12 @@ public sealed partial class LibraryScanPanel
         foreach (InstalledScannerPlugin plugin in pending)
         {
             scanSession.Approve(plugin);
+        }
+        // macOS 는 승인하자마자 장치를 찾습니다. 여기서 멈추면 승인한 사용자가 새로고침을
+        // 한 번 더 눌러야 스캐너가 나타납니다.
+        if (scanSession.State is ScanSessionState.NoDevice)
+        {
+            await scanSession.RefreshDevicesAsync();
         }
     }
 

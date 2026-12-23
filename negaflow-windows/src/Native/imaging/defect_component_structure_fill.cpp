@@ -8,7 +8,7 @@ namespace negaflow::imaging::defect_component_repair_detail {
 using negaflow::core::Rgba32F;
 
 [[nodiscard]] std::optional<FillColor> neighborhood_fill(
-    const std::vector<Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     const int width,
     const int height,
@@ -68,7 +68,7 @@ using negaflow::core::Rgba32F;
 }
 
 void write_fill(
-    std::vector<Rgba32F>& destination,
+    negaflow::core::PixelBuffer& destination,
     const int pixel,
     const FillColor fill) noexcept {
     Rgba32F& output = destination[static_cast<std::size_t>(pixel)];

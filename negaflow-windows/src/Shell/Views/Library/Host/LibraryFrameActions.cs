@@ -226,6 +226,12 @@ internal sealed class LibraryFrameActions
             AppResources.Get("libraryAddToCollection", "Text"),
         LibraryHostService.UndoActions.DeleteCollection =>
             AppResources.Get("libraryDelete", "Content"),
+        LibraryHostService.UndoActions.CreateSmartCollection =>
+            AppResources.Get("libraryNewSmartCollection", "Content"),
+        LibraryHostService.UndoActions.SaveSearch =>
+            AppResources.Get("librarySaveCurrentSearch", "Content"),
+        LibraryHostService.UndoActions.UpdateStoredSearch =>
+            AppResources.Get("libraryUpdateStoredSearch", "Content"),
         LibraryHostService.UndoActions.VirtualCopy =>
             AppResources.Get("libraryVirtualCopy", "Content"),
         LibraryHostService.UndoActions.CreateStack =>

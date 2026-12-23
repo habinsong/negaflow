@@ -164,6 +164,8 @@ public struct ScanResult: Codable, Sendable, Equatable {
     public var backendUsed: BackendType
     public var warnings: [String]
     public var appliedOptionsEvidence: AppliedScanOptionsEvidence
+    /// 적외선을 요청했지만 컬러만 얻었을 때의 사유.
+    public var infraredFailure: String?
 
     public init(
         rawFileURL: URL,
@@ -180,7 +182,8 @@ public struct ScanResult: Codable, Sendable, Equatable {
         scanDuration: Double = 0,
         backendUsed: BackendType = .mock,
         warnings: [String] = [],
-        appliedOptionsEvidence: AppliedScanOptionsEvidence
+        appliedOptionsEvidence: AppliedScanOptionsEvidence,
+        infraredFailure: String? = nil
     ) {
         self.rawFileURL = rawFileURL
         self.previewImage = previewImage
@@ -203,6 +206,7 @@ public struct ScanResult: Codable, Sendable, Equatable {
         self.backendUsed = backendUsed
         self.warnings = warnings
         self.appliedOptionsEvidence = appliedOptionsEvidence
+        self.infraredFailure = infraredFailure
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -221,6 +225,7 @@ public struct ScanResult: Codable, Sendable, Equatable {
         case backendUsed
         case warnings
         case appliedOptionsEvidence
+        case infraredFailure
     }
 
     public init(from decoder: Decoder) throws {
@@ -253,6 +258,7 @@ public struct ScanResult: Codable, Sendable, Equatable {
             AppliedScanOptionsEvidence.self,
             forKey: .appliedOptionsEvidence
         )
+        infraredFailure = try container.decodeIfPresent(String.self, forKey: .infraredFailure)
         guard hasValidReportedProvenance else {
             throw DecodingError.dataCorrupted(
                 DecodingError.Context(
@@ -289,6 +295,7 @@ public struct ScanResult: Codable, Sendable, Equatable {
         try container.encode(backendUsed, forKey: .backendUsed)
         try container.encode(warnings, forKey: .warnings)
         try container.encode(appliedOptionsEvidence, forKey: .appliedOptionsEvidence)
+        try container.encodeIfPresent(infraredFailure, forKey: .infraredFailure)
     }
 
     private var hasValidReportedProvenance: Bool {

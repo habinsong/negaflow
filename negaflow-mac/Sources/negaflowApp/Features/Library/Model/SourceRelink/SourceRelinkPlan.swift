@@ -109,6 +109,20 @@ enum SourceRelinkPlanner {
         return fileExists(candidate) ? candidate : url
     }
 
+    /// 원본을 옮길 때 IR 도 같은 폴더로 함께 옮겼으면 그 새 자리. 옛 자리에 그대로 있거나 새
+    /// 폴더에 없으면 없다.
+    static func movedCompanionMapping(
+        _ companionURL: URL?,
+        besideMovedSource sourceURL: URL,
+        fileExists: (URL) -> Bool
+    ) -> SourceRelinkPlan.Mapping? {
+        guard let companionURL, !fileExists(companionURL) else { return nil }
+        let candidate = sourceURL.deletingLastPathComponent()
+            .appendingPathComponent(companionURL.lastPathComponent, isDirectory: false)
+        guard fileExists(candidate) else { return nil }
+        return .init(oldSourceURL: companionURL, newSourceURL: candidate)
+    }
+
     private static func relativeComponents(of url: URL, under root: URL) -> [String]? {
         let rootComponents = root.standardizedFileURL.pathComponents
         let sourceComponents = url.standardizedFileURL.pathComponents

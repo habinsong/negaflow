@@ -60,6 +60,12 @@ internal static class SourceMoveTests
                     planned.Plan.RelinkPlan.Mappings[0].NewSourcePath ==
                         Path.Combine(to, "IMG_0001.tif"),
                 "source_move_relink_follows_the_files");
+            Check(
+                planned.Plan.RelinkPlan.CompanionMappings.Count == 1 &&
+                    planned.Plan.RelinkPlan.CompanionMappings[0].OldSourcePath == infrared &&
+                    planned.Plan.RelinkPlan.CompanionMappings[0].NewSourcePath ==
+                        Path.Combine(to, "IMG_0001.ir.tif"),
+                "source_move_relink_follows_the_infrared");
 
             Check(
                 SourceMoveTransaction.Move(planned.Plan.FileMoves).IsSuccess,

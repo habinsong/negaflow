@@ -137,9 +137,10 @@ public enum FilmBaseEstimator {
         // 값보다 뚜렷이 밝은 곳이 많으면 띠에서 고른 것은 베이스가 아니다 — 크롭이 홀더와 리베이트를
         // 잘라 띠에 베이스가 없을 때 띠 안의 짙은 하늘을 잡는다(2026-10-14 실측: 고른 값
         // 0.034/0.013/0.006 보다 밝은 필름 60%). 느슨한 크롭에 걸린 광원은 비필름 마스크로 뺀다.
+        let interior = grid.interior(of: region)
         func contradicted(_ base: FilmBase) -> Bool {
             FilmBaseRebate.contradictingFraction(grid: grid, dmin: base.rgb, neutralBase: neutralBase) {
-                grid.isInterior($0, of: region)
+                interior.contains($0)
             } > contradictionFraction
         }
         // 사진 안 탐색은 띠가 실패했을 때만 돈다(대부분의 프레임은 띠에서 끝난다).
@@ -152,7 +153,7 @@ public enum FilmBaseEstimator {
                 neutralBase: neutralBase, confidentOnly: true, scope: .photo, exclusion: { nil }
             ).map {
                 liftedToFilmEnvelope($0, grid: photoGrid, neutralBase: neutralBase, exclusion: nil) {
-                    grid.isInterior($0, of: region)
+                    interior.contains($0)
                 }
             }
             cachedPhoto = .some(value)
@@ -405,14 +406,7 @@ public enum FilmBaseEstimator {
         components.sort { $0.p75 > $1.p75 }
 
         func medianRB(_ cells: [Int]) -> Double {
-            var values: [Double] = []
-            values.reserveCapacity(cells.count)
-            for cell in cells {
-                let sample = grid.samples[cell]
-                values.append(sample.color.x - sample.color.z)
-            }
-            values.sort()
-            return values.isEmpty ? 0 : values[values.count / 2]
+            FilmBaseStatistics.upperMedian(cells.map { grid.samples[$0].color.x - grid.samples[$0].color.z })
         }
 
         // 웜 백라이트 강등(컬러 전용): 최상위 성분이 밝고(≥0.6), 뚜렷이 아래(0.12–0.87×)에
@@ -420,19 +414,15 @@ public enum FilmBaseEstimator {
         // 베이스 = 백라이트 × 마스크 염료라 항상 백라이트보다 오렌지다. 스트립별로 분리된
         // 베이스 형제 성분(p75 유사)은 강등 후보에서 건너뛴다.
         func medianLogRB(_ cells: [Int]) -> Double {
-            var values = cells.map { cell -> Double in
+            FilmBaseStatistics.upperMedian(cells.map { cell -> Double in
                 let color = grid.samples[cell].color
                 return log10(max(color.x, 1e-5) / max(color.z, 1e-5))
-            }
-            values.sort()
-            return values.isEmpty ? 0 : values[values.count / 2]
+            })
         }
         /// 채널별 log10 중앙값(밀도의 음수) — 두 성분의 차가 채널별 밀도 차다.
         func medianLogChannels(_ cells: [Int]) -> SIMD3<Double> {
             func median(_ channel: (SIMD3<Double>) -> Double) -> Double {
-                var values = cells.map { log10(max(channel(grid.samples[$0].color), 1e-5)) }
-                values.sort()
-                return values.isEmpty ? 0 : values[values.count / 2]
+                FilmBaseStatistics.upperMedian(cells.map { log10(max(channel(grid.samples[$0].color), 1e-5)) })
             }
             return SIMD3(median(\.x), median(\.y), median(\.z))
         }
@@ -484,14 +474,9 @@ public enum FilmBaseEstimator {
 
         // 성분 셀 중 luma 상위 절반(광원 불균일에서 밝은 쪽 = Dmin 에 가장 가까운 실측)의
         // 채널 중앙값. 살짝 밝은 쪽 편향은 반전에서 베이스 영역이 확실히 블랙으로 앉게 한다.
-        var samplesByIndex: [Int: FilmBaseSample] = [:]
-        samplesByIndex.reserveCapacity(grid.samples.count)
-        for sample in grid.samples {
-            samplesByIndex[sample.y * width + sample.x] = sample
-        }
-        let members = bestCells.compactMap { samplesByIndex[$0] }
-            .sorted { $0.luma > $1.luma }
-        let selected = Array(members.prefix(max(members.count / 2, min(members.count, 24))))
+        let members = bestCells.map { grid.samples[$0] }
+        let selected = FilmBaseStatistics.brightest(
+            members, count: max(members.count / 2, min(members.count, 24)))
         return FilmBaseMeasurementBuilder.build(
             method: .connectedComponent,
             sampledPixelCount: grid.samples.count,
@@ -612,8 +597,7 @@ public enum FilmBaseEstimator {
     ) -> Double? {
         guard !candidates.isEmpty else { return nil }
         let coherentCount = max(24, Int(Double(totalSamples) * 0.004))
-        let sorted = candidates.sorted { $0.luma > $1.luma }
-        let lumas = sorted.map(\.luma)
+        let lumas = candidates.map(\.luma).sorted(by: >)
 
         // 내림차순 luma 에서 각 후보를 중심으로 ±modeWindow 창의 후보 수를 two-pointer 로
         // 세어(중심이 감소하면 두 경계도 단조 감소 — 상환 O(n)), 처음으로 응집 임계를 넘는
@@ -656,11 +640,8 @@ public enum FilmBaseEstimator {
         guard Double(gapCount) <= Double(totalSamples) * demoteGapMaxFraction else { return top }
         // 백라이트는 베이스보다 뚜렷이 덜 오렌지다(베이스 = 백라이트 × 마스크 염료).
         func medianRB(around center: Double) -> Double {
-            let members = sorted.filter { abs($0.luma - center) <= modeWindow }
-                .map { $0.color.x - $0.color.z }
-                .sorted()
-            guard !members.isEmpty else { return 0 }
-            return members[members.count / 2]
+            FilmBaseStatistics.upperMedian(candidates.filter { abs($0.luma - center) <= modeWindow }
+                .map { $0.color.x - $0.color.z })
         }
         guard medianRB(around: top) < medianRB(around: second) * demoteRBRatio else {
             return top
@@ -849,12 +830,9 @@ public enum FilmBaseEstimator {
 
     /// 이 스캔에서 베이스일 수 있는 가장 밝은 수준(후보 luma p99).
     static func candidateLumaPeak(for grid: FilmBaseSampleGrid, neutralBase: Bool) -> Double {
-        let lumas = grid.samples
-            .filter { isFilmBaseCandidate(r: $0.color.x, g: $0.color.y, b: $0.color.z,
-                                          neutralBase: neutralBase) }
-            .map(\.luma)
-        guard !lumas.isEmpty else { return 0 }
-        return FilmBaseStatistics.percentile(lumas, 0.99)
+        grid.candidateLumaPeak(neutralBase: neutralBase) {
+            FilmBaseStatistics.percentile(grid.candidateLumas(neutralBase: neutralBase).filter { $0 > 0 }, 0.99)
+        }
     }
 
     static func isFilmBaseCandidate(r: Double, g: Double, b: Double,

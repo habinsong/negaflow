@@ -1,6 +1,7 @@
 #include "negaflow/pipeline/defect_infrared_stage.h"
 
 #include "defect_patch_quantization.h"
+#include "negaflow/core/float4.h"
 #include "negaflow/core/parallel_rows.h"
 #include "negaflow/core/pixel.h"
 
@@ -20,7 +21,7 @@ using negaflow::core::Rgba32F;
 using negaflow::imaging::WorkingImage;
 
 void discard_pixels(WorkingImage& image) noexcept {
-    std::vector<Rgba32F>{}.swap(image.pixels);
+    negaflow::core::PixelBuffer{}.swap(image.pixels);
 }
 
 [[nodiscard]] bool valid_image_layout(const WorkingImage& image) noexcept {
@@ -122,15 +123,54 @@ struct InfraredPatch final {
     return static_cast<float>(std::clamp(restored, 0.0, 1.0));
 }
 
-[[nodiscard]] negaflow::core::ConstImageView const_view(
-    const WorkingImage& image) noexcept {
+// 조각이 놓인 자리만 가리킵니다. 유한값 검사는 원본에서 바로 합니다.
+[[nodiscard]] negaflow::core::ConstImageView region_view(
+    const WorkingImage& image,
+    const std::size_t left,
+    const std::size_t top,
+    const std::uint32_t width,
+    const std::uint32_t height) noexcept {
+    const std::size_t offset = top * image.stride_pixels + left;
     return {
-        image.pixels.data(),
-        image.pixels.size(),
-        image.width,
-        image.height,
+        image.pixels.data() + offset,
+        image.pixels.size() - offset,
+        width,
+        height,
         image.stride_pixels,
     };
+}
+
+[[nodiscard]] WorkingImage copy_region(
+    const WorkingImage& image,
+    const std::size_t left,
+    const std::size_t top,
+    const std::uint32_t width,
+    const std::uint32_t height) {
+    WorkingImage region{};
+    region.width = width;
+    region.height = height;
+    region.stride_pixels = width;
+    region.pixels.resize(static_cast<std::size_t>(width) * height);
+    for (std::uint32_t y = 0U; y < height; ++y) {
+        std::copy_n(
+            image.pixels.data() + (top + y) * image.stride_pixels + left,
+            width,
+            region.pixels.data() + static_cast<std::size_t>(y) * width);
+    }
+    return region;
+}
+
+[[nodiscard]] std::uint16_t attenuation_at(
+    const DefectInfraredEdit& edit,
+    const std::uint32_t x,
+    const std::uint32_t y) noexcept {
+    const std::size_t offset =
+        static_cast<std::size_t>(y) * edit.attenuation_stride_bytes +
+        static_cast<std::size_t>(x) * 2U;
+    return static_cast<std::uint16_t>(
+        static_cast<std::uint16_t>(edit.attenuation_r16[offset]) |
+        static_cast<std::uint16_t>(
+            static_cast<std::uint16_t>(edit.attenuation_r16[offset + 1U]) << 8U));
 }
 
 // 덩어리 하나를 고쳐 패치로 만듭니다. 원본 화상은 **읽기만** 합니다 - 패치는 모든 덩어리를
@@ -153,67 +193,25 @@ struct ClusterOutcome final {
     try {
         const std::uint32_t image_top =
             image.height - edit.roi_y - edit.height;
-        WorkingImage roi{};
-        roi.width = edit.width;
-        roi.height = edit.height;
-        roi.stride_pixels = edit.width;
-        roi.pixels.resize(
-            static_cast<std::size_t>(edit.width) * edit.height);
-        for (std::uint32_t y = 0U; y < edit.height; ++y) {
-            const auto source = image.pixels.begin() +
-                static_cast<std::ptrdiff_t>(
-                    static_cast<std::size_t>(image_top + y) *
-                        image.stride_pixels +
-                    edit.roi_x);
-            std::copy_n(
-                source,
-                edit.width,
-                roi.pixels.begin() +
-                    static_cast<std::ptrdiff_t>(
-                        static_cast<std::size_t>(y) * edit.width));
-        }
-        if (negaflow::core::validate_finite_pixels(
-                const_view(roi)) !=
+        if (negaflow::core::validate_finite_pixels(region_view(
+                image, edit.roi_x, image_top, edit.width, edit.height)) !=
             negaflow::core::KernelStatus::ok) {
             outcome.status = DefectInfraredStageStatus::kernel_failed;
             return outcome;
         }
+        // 고칠 화소를 먼저 훑습니다. 고칠 것이 없는 조각은 화소를 옮기지 않고 끝납니다.
         CorrectionBounds bounds{};
         bool has_core = false;
-
-        if (!edit.attenuation_r16.empty()) {
+        const bool has_attenuation = !edit.attenuation_r16.empty();
+        if (has_attenuation) {
             for (std::uint32_t y = 0U; y < edit.height; ++y) {
-                const std::size_t attenuation_row =
-                    static_cast<std::size_t>(y) *
-                    edit.attenuation_stride_bytes;
-                const std::size_t pixel_row =
-                    static_cast<std::size_t>(y) * roi.stride_pixels;
                 for (std::uint32_t x = 0U; x < edit.width; ++x) {
-                    const std::size_t offset = attenuation_row +
-                        static_cast<std::size_t>(x) * 2U;
-                    const std::uint16_t attenuation =
-                        static_cast<std::uint16_t>(
-                            edit.attenuation_r16[offset]) |
-                        static_cast<std::uint16_t>(
-                            static_cast<std::uint16_t>(
-                                edit.attenuation_r16[offset + 1U])
-                            << 8U);
-                    if (attenuation == 0U) {
-                        continue;
+                    if (attenuation_at(edit, x, y) != 0U) {
+                        bounds.include(x, y);
                     }
-                    bounds.include(x, y);
-                    const double transmittance = std::max(
-                        1.0 - static_cast<double>(attenuation) / 65535.0,
-                        0.5);
-                    Rgba32F& pixel = roi.pixels[pixel_row + x];
-                    pixel.red = safe_restore(pixel.red, transmittance);
-                    pixel.green = safe_restore(pixel.green, transmittance);
-                    pixel.blue = safe_restore(pixel.blue, transmittance);
-                    ++outcome.attenuated_pixels;
                 }
             }
         }
-
         for (std::uint32_t y = 0U; y < edit.height; ++y) {
             const std::size_t row =
                 static_cast<std::size_t>(y) * edit.core_mask_stride_bytes;
@@ -221,6 +219,39 @@ struct ClusterOutcome final {
                 if (edit.core_mask[row + x] > 8U) {
                     has_core = true;
                     bounds.include(x, y);
+                }
+            }
+        }
+        if (!bounds.has_pixels) {
+            return outcome;
+        }
+        // 수리는 조각 전체를 봅니다(먼 자리의 질감과 조각 가장자리를 씁니다). 감쇠만 되돌리는 조각은
+        // 패치가 될 자리만 옮깁니다.
+        const std::uint32_t origin_x = has_core ? 0U : bounds.left;
+        const std::uint32_t origin_y = has_core ? 0U : bounds.top;
+        WorkingImage roi = copy_region(
+            image,
+            static_cast<std::size_t>(edit.roi_x) + origin_x,
+            static_cast<std::size_t>(image_top) + origin_y,
+            has_core ? edit.width : bounds.right - bounds.left,
+            has_core ? edit.height : bounds.bottom - bounds.top);
+        if (has_attenuation) {
+            for (std::uint32_t y = bounds.top; y < bounds.bottom; ++y) {
+                Rgba32F* const pixel_row = roi.pixels.data() +
+                    static_cast<std::size_t>(y - origin_y) * roi.stride_pixels;
+                for (std::uint32_t x = bounds.left; x < bounds.right; ++x) {
+                    const std::uint16_t attenuation = attenuation_at(edit, x, y);
+                    if (attenuation == 0U) {
+                        continue;
+                    }
+                    const double transmittance = std::max(
+                        1.0 - static_cast<double>(attenuation) / 65535.0,
+                        0.5);
+                    Rgba32F& pixel = pixel_row[x - origin_x];
+                    pixel.red = safe_restore(pixel.red, transmittance);
+                    pixel.green = safe_restore(pixel.green, transmittance);
+                    pixel.blue = safe_restore(pixel.blue, transmittance);
+                    ++outcome.attenuated_pixels;
                 }
             }
         }
@@ -241,9 +272,6 @@ struct ClusterOutcome final {
             roi = std::move(repaired.image);
         }
 
-        if (!bounds.has_pixels) {
-            return outcome;
-        }
         InfraredPatch& patch = outcome.patch;
         patch.image_left = edit.roi_x + bounds.left;
         patch.image_top = image_top + bounds.top;
@@ -263,14 +291,11 @@ struct ClusterOutcome final {
         }
         patch.rgb16.resize(patch_pixels * 3U);
         for (std::uint32_t y = 0U; y < patch.height; ++y) {
-            const auto source = roi.pixels.begin() +
-                static_cast<std::ptrdiff_t>(
-                    static_cast<std::size_t>(bounds.top + y) *
-                        roi.stride_pixels +
-                    bounds.left);
-            auto destination = patch.rgb16.begin() +
-                static_cast<std::ptrdiff_t>(
-                    static_cast<std::size_t>(y) * patch.width * 3U);
+            const Rgba32F* const source = roi.pixels.data() +
+                static_cast<std::size_t>(bounds.top - origin_y + y) * roi.stride_pixels +
+                (bounds.left - origin_x);
+            std::uint16_t* const destination = patch.rgb16.data() +
+                static_cast<std::size_t>(y) * patch.width * 3U;
             for (std::uint32_t x = 0U; x < patch.width; ++x) {
                 destination[static_cast<std::size_t>(x) * 3U] =
                     defect_patch_detail::encode_linear16(source[x].red);
@@ -368,43 +393,57 @@ DefectInfraredStageResult apply_defect_infrared_item(
 
         const float strength =
             defect_patch_detail::composited_patch_strength(item.strength);
+        std::uint64_t composited_pixels = 0U;
         for (const ClusterOutcome& outcome : outcomes) {
-            if (!outcome.has_patch) {
-                continue;
-            }
-            const InfraredPatch& patch = outcome.patch;
-            for (std::uint32_t y = 0U; y < patch.height; ++y) {
-                const std::size_t patch_row =
-                    static_cast<std::size_t>(y) * patch.width * 3U;
-                const std::size_t image_row =
-                    static_cast<std::size_t>(patch.image_top + y) *
-                        result.image.stride_pixels +
-                    patch.image_left;
-                for (std::uint32_t x = 0U; x < patch.width; ++x) {
-                    const std::size_t source = patch_row +
-                        static_cast<std::size_t>(x) * 3U;
-                    Rgba32F& destination = result.image.pixels[image_row + x];
-                    destination.red = safe_restore(
-                        destination.red + static_cast<float>(
-                            (defect_patch_detail::decode_linear16(
-                                 patch.rgb16[source]) -
-                             destination.red) * strength),
-                        1.0);
-                    destination.green = safe_restore(
-                        destination.green + static_cast<float>(
-                            (defect_patch_detail::decode_linear16(
-                                 patch.rgb16[source + 1U]) -
-                             destination.green) * strength),
-                        1.0);
-                    destination.blue = safe_restore(
-                        destination.blue + static_cast<float>(
-                            (defect_patch_detail::decode_linear16(
-                                 patch.rgb16[source + 2U]) -
-                             destination.blue) * strength),
-                        1.0);
-                }
+            if (outcome.has_patch) {
+                composited_pixels += static_cast<std::uint64_t>(outcome.patch.width) *
+                    outcome.patch.height;
             }
         }
+        // 패치끼리 겹칩니다. 행 묶음마다 모든 패치를 차례대로 얹으므로 화소마다 얹는 순서는 한 줄로
+        // 돌 때와 같습니다.
+        Rgba32F* const image_pixels = result.image.pixels.data();
+        const std::size_t image_stride = result.image.stride_pixels;
+        negaflow::core::for_each_row_block(
+            result.image.height,
+            composited_pixels * sizeof(Rgba32F),
+            [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
+                const std::uint32_t last_row = first_row + row_count;
+                const negaflow::core::Float4 scale = negaflow::core::splat4(65'535.0F);
+                const negaflow::core::Float4 amount = negaflow::core::splat4(strength);
+                for (const ClusterOutcome& outcome : outcomes) {
+                    if (!outcome.has_patch) {
+                        continue;
+                    }
+                    const InfraredPatch& patch = outcome.patch;
+                    const std::uint32_t top = std::max(first_row, patch.image_top);
+                    const std::uint32_t bottom =
+                        std::min(last_row, patch.image_top + patch.height);
+                    for (std::uint32_t y = top; y < bottom; ++y) {
+                        const std::uint16_t* source = patch.rgb16.data() +
+                            static_cast<std::size_t>(y - patch.image_top) * patch.width * 3U;
+                        Rgba32F* destination = image_pixels +
+                            static_cast<std::size_t>(y) * image_stride + patch.image_left;
+                        for (std::uint32_t x = 0U; x < patch.width;
+                             ++x, source += 3U, ++destination) {
+                            const Rgba32F stored{
+                                static_cast<float>(source[0]),
+                                static_cast<float>(source[1]),
+                                static_cast<float>(source[2]),
+                                0.0F,
+                            };
+                            const negaflow::core::Float4 below =
+                                negaflow::core::load4(*destination);
+                            const negaflow::core::Float4 patched =
+                                negaflow::core::load4(stored) / scale;
+                            negaflow::core::store_rgb4(
+                                *destination,
+                                negaflow::core::clamp_unit4(
+                                    below + (patched - below) * amount));
+                        }
+                    }
+                }
+            });
         result.info.applied = result.info.attenuated_pixels != 0U ||
                               result.info.repaired_pixels != 0U;
         result.status = DefectInfraredStageStatus::ok;

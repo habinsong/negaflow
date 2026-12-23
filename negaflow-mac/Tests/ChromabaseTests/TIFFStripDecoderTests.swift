@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import Chromabase
 
-/// 병렬 LZW 디코더는 Image I/O 디코드 + `renderReadyImage` 와 같은 비트를 내야 하고, 맡지 못하는
+/// 병렬 스트립 디코더는 Image I/O 디코드 + `renderReadyImage` 와 같은 비트를 내야 하고, 맡지 못하는
 /// 파일은 nil 로 돌려 원래 경로에 넘겨야 한다.
 final class TIFFStripDecoderTests: XCTestCase {
     private var directory: URL!
@@ -61,6 +61,29 @@ final class TIFFStripDecoderTests: XCTestCase {
                                     littleEndian: true, predictor: 1, rowsPerStrip: 4, truncateLastStrip: true)
         let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
         XCTAssertNil(TIFFStripDecoder.decode(url, source: source))
+    }
+
+    /// 스캐너 프로그램이 쓰는 형식 — 무압축, 화상 전체가 스트립 하나.
+    func testUncompressedScannerLayoutsMatchImageIODecode() throws {
+        for (bits, channels, littleEndian, rowsPerStrip) in [
+            (16, 3, true, 1_300), (16, 3, false, 4), (16, 4, false, 20), (16, 1, true, 1_300), (8, 4, true, 7),
+        ] {
+            let url = try writeHandmade(
+                width: 613, height: 1_300, bits: bits, channels: channels, extraSamples: channels == 4 ? 1 : nil,
+                littleEndian: littleEndian, predictor: 1, rowsPerStrip: rowsPerStrip, compressed: false)
+            try assertMatchesImageIO(url)
+        }
+    }
+
+    func testTruncatedUncompressedFileIsLeftToImageIO() throws {
+        let url = try writeHandmade(width: 40, height: 12, bits: 16, channels: 3, extraSamples: nil, littleEndian: true,
+                                    predictor: 1, rowsPerStrip: 12, truncateLastStrip: true, compressed: false)
+        XCTAssertNil(TIFFStripDecoder.decode(url, source: try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))))
+        // 태그는 온전한데 파일이 중간에서 끊긴 경우.
+        let whole = try writeHandmade(width: 40, height: 12, bits: 16, channels: 3, extraSamples: nil, littleEndian: true,
+                                      predictor: 1, rowsPerStrip: 12, compressed: false)
+        try Data(contentsOf: whole).dropLast(100).write(to: whole)
+        XCTAssertNil(TIFFStripDecoder.decode(whole, source: try XCTUnwrap(CGImageSourceCreateWithURL(whole as CFURL, nil))))
     }
 
     // MARK: - Comparison
@@ -157,7 +180,7 @@ final class TIFFStripDecoderTests: XCTestCase {
 
     private func writeHandmade(width: Int, height: Int, bits: Int, channels: Int, extraSamples: Int?,
                                littleEndian: Bool, predictor: Int, rowsPerStrip: Int,
-                               truncateLastStrip: Bool = false) throws -> URL {
+                               truncateLastStrip: Bool = false, compressed: Bool = true) throws -> URL {
         let bytesPerSample = bits / 8
         let maximum = 1 << bits
         // 화소 → (예측기) → 파일 바이트 순서
@@ -185,7 +208,7 @@ final class TIFFStripDecoderTests: XCTestCase {
                     }
                 }
             }
-            strips.append(lzwLiterals(raw))
+            strips.append(compressed ? lzwLiterals(raw) : raw)
             row0 += rows
         }
         if truncateLastStrip, let last = strips.indices.last { strips[last] = Array(strips[last].prefix(strips[last].count / 2)) }
@@ -200,7 +223,7 @@ final class TIFFStripDecoderTests: XCTestCase {
         file += u16(42) + u32(8)
         var entries: [(tag: Int, type: Int, values: [Int])] = [
             (256, 4, [width]), (257, 4, [height]), (258, 3, Array(repeating: bits, count: channels)),
-            (259, 3, [5]), (262, 3, [2]), (273, 4, []), (277, 3, [channels]), (278, 4, [rowsPerStrip]),
+            (259, 3, [compressed ? 5 : 1]), (262, 3, [channels == 1 ? 1 : 2]), (273, 4, []), (277, 3, [channels]), (278, 4, [rowsPerStrip]),
             (279, 4, strips.map(\.count)), (284, 3, [1]), (317, 3, [predictor]),
         ]
         if let extraSamples { entries.append((338, 3, [extraSamples])) }

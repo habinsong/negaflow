@@ -1,8 +1,8 @@
-LibRaw upstream: https://github.com/LibRaw/LibRaw/tree/df226ea4178ccd74245f4f13c23adddfa01411c9
+LibRaw upstream: https://github.com/LibRaw/LibRaw/tree/3ad55c348d23749079256c010193b1341343cbf9
 
  ** LibRaw: Raw images processing library **
 
-Copyright (C) 2008-2025 LibRaw LLC (http://www.libraw.org, info@libraw.org)
+Copyright (C) 2008-2026 LibRaw LLC (http://www.libraw.org, info@libraw.org)
 
 LibRaw is free software; you can redistribute it and/or modify
 it under the terms of the one of two licenses as you choose:

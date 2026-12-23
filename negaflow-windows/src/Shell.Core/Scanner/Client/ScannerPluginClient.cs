@@ -113,6 +113,7 @@ public static class ScannerPluginClient
             out infraredPath,
             out artifactRequirements,
             out appliedScanArea,
+            out _,
             out _);
 
     public sealed record ScanWire(

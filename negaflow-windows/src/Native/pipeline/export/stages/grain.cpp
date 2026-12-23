@@ -25,6 +25,8 @@ std::optional<DevelopExportOutcome> apply_grain_stage(
             request.grain_mend.strength >
                 negaflow::imaging::grain_mend_identity_threshold));
     if (detect != nullptr) {
+        // 검출은 호스트 화소를 읽습니다. 앞 단계가 화상을 GPU 에 남겼으면 먼저 내립니다.
+        GpuAccelerator::shared().flush_resident_if(image.pixels.data());
         // 검토 도구는 수리 결과가 아니라 판정을 원합니다. 호출측이 cleaned raw
         // (반전 전 스캔)를 넘깁니다 — macOS `detectComponents(in: cleanedRaw)`.
         auto detected = negaflow::imaging::detect_grain_mend(

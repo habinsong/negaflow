@@ -107,7 +107,9 @@ internal sealed class DevelopVersionPresetController
         {
             return new(LibraryFrameError.MissingId, false);
         }
-        return EditSelectedFrames(destination,
+        return DevelopSelectionEdit.Apply(
+            host,
+            DevelopSelectionEdit.Targets(host, destination),
             (record, target) => DevelopSettingsTransfer.Paste(record, source, target, PasteScope));
     }
 
@@ -140,7 +142,9 @@ internal sealed class DevelopVersionPresetController
         {
             return new(LibraryFrameError.MissingId, false);
         }
-        return EditSelectedFrames(destination,
+        return DevelopSelectionEdit.Apply(
+            host,
+            DevelopSelectionEdit.Targets(host, destination),
             (record, target) => DevelopUserPresetStore.Apply(record, chosen, target));
     }
 
@@ -151,19 +155,6 @@ internal sealed class DevelopVersionPresetController
         if (next.Count == before || !PersistUserPresets(next)) { return false; }
         UserPresets = next;
         return true;
-    }
-
-    private DevelopEditResult EditSelectedFrames(
-        LibraryFrameSnapshot active,
-        Func<System.Text.Json.Nodes.JsonObject, LibraryFrameSnapshot, LibraryFrameWriteResult> edit)
-    {
-        IReadOnlyList<LibraryFrameSnapshot> selection = host.SelectedFrameIds.Contains(active.Id)
-            ? host.SelectedFrames : [active];
-        var targets = selection.DistinctBy(frame => frame.Id).ToDictionary(frame => frame.Id);
-        LibraryFrameError error = host.EditFrameRecordsUndoable(
-            [.. targets.Keys], LibraryHostService.UndoActions.DevelopAdjustment,
-            (id, record) => edit(record, targets[id]));
-        return new(error, error == LibraryFrameError.None);
     }
 
     private DevelopEditResult EditFrameRecord(

@@ -29,6 +29,13 @@ struct InvertStageOutput final {
     bool positive{false};
 };
 
+// 수동 값이 아니라 화상에서 베이스를 재는 요청인지.
+[[nodiscard]] inline bool measures_negative_base(const DevelopExportRequest& request) noexcept {
+    return request.film_polarity == FilmPolarity::negative &&
+        (request.base_estimation_mode == NegativeBaseEstimationMode::auto_estimate ||
+         request.base_estimation_mode == NegativeBaseEstimationMode::preset);
+}
+
 // 프록시 축소 전에 원본에서 베이스를 풉니다. macOS 추정은 표시 프록시와 별개입니다.
 [[nodiscard]] std::optional<DevelopExportOutcome> resolve_negative_base(
     const DevelopExportRequest& request,

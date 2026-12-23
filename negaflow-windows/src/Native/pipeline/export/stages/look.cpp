@@ -255,9 +255,11 @@ std::optional<DevelopExportOutcome> apply_look_stages(
             return std::nullopt;
         }
         GpuAccelerator::shared().flush_resident();
-    } else if (!resolved || route != negaflow::imaging::FilmLookRoute::identity) {
+    } else if (!resolved || gpu_policy != GpuUsePolicy::allowed) {
         GpuAccelerator::shared().flush_resident();
     }
+    // 디지털 필름 룩은 GPU 에 머문 화상에서 이어 돕니다. 거기서 못 돌면 룩이 스스로 화상을 내린 뒤
+    // CPU 로 갑니다(`imaging/working_film_look.cpp`).
 
     auto film_look = negaflow::imaging::apply_working_film_look(
         std::move(adjusted.image),

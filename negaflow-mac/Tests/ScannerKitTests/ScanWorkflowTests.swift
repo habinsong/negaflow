@@ -428,6 +428,35 @@ final class ScanWorkflowTests: XCTestCase {
         XCTAssertThrowsError(try finalizing.succeeded(with: manifest, at: date(3)))
     }
 
+    /// 마무리 중에 재부팅되면 남은 receipt의 장치 번호가 지금과 다르다. 경로·inode·크기·수정 시각이 같으면
+    /// 같은 스캔이므로 이어서 마무리해야 한다.
+    func testReceiptRecordedBeforeRebootFinalizes() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let rawURL = directory.appendingPathComponent("rebooted.tiff")
+        try Data([1, 2, 3, 4]).write(to: rawURL)
+        let finalizing = try makeFinalizingJob(id: firstJobID, ordinal: 1, rawURL: rawURL)
+        var record = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(XCTUnwrap(finalizing.pendingCapture))
+        ) as? [String: Any])
+        var observation = try XCTUnwrap(record["rawObservation"] as? [String: Any])
+        observation["device"] = try XCTUnwrap(observation["device"] as? NSNumber).uint64Value ^ 0x1C
+        record["rawObservation"] = observation
+        let receipt = try JSONDecoder().decode(
+            PendingCaptureSnapshot.self, from: JSONSerialization.data(withJSONObject: record))
+        XCTAssertNotEqual(receipt, finalizing.pendingCapture)
+
+        XCTAssertNoThrow(try CaptureManifest.build(
+            sessionID: sessionID,
+            jobID: firstJobID,
+            attempt: 1,
+            kind: .full,
+            requestedOptions: finalizing.requestedOptions,
+            pendingCapture: receipt,
+            chunkSize: 1
+        ))
+    }
+
     /// 시스템이 스캔 원본에 확장 속성을 붙이면 ctime만 갱신된다. 내용도 경로도 그대로이므로
     /// fixity 계산과 발행을 막으면 안 된다.
     func testCaptureFixityAcceptsExtendedAttributeOnlyChangeAfterCapture() throws {

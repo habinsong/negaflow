@@ -107,8 +107,15 @@ final class AppModel: ObservableObject {
     var defectRecordWarmTask: Task<Void, Never>?
     var neighborCameraRAWPrefetchTask: Task<Void, Never>?
     var neighborCameraRAWPrefetchFrameID: UUID?
+    /// 마지막으로 사진을 넘긴 방향(다음 +1, 이전 -1). 미리 준비할 이웃을 고른다.
+    var selectionStep = 1
     var selectionDecodeHead: SelectionDecodeHead?
+    var selectionRenderHead: SelectionRenderHead?
+    var neighborRenderHead: SelectionRenderHead?
+    var presentedFirstImage: PresentedFirstImage?
     var sequentialLibraryDevelopmentTask: Task<Void, Never>?
+    let relativeAdjustmentDevelopQueue = RelativeAdjustmentDevelopQueue()
+    var relativeAdjustmentGesture: RelativeAdjustmentGesture?
     var printPackagePreviewTask: Task<Void, Never>?
 
     @Published var libraryFolders: [LibraryFolder] = [] {
@@ -116,7 +123,9 @@ final class AppModel: ObservableObject {
     }
     @Published var isSourceMoveInProgress = false
     @Published var sourceAvailabilityRevision: UInt64 = 0
-    @Published var libraryQueryGeneration: UInt64 = 0
+    /// 조회 캐시의 세대. 값을 끄는 동안에도 올라가므로 화면 알림은 따로 보낸다.
+    var libraryQueryGeneration: UInt64 = 0
+    var libraryQueryNotificationTask: Task<Void, Never>?
     var libraryQueryContextCache: LibraryQueryContext?
     var libraryBrowserProjectionCache: LibraryBrowserProjectionCache?
     var libraryFrameIDsSnapshot: [UUID] = []

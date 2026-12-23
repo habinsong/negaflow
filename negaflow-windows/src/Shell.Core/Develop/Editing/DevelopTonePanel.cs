@@ -30,6 +30,21 @@ public sealed class DevelopTonePanel
 
     public bool CanEdit => panel.SelectedFrame is not null;
 
+    /// <summary>함께 조절할 사진입니다. 보고 있는 사진이 선택 밖이면 그 사진 하나입니다.</summary>
+    public IReadOnlyList<LibraryFrameSnapshot> SelectionTargets =>
+        panel.SelectedFrame is { } active ? editor.SelectionTargets(active) : [];
+
+    public double RelativeLimit(RelativeAdjustmentKind kind) => editor.RelativeLimit(kind);
+
+    /// <summary>보고 있는 사진을 옮기고 고른 다른 사진도 같은 양만큼 옮깁니다.</summary>
+    public LibraryFrameError AdjustSelection(RelativeAdjustmentKind kind, double value) =>
+        panel.SelectedFrame is { } active
+            ? panel.RefreshAfterEdit(editor.AdjustSelection(active, kind, value))
+            : LibraryFrameError.MissingId;
+
+    public double RelativeValue(RelativeAdjustmentKind kind) =>
+        panel.SelectedFrame is { } active ? RelativeAdjustment.Value(active, kind) : 0.0;
+
     public double Exposure => panel.SelectedFrame?.Tone.Exposure ?? 0.0;
 
     public double Contrast => panel.SelectedFrame?.Tone.Contrast ?? 0.0;

@@ -360,6 +360,21 @@ internal static class ScannerPluginTests
                   pending.InitialTransform == transform,
                 "scanner_publication_receipt_preserves_initial_transform");
 
+            // 폴더를 읽는 순서와 무관하게, 앞뒤로 놓인 깨진 기록이 온전한 스캔을 막지 않아야 합니다.
+            string receipts = Path.Combine(roots.JournalRoot, "scanner-publications");
+            string[] damaged =
+            [
+                Path.Combine(receipts, "00000000000000000000000000000000.json"),
+                Path.Combine(receipts, "ffffffffffffffffffffffffffffffff.json"),
+                Path.Combine(receipts, "00000000000000000000000000000001.json"),
+            ];
+            File.WriteAllText(damaged[0], "{ truncated");
+            File.WriteAllText(damaged[1], string.Empty);
+            File.WriteAllText(damaged[2], "{}");
+            Check(ScannerPublicationReceiptStore.ReadPending(roots) is [var survivor] &&
+                  survivor.Receipt.VisiblePath == visible,
+                "scanner_publication_damaged_receipt_does_not_hide_others");
+
             using LibraryHostService host = new(
                 new FakeDispatcher(accepts: true),
                 new FakeExporter(_ => OkResult()),

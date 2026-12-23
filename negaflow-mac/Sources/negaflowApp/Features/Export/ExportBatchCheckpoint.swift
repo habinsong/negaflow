@@ -54,6 +54,8 @@ struct ExportBatchCheckpoint: Codable, Equatable {
         let jpegQuality: Double?
         let tiffCompression: String?
         let tiffBitDepth: Int?
+        /// 없으면 이 필드가 생기기 전 기록이다.
+        let pngBitDepth: Int?
         let preserveAlpha: Bool?
         let metadataPolicy: String?
         let outputSharpening: Double?
@@ -98,6 +100,7 @@ struct ExportBatchCheckpoint: Codable, Equatable {
                 jpegQuality: plan.options.jpegQuality,
                 tiffCompression: plan.options.tiffCompression.rawValue,
                 tiffBitDepth: plan.options.tiffBitDepth.rawValue,
+                pngBitDepth: plan.options.pngBitDepth.rawValue,
                 preserveAlpha: plan.options.preserveAlpha,
                 metadataPolicy: plan.options.metadataPolicy.rawValue,
                 outputSharpening: plan.options.outputSharpening,

@@ -15,8 +15,8 @@ namespace {
 using negaflow::core::Rgba32F;
 
 void repair_component(
-    std::vector<Rgba32F>& source,
-    std::vector<Rgba32F>& repaired,
+    EncodedPlane& source,
+    negaflow::core::PixelBuffer& repaired,
     std::vector<std::uint8_t>& damaged,
     const std::vector<std::uint8_t>& damaged_original,
     const int width,
@@ -117,7 +117,7 @@ void repair_component(
                     continue;
                 }
                 write_fill(repaired, pixel, *fill);
-                Rgba32F& feedback = source[static_cast<std::size_t>(pixel)];
+                Rgba32F& feedback = source.writable(static_cast<std::size_t>(pixel));
                 feedback.red = fill->red;
                 feedback.green = fill->green;
                 feedback.blue = fill->blue;
@@ -154,8 +154,8 @@ void repair_component(
 }  // namespace
 
 StructureRepairInfo repair_component_structures(
-    std::vector<Rgba32F>& source,
-    std::vector<Rgba32F>& repaired,
+    EncodedPlane& source,
+    negaflow::core::PixelBuffer& repaired,
     std::vector<std::uint8_t>& damaged,
     const std::vector<std::uint8_t>& damaged_original,
     const int width,

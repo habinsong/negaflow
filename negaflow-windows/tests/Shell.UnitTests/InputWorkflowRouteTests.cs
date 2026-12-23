@@ -46,9 +46,9 @@ internal static class InputWorkflowRouteTests
                 var flat = ExportFlatMaster.Neutralize(changed);
                 Check(flat.InputGamma == changed.InputGamma && flat.Base == changed.Base && flat.DevelopTarget == DevelopTarget.Main,
                     "workflow_flat_master_keeps_input_interpretation");
-                byte[] first = DevelopedPreviewCacheRecipeCodec.Compose(DevelopRequestFactory.Create(frame, Path.Combine(Path.GetTempPath(), "out.png")).Request!, null);
-                byte[] second = DevelopedPreviewCacheRecipeCodec.Compose(DevelopRequestFactory.Create(changed, Path.Combine(Path.GetTempPath(), "out.png")).Request!, null);
-                Check(!first.SequenceEqual(second), "workflow_preview_cache_identity_changes_with_input");
+                DevelopedPreviewRecipe first = DevelopedPreviewCacheRecipeCodec.Compose(DevelopRequestFactory.Create(frame, Path.Combine(Path.GetTempPath(), "out.png")).Request!, null);
+                DevelopedPreviewRecipe second = DevelopedPreviewCacheRecipeCodec.Compose(DevelopRequestFactory.Create(changed, Path.Combine(Path.GetTempPath(), "out.png")).Request!, null);
+                Check(!first.Matches(second), "workflow_preview_cache_identity_changes_with_input");
                 Check(Read(original).InputGamma.IsAutomatic, "workflow_input_record_is_immutable");
             }
         }

@@ -89,6 +89,7 @@ struct ColorGradingSection: View {
                 )
             }
             ResettableSlider(value: value, in: range, resetValue: 0)
+                .accessibilityLabel(title)
         }
     }
 }

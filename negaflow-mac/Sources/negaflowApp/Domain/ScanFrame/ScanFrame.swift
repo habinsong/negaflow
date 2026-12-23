@@ -3,6 +3,13 @@ import AppKit
 import Chromabase
 import ScannerKit
 
+/// 정착 입력보다 작은 화상에서 잰 베이스와 그것을 잰 조건.
+struct ProvisionalFilmBase {
+    let key: FilmBaseCacheKey
+    let cleanRawRevision: Int
+    let base: FilmBase
+}
+
 struct FilmBaseCacheKey: Equatable, Sendable {
     let filmType: FilmType
     let mode: DevelopParameters.BaseMode
@@ -97,7 +104,17 @@ final class ScanFrame: ObservableObject, Identifiable {
     // 보존 원본. 현상/결함 편집/export는 별도 recipe와 파생 cache를 쓰며 이 URL의 파일을
     // 덮어쓰지 않는다. URL 자체는 사용자가 명시한 재연결 또는 persistent bookmark 복원에서만
     // 갱신된다.
-    @Published private(set) var rawScanURL: URL
+    @Published private(set) var rawScanURL: URL {
+        didSet { cachedSourceFolderPath = nil }
+    }
+    private var cachedSourceFolderPath: String?
+    /// 원본이 든 폴더의 경로. 목록을 훑는 자리마다 URL 을 다시 자르지 않도록 들고 있는다.
+    var sourceFolderPath: String {
+        if let cachedSourceFolderPath { return cachedSourceFolderPath }
+        let path = rawScanURL.deletingLastPathComponent().path
+        cachedSourceFolderPath = path
+        return path
+    }
     /// 같은 경로로 재연결되는 경우까지 비동기 작업의 원본 세대를 구분하는 런타임 카운터.
     /// 카탈로그에는 저장하지 않으며 updateSourceLocation을 거칠 때마다 증가한다.
     private(set) var sourceLocationRevision: UInt64 = 0
@@ -147,6 +164,8 @@ final class ScanFrame: ObservableObject, Identifiable {
     var inputGammaPreviewOverride: InputGammaInterpretation?
     var inputGammaPreviewSessionRevision: UInt64 = 0
     var cancelSettledDevelopRender: (() -> Void)?
+    var settledInputPreparation: SettledInputPreparation?
+    var provisionalPreviewInput: ProvisionalPreviewInput?
     var inputGammaPreviewMeasurements = InputGammaPreviewMeasurements()
     var inputGammaRequestRevision: UInt64 = 0
     @Published var params: DevelopParameters {
@@ -249,7 +268,12 @@ final class ScanFrame: ObservableObject, Identifiable {
     var mainPreviewDevelopRevision: Int = -1
     var developRevision: Int = 0
     var cachedBaseKey: FilmBaseCacheKey?
-    var cachedBase: FilmBase?
+    /// 정착 입력에서 잰 베이스. 새로 정해지거나 버려지면 임시값도 함께 버린다.
+    var cachedBase: FilmBase? {
+        didSet { provisionalBase = nil }
+    }
+    /// 정착 전에 드래그 치수의 화상에서 잰 베이스. 드래그 렌더만 쓴다.
+    var provisionalBase: ProvisionalFilmBase?
 
     // 슬라이더 값과 무관한 장면 측정(반전 밀도역·채도 게이트·스캐너 톤 앵커). 입력 raw 와
     // 베이스가 그대로면 재사용한다 — 드래그 중 프리뷰 한 장 값의 3분의 2가 이 재측정이었다.
@@ -368,6 +392,9 @@ final class ScanFrame: ObservableObject, Identifiable {
     var cleanedRawAppliedStamps: [DefectAppliedStamp] = []
     var cleanRawRevision: Int = 0
     var cleanRawTask: Task<Void, Never>?
+    // 이웃 준비로 제거본만 만드는 중이다(끝나도 현상하지 않는다). 그 사이 현상 요청이 오면 내려서
+    // 빌드가 끝날 때 평소처럼 현상하게 한다.
+    var cleanRawBuildPreparesOnly = false
     // 디스크 백킹(TIFF) 저장 태스크 — 빌드 태스크와 분리해 다음 편집이 인코딩을 기다리지 않는다.
     // 연속 편집 버스트 동안 이전 예약을 취소하고 마지막 상태만 기록한다(코얼레싱).
     var cleanedRawPersistTask: Task<Void, Never>?

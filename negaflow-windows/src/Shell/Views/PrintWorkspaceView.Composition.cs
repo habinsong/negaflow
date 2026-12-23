@@ -45,6 +45,7 @@ public sealed partial class PrintWorkspaceView
                     ShowPrintSource(printSourceIsExport);
                 },
                 Presentation = () => workspaceState,
+                IsShown = () => Visibility == Visibility.Visible,
             },
             SynchronizePrint);
         // 인화 캔버스의 확대·이동과 줌 캡슐입니다(macOS `PrintCanvasView`).
@@ -165,7 +166,11 @@ public sealed partial class PrintWorkspaceView
             () => PrintSources,
             () => workspaceState,
             TextRasterHost,
-            PrintExportPanel.SetOutputStatus,
+            reason =>
+            {
+                if (reason is null) { PrintExportPanel.ClearFailures(); }
+                else { PrintExportPanel.ReportFailure(reason); }
+            },
             // 도구 모음의 원형 표시를 인화뷰에서도 돌립니다. 현상뷰와 같은 통로이며,
             // **누른 단추의 알약에만** 얹습니다 — 앞 판은 둘 다 함께 차올랐습니다.
             PrintExportPanel.ReportBatchProgress,
@@ -397,6 +402,9 @@ public sealed partial class PrintWorkspaceView
         LayoutTab.LayoutTemplateNameLabel.Text = AppResources.Get("printLayoutTemplateName", "Text");
         LayoutTab.LayoutTemplateNameBox.PlaceholderText = LayoutTab.LayoutTemplateNameLabel.Text;
         AutomationProperties.SetName(LayoutTab.LayoutTemplateNameBox, LayoutTab.LayoutTemplateNameLabel.Text);
+        AutomationProperties.SetName(
+            LayoutTab.LayoutTemplateSelector,
+            AppResources.Get("printLayoutTemplateSection", "Text"));
         LayoutTab.LayoutTemplateSaveButton.Content = AppResources.Get("printLayoutTemplateSave", "Content");
         LayoutTab.LayoutTemplateApplyButton.Content = AppResources.Get("printLayoutTemplateApply", "Content");
         LayoutTab.LayoutTemplateDeleteButton.Content = AppResources.Get("printLayoutTemplateDelete", "Content");

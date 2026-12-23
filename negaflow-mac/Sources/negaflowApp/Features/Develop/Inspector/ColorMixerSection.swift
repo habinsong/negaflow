@@ -97,6 +97,7 @@ struct ColorMixerSection: View {
                 )
             }
             ResettableSlider(value: value, in: -1...1, resetValue: 0)
+                .accessibilityLabel(model.text(Self.bands[i].name))
         }
     }
 
@@ -104,6 +105,7 @@ struct ColorMixerSection: View {
         HStack(spacing: 6) {
             Text(tag).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 12)
             ResettableSlider(value: value, in: -1...1, resetValue: 0)
+                .accessibilityLabel(tag)
             EditableSliderValueText(
                 value: value.wrappedValue,
                 displayText: signedControlText(value.wrappedValue),

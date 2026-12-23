@@ -38,6 +38,16 @@ public sealed class WorkspacePresentationState
         ScannerCapabilitiesChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// 스캔 화면이 쓰는 스캐너 세션입니다. 설정 창의 승인·승인 취소가 <b>같은 승인 목록</b>을
+    /// 고쳐야 합니다 — 설정이 따로 연 저장소에서 거두면 스캔 화면은 옛 승인을 계속 들고 있다가
+    /// 다음 저장 때 되살립니다.
+    /// </summary>
+    internal Views.Library.Scanner.ScanSessionHost? ScanSessionHost { get; private set; }
+
+    internal void AttachScanSessionHost(Views.Library.Scanner.ScanSessionHost host) =>
+        ScanSessionHost = host;
+
     public ShellPreferences Current => settingsStore.Current;
 
     public void SelectWorkspace(WorkspaceModule module) =>

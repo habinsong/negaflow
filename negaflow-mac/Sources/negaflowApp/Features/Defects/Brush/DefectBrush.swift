@@ -100,8 +100,9 @@ enum DefectBrush {
             working = p.composited(over: working, strength: parameters.strength, colorSpace: colorSpace)
         }
         let context = linear16 ? DefectContext.renderLinear : DefectContext.render
-        return context.createCGImage(working, from: working.extent,
-                                     format: linear16 ? .RGBA16 : .RGBA8, colorSpace: colorSpace)
+        // 큰 화상도 바로 굳힌다 — 기본값은 렌더를 미뤄 읽을 때마다 다시 계산한다(`solidLinearRaw` 참고).
+        return context.createCGImage(working, from: working.extent, format: linear16 ? .RGBA16 : .RGBA8,
+                                     colorSpace: colorSpace, deferred: false)
     }
 
     /// 강도 1.0 결과 패치(그룹 dirty rect 단위) 계산. 합성/강도 블렌드는 호출측 몫이다.

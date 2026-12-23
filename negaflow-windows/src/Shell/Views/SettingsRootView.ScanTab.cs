@@ -154,19 +154,20 @@ public sealed partial class SettingsRootView
         ScannerPluginSection.Visibility = Visibility.Visible;
         ScannerPluginSection.HeaderText =
             AppResources.Get("settingsScannerPluginApproval", "Text");
-        ScannerPluginTrustStore trust = new();
+        ScannerPluginTrustStore trust = ScannerPluginTrust();
         foreach (InstalledScannerPlugin plugin in plugins)
         {
             ScannerPluginApprovalState state = trust.StateFor(plugin);
+            string stateText = AppResources.Get(state switch
+            {
+                ScannerPluginApprovalState.Approved => "scannerPluginApproved",
+                ScannerPluginApprovalState.Changed => "scannerPluginChanged",
+                _ => "scannerPluginApprovalRequired",
+            }, "Text");
             ScannerPluginSection.Rows.Add(new SettingsValueRow
             {
                 Label = plugin.Manifest.Name,
-                ValueText = AppResources.Get(state switch
-                {
-                    ScannerPluginApprovalState.Approved => "scannerPluginApproved",
-                    ScannerPluginApprovalState.Changed => "scannerPluginChanged",
-                    _ => "scannerPluginApprovalRequired",
-                }, "Text"),
+                ValueText = stateText,
                 Kind = state == ScannerPluginApprovalState.Approved
                     ? SettingsRowValueKind.Primary
                     : SettingsRowValueKind.Secondary,
@@ -203,6 +204,7 @@ public sealed partial class SettingsRootView
                 ValueText = plugin.TrustIdentity.ExecutableSha256,
                 Kind = SettingsRowValueKind.Secondary,
             });
+            AddScannerPluginApprovalRow(plugin, state, stateText);
         }
         ScannerPluginSection.Apply();
     }

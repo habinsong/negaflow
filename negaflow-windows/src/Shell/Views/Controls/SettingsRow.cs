@@ -94,7 +94,11 @@ public sealed class SettingsRow : ContentControl
     public object? Control
     {
         get => presenter.Content;
-        set => presenter.Content = value;
+        set
+        {
+            ControlLabel.Attach(value, label);
+            presenter.Content = value;
+        }
     }
 
     private static void OnLabelChanged(

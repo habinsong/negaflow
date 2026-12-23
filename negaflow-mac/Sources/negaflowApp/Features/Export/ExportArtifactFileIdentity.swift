@@ -12,6 +12,13 @@ struct ExportArtifactFileIdentity: Codable, Equatable, Sendable {
             && birthTimeSeconds >= 0
             && (0..<1_000_000_000).contains(birthTimeNanoseconds)
     }
+
+    /// 이 값은 복구 기록에 남아 재부팅 뒤에도 비교된다. 장치 번호는 재부팅하면 바뀌므로 비교하지 않는다.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.inode == rhs.inode
+            && lhs.birthTimeSeconds == rhs.birthTimeSeconds
+            && lhs.birthTimeNanoseconds == rhs.birthTimeNanoseconds
+    }
 }
 
 struct ExportSourceFileIdentity: Equatable, Sendable {

@@ -98,6 +98,8 @@ enum ExportFrameWriter {
                     : ".\(snapshot.rawScanURL.pathExtension)"),
             isDirectory: false
         )
+        // 한 장이 끝나면 원본 텍스처를 놓는다. 여러 장을 이어 내보낼 때 쌓이지 않는다.
+        defer { ChromabaseEngine.releaseRenderCaches() }
         let renderProxyLongEdge = renderProxyLongEdge(for: snapshot)
         let frameRender = try ExportDevelopedFrameRenderer.prepare(
             snapshot,

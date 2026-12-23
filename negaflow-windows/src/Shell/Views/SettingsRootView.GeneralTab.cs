@@ -33,6 +33,7 @@ public sealed partial class SettingsRootView
     {
         GeneralSection.HeaderText = AppResources.Get("settingsGeneralTab", "Text");
         LanguageRow.Label = AppResources.Get("settingsLanguagePicker", "Text");
+        LanguageSystemItem.Content = AppResources.Get("appearanceSystem", "Content");
         AppearanceRow.Label = AppResources.Get("settingsAppearancePicker", "Text");
         DeveloperModeRow.Label = AppResources.Get("developerMode", "Header");
 

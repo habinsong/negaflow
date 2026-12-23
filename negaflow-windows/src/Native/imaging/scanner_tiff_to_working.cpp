@@ -226,7 +226,7 @@ public:
         } else if (result_.status == ScannerToWorkingStatus::ok) {
             result_.status = ScannerToWorkingStatus::invalid_argument;
         }
-        std::vector<negaflow::core::Rgba32F>{}.swap(result_.image.pixels);
+        negaflow::core::PixelBuffer{}.swap(result_.image.pixels);
         std::vector<std::uint16_t>{}.swap(packed_rgb_);
         std::vector<std::uint16_t>{}.swap(encoded_srgb_);
     }

@@ -51,11 +51,11 @@
     },
     {
       "name": "Microsoft.Windows.SDK.BuildTools.MSIX",
-      "tool_version": "1.7.20250829.1",
+      "tool_version": "1.7.251221100",
       "relationship": "transitive-build-only",
       "license": "Microsoft Windows SDK license",
       "redistributed": false,
-      "source": "https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools.MSIX/1.7.20250829.1"
+      "source": "https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools.MSIX/1.7.251221100"
     }
   ],
   "system_apis_not_redistributed": [
@@ -75,8 +75,8 @@
     },
     {
       "name": "Windows App Runtime",
-      "minimum_major_minor_version": "1.8",
-      "reason": "The release installer chains the Microsoft-signed WindowsAppRuntime.msix (1.8) produced under Dependencies/ and registers it per-user before registering AppxManifest.xml."
+      "minimum_major_minor_version": "2.7",
+      "reason": "The release installer chains the Microsoft-signed WindowsAppRuntime.msix (2.7.2) produced under Dependencies/ and registers it per-user before registering AppxManifest.xml."
     },
     {
       "name": "Microsoft Raw Image Extension",
@@ -87,82 +87,98 @@
   "third_party_runtime_dependencies": [
     {
       "name": "Microsoft.WindowsAppSDK.Runtime",
-      "version": "1.8.260710003",
+      "version": "2.7.2",
       "relationship": "direct",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Runtime/1.8.260710003/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Runtime/2.7.2/License",
       "current_payload": "framework declaration, bootstrap support, and chained WindowsAppRuntime.msix"
     },
     {
       "name": "Microsoft.WindowsAppSDK.WinUI",
-      "version": "1.8.260709004",
+      "version": "2.7.2",
       "relationship": "direct",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/1.8.260709004/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.7.2/License",
       "current_payload": "Microsoft.WinUI.dll and generated XAML resources"
     },
     {
       "name": "Microsoft.WindowsAppSDK.Base",
-      "version": "1.8.251216001",
+      "version": "2.7.2",
       "relationship": "transitive",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Base/1.8.251216001/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Base/2.7.2/License",
       "current_payload": "build and deployment metadata"
     },
     {
       "name": "Microsoft.WindowsAppSDK.Foundation",
-      "version": "1.8.260709000",
+      "version": "2.7.2",
       "relationship": "transitive",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Foundation/1.8.260709000/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Foundation/2.7.2/License",
       "current_payload": "Windows App SDK projections and bootstrap binaries"
     },
     {
       "name": "Microsoft.WindowsAppSDK.InteractiveExperiences",
-      "version": "1.8.260708001",
+      "version": "2.7.2",
       "relationship": "transitive",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.InteractiveExperiences/1.8.260708001/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.InteractiveExperiences/2.7.2/License",
       "current_payload": "Microsoft.InteractiveExperiences.Projection.dll"
     },
     {
       "name": "Microsoft.WindowsAppSDK.AI",
-      "version": "1.8.79",
+      "version": "2.7.2",
       "relationship": "transitive",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.AI/1.8.79/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.AI/2.7.2/License",
       "current_payload": "transitive Windows App SDK projection metadata"
     },
     {
       "name": "Microsoft.WindowsAppSDK.DWrite",
-      "version": "1.8.25122902",
+      "version": "2.7.2",
       "relationship": "transitive",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.DWrite/1.8.25122902/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.DWrite/2.7.2/License",
       "current_payload": "DirectWrite Core support metadata"
     },
     {
       "name": "Microsoft.WindowsAppSDK.ML",
-      "version": "1.8.2197",
+      "version": "2.7.2",
       "relationship": "transitive",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.ML/1.8.2197/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.ML/2.7.2/License",
       "current_payload": "transitive Windows App SDK ML projection metadata"
     },
     {
       "name": "Microsoft.WindowsAppSDK.Widgets",
-      "version": "1.8.251231004",
+      "version": "2.7.2",
       "relationship": "transitive",
       "license": "Microsoft Windows App SDK license",
-      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Widgets/1.8.251231004/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Widgets/2.7.2/License",
       "current_payload": "transitive Windows App SDK Widgets projection metadata"
     },
     {
+      "name": "Microsoft.WindowsAppSDK.Search",
+      "version": "2.7.2",
+      "relationship": "transitive",
+      "license": "Microsoft Windows App SDK license",
+      "license_source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Search/2.7.2/License",
+      "current_payload": "transitive Windows App SDK Search projection metadata"
+    },
+    {
+      "name": "Microsoft.Windows.AI.MachineLearning",
+      "version": "2.5.103",
+      "relationship": "transitive",
+      "license": "Microsoft Windows ML Runtime license",
+      "license_source": "https://www.nuget.org/packages/Microsoft.Windows.AI.MachineLearning/2.5.103/License",
+      "current_payload": "transitive Windows ML projection metadata"
+    },
+    {
       "name": "Microsoft.Web.WebView2",
-      "version": "1.0.3179.45",
+      "version": "1.0.3719.77",
       "relationship": "transitive",
       "license": "BSD-3-Clause",
-      "license_source": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3179.45/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3719.77/License",
       "current_payload": "none",
       "redistributed": false,
       "exclusion": "The RemoveUnusedWebView2Payload target in src/Shell/Negaflow.Shell.csproj drops Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.Core.Projection.dll and WebView2Loader.dll from the copied output on x64 and ARM64. The shell renders no web content. See docs/decisions/0022-webview2-payload-boundary.md.",
@@ -170,10 +186,10 @@
     },
     {
       "name": "Microsoft.Data.Sqlite.Core",
-      "version": "10.0.10",
+      "version": "10.0.16",
       "relationship": "direct",
       "license": "MIT",
-      "license_source": "https://www.nuget.org/packages/Microsoft.Data.Sqlite.Core/10.0.10/License",
+      "license_source": "https://www.nuget.org/packages/Microsoft.Data.Sqlite.Core/10.0.16/License",
       "current_payload": "Microsoft.Data.Sqlite.dll",
       "selection_note": "The convenience Microsoft.Data.Sqlite package is deliberately not used. It floors the native SQLite at SQLitePCLRaw.lib.e_sqlite3 2.1.11, which is affected by CVE-2025-6965 (GHSA-2m69-gcr7-jv3q, CVSS 7.2) with no patched 2.x release, and restore fails NU1903 under this repository's TreatWarningsAsErrors setting. See docs/decisions/0025-managed-sqlite-catalog-provider.md."
     },
@@ -222,7 +238,7 @@
     },
     {
       "name": "Microsoft.NETCore.App.Runtime",
-      "version": "10.0",
+      "version": "10.0.16",
       "relationship": "self-contained-runtime-pack",
       "license": "MIT",
       "license_source": "https://github.com/dotnet/runtime/blob/main/LICENSE.TXT",
@@ -237,17 +253,17 @@
     },
     {
       "name": "LibRaw",
-      "version": "0.22.2+df226ea",
+      "version": "0.23.0-snapshot202611+3ad55c3",
       "relationship": "direct",
       "license": "LGPL-2.1-or-later OR CDDL-1.0",
       "distributed_under": "CDDL-1.0",
       "license_source": "LICENSE.LGPL and LICENSE.CDDL inside the pinned source archive",
-      "upstream_source": "https://github.com/LibRaw/LibRaw/archive/df226ea4178ccd74245f4f13c23adddfa01411c9.tar.gz",
-      "upstream_sha256": "06a37602a3f80b3e309e7ce704e6bb277c8298e162cde81e925a784ddf0fce21",
+      "upstream_source": "https://github.com/LibRaw/LibRaw/archive/3ad55c348d23749079256c010193b1341343cbf9.tar.gz",
+      "upstream_sha256": "5ac3144299695d4cf2ae5092e08152425ce6fa6bc195c0fa96d40a18637b046d",
       "build_recipe": "negaflow-windows/scripts/build-libraw.ps1",
       "modified": true,
-      "modification_note": "Three LibRaw files are patched under CDDL-1.0 (scripts/libraw/xtrans-parallel-rows.patch, mem-image-parallel-rows.patch, raw-decoders-parallel.patch). native-preview-bridge.cpp (Negaflow contributors, CDDL-1.0; the macOS functions plus Windows-only additions: a first-preview check, three linear DNG functions, and a LibRaw subclass that runs scale_colors_loop, convert_to_rgb_loop and lin_interpolate_loop in parallel with byte-identical output, and parallel Huffman decoders for CR2 and NEF data) is linked into the DLL by native-preview-bridge-msvc.patch. The X-Trans patch also calls LibRaw's checkCancel() between tiles.",
-      "pin_note": "Pinned to upstream commit df226ea4178ccd74245f4f13c23adddfa01411c9 (2026-08-18) rather than a tagged release: 0.22.2 does not list ILCE-7M5, so a real Sony A7 V file failed to open. libraw.org publishes no snapshot tarball.",
+      "modification_note": "Eight LibRaw files are patched under CDDL-1.0 (scripts/libraw/ahd-parallel-tiles.patch, half-size-row-pairs.patch, mem-image-parallel-rows.patch, raw-decoders-parallel.patch, xtrans-parallel-tiles.patch, and nikon-he-disabled.patch, which leaves the Nikon HE/HE* JPEG XS decoder out of the DLL). native-preview-bridge.cpp (Negaflow contributors, CDDL-1.0; the macOS functions plus Windows-only additions: a first-preview check, three linear DNG functions, and a LibRaw subclass that runs scale_colors_loop, convert_to_rgb_loop and lin_interpolate_loop in parallel with byte-identical output, and parallel Huffman decoders for CR2 and NEF data) is linked into the DLL by native-preview-bridge-msvc.patch. The X-Trans and Bayer patches also call LibRaw's checkCancel() before each tile.",
+      "pin_note": "Pinned to upstream commit 3ad55c348d23749079256c010193b1341343cbf9 (2026-12-20) rather than a tagged release: the 0.22 releases do not list ILCE-7M5, so a real Sony A7 V file failed to open. libraw.org publishes no snapshot tarball.",
       "current_payload": "libraw.dll",
       "payload_note": "Second third-party native binary in the distribution, and the first one negaflow builds itself. Loaded at run time with LoadLibraryExW/GetProcAddress, so it is absent from the native engine's import table and the product runs without it. Windows ships no camera RAW codec (the WIC built-ins are BMP, GIF, ICO, JPEG, JPEG XR, PNG, TIFF, HD Photo, DDS); RAW otherwise needs Microsoft's Raw Image Extension from the Store, which is not preinstalled. macOS has RAW inside ImageIO, so without this the same file opens on macOS and fails on Windows. Negative RAW processing uses LibRaw directly so inversion precedes the camera color matrix.",
       "obligations": "This distribution selects CDDL-1.0. Keep upstream licence and copyright notices and provide the source of the library as built. scripts/build-libraw.ps1 stages both upstream licences, COPYRIGHT, Changelog.txt, the source archive, the patches, native-preview-bridge.cpp, a modification notice and the build script. scripts/build-release.ps1 includes these and LibRaw-Third-Party-Notices.txt in licenses/libraw/. The library is a separate, replaceable DLL.",

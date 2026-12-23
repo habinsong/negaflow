@@ -162,6 +162,9 @@ public sealed partial class DevelopWorkspaceView : UserControl
     /// <summary>출력 패널이 알린 진행입니다. 위 막대가 같은 값을 보여 줍니다.</summary>
     public event EventHandler<Negaflow.Shell.Develop.ExportProgress>? ExportProgressChanged;
 
+    /// <summary>나가지 못한 것입니다. 도구줄이 이유와 재시도를 보여 줍니다.</summary>
+    public event EventHandler<Negaflow.Shell.Develop.ExportFailureReport?>? ExportFailuresChanged;
+
     /// <summary>언어가 바뀌면 문구를 다시 겁니다.</summary>
     public void Localize()
     {
@@ -218,6 +221,8 @@ public sealed partial class DevelopWorkspaceView : UserControl
         LeftPanel.ExportPanel.RunQuickExport = QuickExportAsync;
         LeftPanel.ExportPanel.ProgressChanged +=
             (_, progress) => ExportProgressChanged?.Invoke(this, progress);
+        LeftPanel.ExportPanel.FailuresChanged +=
+            (_, report) => ExportFailuresChanged?.Invoke(this, report);
         StatusBar.Initialize(nativeEngineStatus);
         engineVersion = nativeEngineStatus.BuildInfo?.AbiVersion.ToString() ?? "unknown";
         layout.Update(state.Current);
@@ -268,7 +273,7 @@ public sealed partial class DevelopWorkspaceView : UserControl
         panel = new DevelopPanelState(host, limits, negativeLimits);
         PreviewCanvas.AttachViewport(panel.Viewport);
         PreviewCanvas.AttachCompare(panel.Compare, OnCompareModeChosen, OnCompareBeforeChosen);
-        PreviewCanvas.SetCompareFrameOptions(CompareFrameOptions());
+        PreviewCanvas.SetCompareFrameOptions(CompareFrameOptions);
         GrainMendPanel.Bind(panel);
         LeftPanel.Bind(panel, host, windowId, engineVersion);
         InfoCards.Bind(panel, host);
@@ -301,7 +306,8 @@ public sealed partial class DevelopWorkspaceView : UserControl
             previewCoordinator = new PreviewCoordinator(
                 new NativeDevelopExporterAdapter(),
                 uiDispatcher,
-                DisplayTargetPixels);
+                DisplayTargetPixels,
+                Services.PointerButtonState.IsPrimaryPressed);
             previewCoordinator.ClippingOverlayEnabled =
                 workspaceState?.Current.ClippingOverlayEnabled == true;
             // 프루프는 렌더마다 그 사진의 현상 대상으로 정합니다(macOS

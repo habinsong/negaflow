@@ -16,6 +16,9 @@ public sealed partial class PrintWorkspaceView : UserControl
     /// <summary>출력 패널이 알린 진행입니다. 위 막대가 같은 값을 보여 줍니다.</summary>
     public event EventHandler<Negaflow.Shell.Develop.ExportProgress>? ExportProgressChanged;
 
+    /// <summary>나가지 못한 것입니다. 도구줄이 이유와 재시도를 보여 줍니다.</summary>
+    public event EventHandler<Negaflow.Shell.Develop.ExportFailureReport?>? ExportFailuresChanged;
+
     private readonly ThreePaneResizeController resizeController = new();
     private WorkspacePresentationState? workspaceState;
     private SoftProofPreferences observedSoftProof = new();
@@ -55,6 +58,8 @@ public sealed partial class PrintWorkspaceView : UserControl
         StatusBar.FilmstripPresentationChanged += (_, _) => RefreshSources();
         PrintExportPanel.ProgressChanged +=
             (_, progress) => ExportProgressChanged?.Invoke(this, progress);
+        PrintExportPanel.FailuresChanged +=
+            (_, report) => ExportFailuresChanged?.Invoke(this, report);
         Filmstrip.Initialize(state);
         Filmstrip.FrameSelected += OnPrintFilmstripFrameSelected;
         StatusBar.Initialize(nativeEngineStatus);
@@ -95,12 +100,16 @@ public sealed partial class PrintWorkspaceView : UserControl
     /// <summary>인화뷰가 다시 보일 때입니다. 숨은 동안 바뀐 것이 있으면 그때 그립니다.</summary>
     public void RedrawIfStale()
     {
+        bool redrawn = printSources?.SynchronizeIfStale() == true;
         if (!printPageIsStale)
         {
             return;
         }
         printPageIsStale = false;
-        printPreview?.Draw();
+        if (!redrawn)
+        {
+            printPreview?.Draw();
+        }
     }
 
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs args)

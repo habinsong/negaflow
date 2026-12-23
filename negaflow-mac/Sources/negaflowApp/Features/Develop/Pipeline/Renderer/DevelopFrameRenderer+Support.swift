@@ -13,13 +13,14 @@ extension DevelopFrameRenderer {
             return input
         }
         let scale = maxDimension / maxSide
-        let scaledSize = CGSize(width: extent.width * scale, height: extent.height * scale)
-        return input
+        let scaled = input
             .applyingFilter("CILanczosScaleTransform", parameters: [
                 "inputScale": scale,
                 "inputAspectRatio": 1.0,
             ])
-            .cropped(to: CGRect(origin: .zero, size: scaledSize))
+        // 소수점 크기로 자르면 마지막 줄이 투명하게 섞인다. 세션 디코드(ImagePreviewSession)와 같게 자른다.
+        return scaled.cropped(to: CGRect(x: scaled.extent.minX, y: scaled.extent.minY,
+            width: scaled.extent.width.rounded(.down), height: scaled.extent.height.rounded(.down)))
     }
 
     static func renderContext() -> CIContext {

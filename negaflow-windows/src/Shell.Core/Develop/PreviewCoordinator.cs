@@ -54,8 +54,15 @@ public sealed partial class PreviewCoordinator
     private readonly SemaphoreSlim[] bufferLeases;
 
     private readonly Lock gate = new();
+    private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
     private readonly Func<double>? displayTargetPixels;
+    private readonly Func<bool> pointerIsPressed;
+    private readonly DevelopSettleTiming settleTiming = new();
+
+    /// <summary>정착을 기다리는 동안 새 요청이 오면 끝나는 신호입니다. 기다리지 않을 때는 null 입니다.</summary>
+    private TaskCompletionSource? settleInterrupt;
+
     private readonly bool settleEnabled;
     private int developRevision;
     private int minimumDeliveryRevision;
@@ -87,24 +94,30 @@ public sealed partial class PreviewCoordinator
         IUiDispatcher dispatcher,
         uint maximumWidth,
         uint maximumHeight)
-        : this(exporter, dispatcher, maximumWidth, maximumHeight, displayTargetPixels: null, settleEnabled: false)
+        : this(exporter, dispatcher, maximumWidth, maximumHeight, displayTargetPixels: null, pointerIsPressed: null,
+            settleEnabled: false)
     {
     }
 
     /// <summary>
     /// macOS <c>renderLatestDevelopment</c> 과 같은 두 패스입니다. 표시 크기 적응 프록시 뒤에
-    /// 0.14초 무편집이면 3600 정착을 돌립니다.
+    /// 이어질 편집이 없으면(<see cref="DevelopSettleTiming"/>) 3600 정착을 돌립니다.
     /// </summary>
+    /// <param name="pointerIsPressed">
+    /// 마우스 주 단추가 눌려 있는지입니다. 어느 스레드에서든 부를 수 있어야 합니다. 없으면 누르지 않은 것으로 봅니다.
+    /// </param>
     public PreviewCoordinator(
         IDevelopExporter exporter,
         IUiDispatcher dispatcher,
-        Func<double> displayTargetPixels)
+        Func<double> displayTargetPixels,
+        Func<bool>? pointerIsPressed = null)
         : this(
             exporter,
             dispatcher,
             DevelopPreviewProxy.BufferEdge(DevelopPreviewProxy.FullMaxDimension),
             DevelopPreviewProxy.BufferEdge(DevelopPreviewProxy.FullMaxDimension),
             displayTargetPixels,
+            pointerIsPressed,
             settleEnabled: true)
     {
     }
@@ -115,6 +128,7 @@ public sealed partial class PreviewCoordinator
         uint maximumWidth,
         uint maximumHeight,
         Func<double>? displayTargetPixels,
+        Func<bool>? pointerIsPressed,
         bool settleEnabled)
     {
         ArgumentNullException.ThrowIfNull(exporter);
@@ -127,6 +141,7 @@ public sealed partial class PreviewCoordinator
         this.maximumWidth = maximumWidth;
         this.maximumHeight = maximumHeight;
         this.displayTargetPixels = displayTargetPixels;
+        this.pointerIsPressed = pointerIsPressed ?? (static () => false);
         this.settleEnabled = settleEnabled;
         long bufferBytes = (long)maximumWidth * maximumHeight * 4;
         buffers = [new byte[bufferBytes], new byte[bufferBytes]];
@@ -165,6 +180,7 @@ public sealed partial class PreviewCoordinator
             pending = null;
             minimumDeliveryRevision = checked(developRevision + 1);
             activeRun?.Cancel();
+            settleInterrupt?.TrySetResult();
             return isRunning && idleSignal is not null
                 ? idleSignal.Task
                 : Task.CompletedTask;
@@ -331,6 +347,10 @@ public sealed partial class PreviewCoordinator
             // 그립니다 - macOS `renderLatestDevelopment` 가 선택 직후 첫 패스에서 하는 것과 같습니다.
             bool freshFrame = lastRequestedFrame?.Id != frame.Id;
             lastRequestedFrame = frame;
+            if (!freshFrame)
+            {
+                settleTiming.NoteEdit(clock.Elapsed, pointerIsPressed());
+            }
             // 요청마다 하나씩 올라가는 번호입니다. 배달된 그림이 어느 편집 상태의 것인지
             // 화면이 판정하는 유일한 근거입니다.
             request = new PreviewRequest(frame, onCompleted, ++developRevision, inputGammaPreview, freshFrame);
@@ -348,6 +368,7 @@ public sealed partial class PreviewCoordinator
             if (isRunning)
             {
                 pending = request;
+                settleInterrupt?.TrySetResult();
                 // **같은 사진의 인터랙티브 패스는 취소하지 않습니다.**
                 // 앞 판은 새 요청마다 돌고 있던 렌더를 취소했고, `RunLoopAsync` 는
                 // 취소된 결과를 버립니다. 그래서 슬라이더를 **계속 끄는 동안에는 어떤

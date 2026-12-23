@@ -1,3 +1,4 @@
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/imaging/working_film_look.h"
 #include "film_emulation_color_fixture.h"
 
@@ -55,8 +56,7 @@ allocate_cube() {
     constexpr std::uint32_t width = 256U;
     constexpr std::uint32_t height = 256U;
     std::ifstream input(path, std::ios::binary);
-    std::vector<negaflow::core::Rgba32F> pixels(
-        static_cast<std::size_t>(width) * height);
+    negaflow::core::PixelBuffer pixels(static_cast<std::size_t>(width) * height, negaflow::core::Rgba32F{});
     input.read(
         reinterpret_cast<char*>(pixels.data()),
         static_cast<std::streamsize>(pixels.size() * sizeof(pixels.front())));

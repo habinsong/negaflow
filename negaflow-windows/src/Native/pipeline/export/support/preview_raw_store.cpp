@@ -151,6 +151,23 @@ bool preview_raw_take_interactive(
     return true;
 }
 
+bool preview_raw_take_base(
+    const PreviewRawKey& key,
+    PreviewProxyHint& hint) noexcept {
+    const std::lock_guard<std::mutex> guard{g_mutex};
+    const PreviewRawEntry* const entry = find_locked(key);
+    if (entry == nullptr) {
+        return false;
+    }
+    for (const PreviewRawSlot* const slot : {&entry->settled, &entry->interactive}) {
+        if (slot->image != nullptr && slot->hint.has_base) {
+            hint = slot->hint;
+            return true;
+        }
+    }
+    return false;
+}
+
 void preview_raw_put_settled(
     const PreviewRawKey& key,
     PreviewRawImage image,

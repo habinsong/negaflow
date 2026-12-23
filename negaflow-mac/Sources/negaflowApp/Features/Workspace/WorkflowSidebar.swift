@@ -139,6 +139,7 @@ struct WorkflowSidebar: View {
         case .presets:
             if let frame {
                 DevelopSettingsTransferSection(frame: frame)
+                RelativeAdjustmentSection(frame: frame)
                 UserPresetSection(frame: frame)
             } else {
                 SidebarEmptyState(title: model.text(.noFrame), systemImage: "photo.on.rectangle")

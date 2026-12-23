@@ -155,7 +155,10 @@ extension ExternalScannerBackend {
             backendUsed: .plugin,
             warnings: resultEvent.warnings ?? [],
             appliedOptionsEvidence: verifiedAppliedOptions.map(AppliedScanOptionsEvidence.verified)
-                ?? .unknownLegacy(protocolVersion: ScannerPluginManifest.legacyProtocolVersion)
+                ?? .unknownLegacy(protocolVersion: ScannerPluginManifest.legacyProtocolVersion),
+            infraredFailure: verifiedAppliedOptions?.infraredEnabled == false && options.infraredEnabled
+                ? resultEvent.infraredFailure
+                : nil
         )
     }
 

@@ -1,6 +1,9 @@
 #pragma once
 
+#include "defect_component_encoded_plane.h"
+
 #include "negaflow/core/pixel.h"
+#include "negaflow/core/pixel_buffer.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -39,14 +42,14 @@ void for_each_component(
     const ComponentCallback& callback);
 
 [[nodiscard]] std::vector<std::uint8_t> refine_broad_damage_mask(
-    const std::vector<negaflow::core::Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     int width,
     int height);
 
 [[nodiscard]] StructureRepairInfo repair_component_structures(
-    std::vector<negaflow::core::Rgba32F>& source,
-    std::vector<negaflow::core::Rgba32F>& repaired,
+    EncodedPlane& source,
+    negaflow::core::PixelBuffer& repaired,
     std::vector<std::uint8_t>& damaged,
     const std::vector<std::uint8_t>& damaged_original,
     int width,
@@ -55,15 +58,15 @@ void for_each_component(
     std::uint64_t& seed);
 
 [[nodiscard]] TextureSigma grain_sigma_rgb(
-    const std::vector<negaflow::core::Rgba32F>& source,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged,
     int width,
     int height,
     const ComponentBounds& bounds) noexcept;
 
 void transfer_component_texture(
-    std::vector<negaflow::core::Rgba32F>& repaired,
-    const std::vector<negaflow::core::Rgba32F>& source,
+    negaflow::core::PixelBuffer& repaired,
+    const EncodedPlane& source,
     const std::vector<std::uint8_t>& damaged_original,
     int width,
     int height,

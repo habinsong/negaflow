@@ -96,6 +96,7 @@ extension AppModel {
         exportJPEGQuality = recipe.settings.options.jpegQuality
         exportTIFFCompression = recipe.settings.options.tiffCompression
         exportTIFFBitDepth = recipe.settings.options.tiffBitDepth
+        exportPNGBitDepth = recipe.settings.options.pngBitDepth
         exportPreserveAlpha = recipe.settings.options.preserveAlpha
         exportMetadataPolicy = recipe.settings.options.metadataPolicy
         exportOutputSharpening = recipe.settings.options.outputSharpening

@@ -3,11 +3,12 @@ import Chromabase
 import Foundation
 
 extension AppModel {
-    /// 첫 화면만 먼저 발행한다. 이 입력의 측정값은 정착 렌더에 넘기지 않는다.
+    /// 첫 화면만 먼저 발행하고, 나머지 디코드는 정착 입력 준비로 넘긴다. 이 입력의 측정값은 정착 렌더에
+    /// 넘기지 않는다.
     func prepareColdCameraRAWPreview(
         _ frame: ScanFrame, snapshot: DevelopFrameSnapshot, revision: Int,
         cleanRawRevision: Int, selectionBoundFrameID: UUID?
-    ) async -> (isCurrent: Bool, hasSettledInput: Bool) {
+    ) async -> (isCurrent: Bool, showsFirstImage: Bool) {
         let displayedSize = frame.developedImage?.size ?? .zero
         guard !frame.developedIsSettled,
               max(displayedSize.width, displayedSize.height) < snapshot.proxyMaxDimension,
@@ -21,43 +22,68 @@ extension AppModel {
                 ?? NativeCameraRAW.beginProgressivePreview(
                     snapshot.rawScanURL, firstMaxDimension: snapshot.proxyMaxDimension) else { return (true, false) }
         let sourceRevision = frame.sourceLocationRevision
-        defer { work.cancel() }
-        do {
-            let outcome = try await withTaskCancellationHandler {
-                for try await phase in work.updates {
-                    guard developmentRequestIsCurrent(frame, selectionBoundFrameID: selectionBoundFrameID),
-                          frame.sourceLocationRevision == sourceRevision,
-                          frame.cleanRawRevision == cleanRawRevision else { return (false, false) }
-                    switch phase {
-                    case .first(let raster):
-                        var first = snapshot
-                        first.preloadedPreviewRaw = DevelopFramePreviewRaw(image: raster, usesLinearSRGB: true)
-                        first.needsRangeShape = false
-                        first.needsThumbnail = false
-                        let result = try await renderDevelopmentSnapshot(first)
-                        applyInitialCameraRAWPreview(result, to: frame, snapshot: first, revision: revision,
-                            cleanRawRevision: cleanRawRevision, sourceRevision: sourceRevision)
-                    case .ready(let raster):
-                        guard frame.developRevision == revision, frame.params == snapshot.params,
-                              frame.rawScanURL == snapshot.rawScanURL else { return (false, false) }
-                        applyPreviewRawCache(DevelopFramePreviewRaw(image: raster, usesLinearSRGB: true),
-                            to: frame, maxDimension: DevelopFrameRenderer.fullMaxDimension)
-                        markDevelopedResident(frame)
-                        return (true, true)
-                    }
-                }
-                return (!Task.isCancelled, false)
-            } onCancel: {
-                work.cancel()
+        let phase = await withTaskCancellationHandler {
+            await Self.nextPhase(of: work)
+        } onCancel: {
+            work.cancel()
+        }
+        guard developmentRequestIsCurrent(frame, selectionBoundFrameID: selectionBoundFrameID),
+              frame.sourceLocationRevision == sourceRevision,
+              frame.cleanRawRevision == cleanRawRevision else {
+            await work.cancelAndWait()
+            return (false, false)
+        }
+        switch phase {
+        case .first(let raster):
+            let input = DevelopFramePreviewRaw(image: raster, usesLinearSRGB: true)
+            frame.provisionalPreviewInput = ProvisionalPreviewInput(raw: input, cleanRawRevision: cleanRawRevision)
+            beginSettledInputPreparation(for: frame) { await Self.settledInput(from: work) }
+            let measurementKey = sceneMeasurementCacheKey(for: frame, baseKey: snapshot.baseKey)
+            var first = snapshot
+            frame.provisionalPreviewInput?.apply(to: &first, measurementKey: measurementKey)
+            first.needsThumbnail = false
+            if let result = try? await renderDevelopmentSnapshot(first) {
+                frame.provisionalPreviewInput?.store(
+                    result, baseKey: snapshot.baseKey, measurementKey: measurementKey)
+                applyInitialCameraRAWPreview(result, to: frame, snapshot: first, revision: revision,
+                    cleanRawRevision: cleanRawRevision, sourceRevision: sourceRevision)
             }
-            // 선택 루프가 끝나기 전에 실제 LibRaw 핸들도 해제한다. 빠른 전환에서 작업이 쌓이지 않는다.
+            return (true, true)
+        case .ready(let raster):
+            applyPreviewRawCache(DevelopFramePreviewRaw(image: raster, usesLinearSRGB: true),
+                to: frame, maxDimension: DevelopFrameRenderer.fullMaxDimension)
+            markDevelopedResident(frame)
             await work.cancelAndWait()
-            return outcome
-        } catch {
-            await work.cancelAndWait()
+            return (true, true)
+        case nil:
             // 선행 표시를 만들지 못해도 기존 정착 디코드 경로로 복구한다.
-            return (developmentRequestIsCurrent(frame, selectionBoundFrameID: selectionBoundFrameID)
-                && frame.sourceLocationRevision == sourceRevision && frame.cleanRawRevision == cleanRawRevision, false)
+            await work.cancelAndWait()
+            return (true, false)
+        }
+    }
+
+    private nonisolated static func nextPhase(
+        of work: NativeCameraRAW.ProgressivePreview
+    ) async -> NativeCameraRAW.ProgressivePhase? {
+        var updates = work.updates.makeAsyncIterator()
+        return try? await updates.next()
+    }
+
+    /// 첫 화면 다음에 나오는 정착 크기 입력. 취소되면 LibRaw 핸들이 풀릴 때까지 기다린다.
+    private nonisolated static func settledInput(
+        from work: NativeCameraRAW.ProgressivePreview
+    ) async -> DevelopFramePreviewRaw? {
+        await withTaskCancellationHandler {
+            var input: DevelopFramePreviewRaw?
+            while let phase = await nextPhase(of: work) {
+                if case .ready(let raster) = phase {
+                    input = DevelopFramePreviewRaw(image: raster, usesLinearSRGB: true)
+                }
+            }
+            await work.cancelAndWait()
+            return input
+        } onCancel: {
+            work.cancel()
         }
     }
 

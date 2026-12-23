@@ -113,6 +113,8 @@ using develop_export_detail::shrink_to_proxy_long_edge;
 using develop_export_detail::decoded_cleaned_raw_put;
 using develop_export_detail::decoded_cleaned_raw_try_take;
 using develop_export_detail::invert_source;
+using develop_export_detail::measures_negative_base;
+using develop_export_detail::resolve_negative_base;
 using develop_export_detail::preview_proxy_materialize;
 using develop_export_detail::preview_proxy_materialize_from_cleaned;
 using develop_export_detail::preview_proxy_try_take;
@@ -335,10 +337,18 @@ struct WhiteBalanceProbe final {
 
     phase_clock.mark(0);
     stage_trace_begin(request, preview, detect);
-    // 결함 마스크는 원본 좌표라 결함을 지우기 전에는 줄일 수 없었습니다. 다 지운 지금
-    // 줄여, 남은 단계가 판에 놓일 크기로 돌게 합니다 (macOS `prepareForPrintComposite`).
-    if (preview == nullptr && detect == nullptr &&
-        !request.defect_recipe.order.empty()) {
+    // 판에 얹을 프록시는 여기서 줄입니다 (macOS `prepareForPrintComposite`). 디코더가 줄여 주지
+    // 못하는 형식(스캔 TIFF 등)도 남은 단계는 판에 놓일 크기로 돕니다. 실측(사용자 스캔 5136x3543,
+    // 판 한 칸 335 px): 줄이지 않으면 937 ms. 줄이기 전에 두 가지가 먼저 끝나야 합니다 — 결함
+    // 마스크는 원본 좌표이고, 베이스는 화면과 같은 입력에서 재야 합니다(macOS `settledBase`).
+    if (preview == nullptr && detect == nullptr && request.proxy_input_long_edge != 0U) {
+        if (measures_negative_base(request)) {
+            tracker.begin(DevelopExportStage::develop, develop_export_detail::auto_base_cost.active);
+            if (auto failed = resolve_negative_base(request, decoded_image, proxy_hint)) {
+                return *failed;
+            }
+            tracker.finish();
+        }
         shrink_to_proxy_long_edge(decoded_image, request.proxy_input_long_edge);
     }
 

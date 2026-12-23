@@ -55,8 +55,14 @@ extension AppModel {
         _ frame: ScanFrame,
         revision: Int,
         expectedRecipeIdentity: DefectRecipeIdentity,
-        quiet: Bool
+        quiet: Bool,
+        preparesOnly: Bool = false
     ) {
+        // 이웃 준비 중에는 기록을 새 원본에 다시 묶지 않는다. 고를 때 이 경로가 다시 판정한다.
+        if preparesOnly {
+            finishFailedCleanedRawBuild(frame, revision: revision, quiet: quiet, preparesOnly: true)
+            return
+        }
         guard ownsFrame(frame),
               frame.cleanRawRevision == revision,
               frame.defectRecipeIdentity == expectedRecipeIdentity else { return }
@@ -104,9 +110,18 @@ extension AppModel {
     func finishFailedCleanedRawBuild(
         _ frame: ScanFrame,
         revision: Int,
-        quiet: Bool
+        quiet: Bool,
+        preparesOnly: Bool = false
     ) {
         guard ownsFrame(frame), frame.cleanRawRevision == revision else { return }
+        if preparesOnly {
+            // 준비 중에 현상 요청이 왔으면 평소 경로로 다시 만든다. 아니면 고를 때 만든다.
+            let developIsWaiting = !frame.cleanRawBuildPreparesOnly
+            frame.cleanRawBuildPreparesOnly = false
+            frame.cleanRawTask = nil
+            if developIsWaiting { rebuildCleanedRaw(frame) }
+            return
+        }
         if !quiet {
             // 실패 시 검출 결과를 남겨 사용자가 다시 제거할 수 있게 하고, busy 상태만 해제한다.
             frame.defectIsRemoving = false

@@ -394,6 +394,7 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Slider
                         x:Name="CloneSizeSlider"
+                        AutomationProperties.LabeledBy="{Binding ElementName=CloneSizeLabel}"
                         Width="96"
                         VerticalAlignment="Center"
                         Maximum="512"
@@ -426,6 +427,7 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Slider
                         x:Name="CloneHardnessSlider"
+                        AutomationProperties.LabeledBy="{Binding ElementName=CloneHardnessLabel}"
                         Width="80"
                         VerticalAlignment="Center"
                         Minimum="0"

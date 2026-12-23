@@ -255,13 +255,15 @@ internal sealed class LibraryUndoCoordinator(
         return resolved;
     }
 
+    /// <summary>
+    /// 행은 제자리에서 고치지 않고 새 객체로 갈아 끼우므로 목록만 베낍니다. 행까지 복사하면
+    /// 카탈로그 전체를 되돌리기 단계마다 하나씩 더 들고 있게 됩니다.
+    /// </summary>
     private LibraryUndoSnapshot Capture(string actionName) => new(
         actionName,
         [.. state.RowIds],
-        [.. state.Payloads.Select(payload => (JsonObject)payload.DeepClone())],
-        state.RetainedRows.ToDictionary(
-            pair => pair.Key,
-            pair => LibraryDocumentState.CloneRows(pair.Value)),
+        [.. state.Payloads],
+        new Dictionary<CatalogEntityTable, IReadOnlyList<CatalogEntityRow>>(state.RetainedRows),
         new Dictionary<string, DefectRecipeSnapshot>(
             state.DefectRecipes,
             StringComparer.Ordinal),
@@ -329,8 +331,7 @@ internal sealed class LibraryUndoCoordinator(
         state.RowIds.Clear();
         state.RowIds.AddRange(snapshot.RowIds);
         state.Payloads.Clear();
-        state.Payloads.AddRange(
-            snapshot.Payloads.Select(payload => (JsonObject)payload.DeepClone()));
+        state.Payloads.AddRange(snapshot.Payloads);
         for (int index = 0; index < state.RowIds.Count; ++index)
         {
             string frameId = state.RowIds[index];
@@ -338,21 +339,32 @@ internal sealed class LibraryUndoCoordinator(
             {
                 continue;
             }
-            if (currentDeclarationKeys.Contains(frameId))
+            bool restoredHas = state.Payloads[index].TryGetPropertyValue(
+                "hasDefectEdits",
+                out JsonNode? restored);
+            bool currentHas = currentDeclarationKeys.Contains(frameId);
+            JsonNode? current = currentHas ? currentDeclarations[frameId] : null;
+            if (restoredHas == currentHas && JsonNode.DeepEquals(restored, current))
             {
-                state.Payloads[index]["hasDefectEdits"] =
-                    currentDeclarations[frameId]?.DeepClone();
+                continue;
+            }
+            // 스냅숏과 같은 객체를 나눠 쓰므로 고칠 행만 복사합니다.
+            JsonObject updated = (JsonObject)state.Payloads[index].DeepClone();
+            if (currentHas)
+            {
+                updated["hasDefectEdits"] = current?.DeepClone();
             }
             else
             {
-                state.Payloads[index].Remove("hasDefectEdits");
+                updated.Remove("hasDefectEdits");
             }
+            state.Payloads[index] = updated;
         }
         state.RetainedRows.Clear();
         foreach ((CatalogEntityTable table, IReadOnlyList<CatalogEntityRow> rows) in
                  snapshot.RetainedRows)
         {
-            state.RetainedRows[table] = LibraryDocumentState.CloneRows(rows);
+            state.RetainedRows[table] = rows;
         }
         HashSet<string> restoredFrameIds = snapshot.RowIds.ToHashSet(StringComparer.Ordinal);
         foreach (string frameId in state.DefectRecipes.Keys

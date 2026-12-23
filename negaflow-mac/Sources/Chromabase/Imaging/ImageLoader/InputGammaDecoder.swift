@@ -6,7 +6,7 @@ import CoreGraphics
 enum InputGammaDecoder {
     private static let context = CIContext(options: [
         .workingColorSpace: NSNull(), .outputColorSpace: NSNull(),
-        .workingFormat: CIFormat.RGBAf.rawValue, .cacheIntermediates: false
+        .workingFormat: CIFormat.RGBAf.rawValue
     ])
 
     static func decode(
@@ -43,6 +43,8 @@ enum InputGammaDecoder {
                            bounds: CGRect(x: 0, y: 0, width: width, height: height),
                            format: .RGBAf, colorSpace: nil)
         }
+        // 한 장에 한 번만 쓰는 디코드다. 원본 텍스처를 붙들지 않는다.
+        context.clearCaches()
         return CIImage(bitmapData: bitmap, bytesPerRow: rowBytes,
                        size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: space)
     }

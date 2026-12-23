@@ -107,6 +107,10 @@ public sealed partial class MainWindow : Window
             // 셸이 자리를 잡았으니 이제 로고를 걷습니다.
             LoadingOverlay.Visibility = Visibility.Collapsed;
             Diagnostics.AppStatusMessage.Shared.Reannounce();
+            // 꺼져 있는 동안 옮겨진 원본을 찾습니다. 첫 화면이 먼저입니다.
+            _ = DispatcherQueue.TryEnqueue(
+                Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => libraryHost?.FollowMovedSources());
         };
         SetTitleBar(ShellView.TitleBarElement);
     }
@@ -472,6 +476,9 @@ public sealed partial class MainWindow : Window
         if (args.WindowActivationState != WindowActivationState.Deactivated)
         {
             Services.DisplayColorManagement.RefreshNow();
+            // 탐색기에서 폴더 이름을 바꾸거나 사진을 옮기고 돌아왔을 때 따라갑니다. 감시를 상위
+            // 폴더로 넓히면 그 폴더의 이름 변경이 막히므로 돌아온 때에 확인합니다.
+            libraryHost?.FollowMovedSources();
         }
     }
 

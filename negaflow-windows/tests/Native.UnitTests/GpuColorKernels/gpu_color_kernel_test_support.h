@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "negaflow/core/pixel.h"
+#include "negaflow/core/pixel_buffer.h"
 
 namespace negaflow::gpu {
 class GpuDevice;
@@ -27,7 +28,7 @@ inline constexpr std::uint32_t width = 64U;
 inline constexpr std::uint32_t height = 48U;
 
 // 세 채널이 서로 다르게 움직이는 경사입니다. 한 채널만 보는 실수를 잡습니다.
-[[nodiscard]] std::vector<Rgba32F> make_ramp();
+[[nodiscard]] negaflow::core::PixelBuffer make_ramp();
 
 void grade_matches_cpu(const negaflow::gpu::GpuDevice& device, const char* label);
 void mixer_matches_cpu(const negaflow::gpu::GpuDevice& device, const char* label);

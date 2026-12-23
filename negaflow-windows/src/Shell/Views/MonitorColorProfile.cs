@@ -9,38 +9,81 @@ namespace Negaflow.Shell.Views;
 /// <remarks>
 /// macOS 는 <c>NSScreen.main?.colorSpace?.localizedName</c> 을 냅니다
 /// (<c>ColorManagementSettingsSection.swift:114-117</c>). Windows 에는 그와 같은
-/// "색 공간의 이름" API 가 없고, 대신 화면에 걸린 ICC 프로파일 파일을 알려 주는
-/// <c>GetICMProfileW</c> 가 있습니다. 그래서 그 파일 이름(확장자 제외)을 씁니다 —
-/// 지어낸 값이 아니라 시스템이 실제로 쓰는 프로파일입니다.
+/// "색 공간의 이름" API 가 없습니다. 그래서 화면에 걸린 ICC 프로파일의 파일 이름(확장자
+/// 제외)을 씁니다 — 지어낸 값이 아니라 시스템이 실제로 쓰는 프로파일입니다.
 /// 못 읽으면 macOS 와 같은 자리에 대체 문구를 냅니다.
 /// </remarks>
 internal static class MonitorColorProfile
 {
     private const uint MonitorDefaultToPrimary = 1;
+    private const uint StandardRgb = 0x73524742; // 'sRGB' (LCS_sRGB)
 
-    /// <summary>프로파일 이름입니다. 못 읽으면 null 입니다.</summary>
-    internal static string? Name(nint windowHandle) =>
-        Path(windowHandle) is { } file ? System.IO.Path.GetFileNameWithoutExtension(file) : null;
+    /// <summary>
+    /// 프로파일 이름입니다. 걸린 것이 없거나 Windows 가 색을 관리하면 앱이 목표로 삼는 sRGB 의
+    /// 이름입니다. 못 읽으면 null 입니다.
+    /// </summary>
+    internal static string? Name(nint windowHandle)
+    {
+        if (DeviceName(windowHandle) is not { } device)
+        {
+            return null;
+        }
+        string? file = ConversionTarget(device) ?? StandardRgbPath();
+        return file is null ? null : System.IO.Path.GetFileNameWithoutExtension(file);
+    }
 
     /// <summary>창이 놓인 모니터입니다. 화면 색관리가 모니터가 바뀌었는지 볼 때 씁니다.</summary>
     internal static nint Monitor(nint windowHandle) =>
         MonitorFromWindow(windowHandle, MonitorDefaultToPrimary);
 
     /// <summary>
-    /// 창이 놓인 모니터에 걸린 ICC 프로파일 파일의 전체 경로입니다. 못 읽으면 null 입니다.
-    /// Advanced Color 가 켜져 있으면 시스템은 sRGB 프로파일을 돌려줍니다(Microsoft Learn
-    /// "ICC profile behavior with Advanced Color").
+    /// 앱이 sRGB 화소를 옮겨 그려야 할 모니터 ICC 의 전체 경로입니다. 옮기지 않아야 하면 null
+    /// 입니다 — 걸린 프로파일이 없거나, Advanced Color(ACM·HDR)가 켜져 Windows 가 옮깁니다.
     /// </summary>
-    internal static string? Path(nint windowHandle)
+    internal static string? ConversionTarget(nint windowHandle) =>
+        DeviceName(windowHandle) is { } device ? ConversionTarget(device) : null;
+
+    private static string? ConversionTarget(string device)
+    {
+        bool? managed = DisplayAdvancedColor.IsActive(device);
+        if (managed == true)
+        {
+            // Windows 는 앱 화소를 sRGB 로 보고 옮깁니다. HDR 보정 앱이 만든 Advanced Color 용
+            // ICC 가 걸려 있어도 마찬가지라, 여기서 그 ICC 로 옮기면 두 번 옮긴 색이 됩니다.
+            return null;
+        }
+        if (managed == false && MonitorProfileAssociation.TryFind(device, out string? assigned))
+        {
+            return assigned;
+        }
+        // 상태나 연결을 읽지 못한 화면(원격·가상 화면 등)입니다. 프로세스가 처음 받은 값이라
+        // 실행 중 전환은 따라가지 못합니다.
+        return CachedPath(device);
+    }
+
+    private static string? DeviceName(nint windowHandle)
     {
         nint monitor = MonitorFromWindow(windowHandle, MonitorDefaultToPrimary);
         MonitorInfoEx info = new() { Size = Marshal.SizeOf<MonitorInfoEx>() };
-        if (monitor == 0 || !GetMonitorInfo(monitor, ref info))
+        return monitor != 0 && GetMonitorInfo(monitor, ref info) ? info.DeviceName : null;
+    }
+
+    private static string? StandardRgbPath()
+    {
+        char[] buffer = new char[520];
+        uint bytes = (uint)(buffer.Length * sizeof(char));
+        if (!GetStandardColorSpaceProfile(null, StandardRgb, buffer, ref bytes))
         {
             return null;
         }
+        int end = Array.IndexOf(buffer, '\0');
+        string file = new(buffer, 0, end < 0 ? buffer.Length : end);
+        return string.IsNullOrWhiteSpace(file) ? null : file;
+    }
 
-        nint deviceContext = CreateDC(null, info.DeviceName, null, 0);
+    private static string? CachedPath(string device)
+    {
+        nint deviceContext = CreateDC(null, device, null, 0);
         if (deviceContext == 0)
         {
             return null;
@@ -114,4 +157,12 @@ internal static class MonitorColorProfile
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DeleteDC(nint deviceContext);
+
+    [DllImport("mscms.dll", EntryPoint = "GetStandardColorSpaceProfileW", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetStandardColorSpaceProfile(
+        string? machine,
+        uint colorSpace,
+        [Out] char[] buffer,
+        ref uint bytes);
 }

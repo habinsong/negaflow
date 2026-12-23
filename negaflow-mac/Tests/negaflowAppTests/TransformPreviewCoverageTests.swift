@@ -34,7 +34,9 @@ final class TransformPreviewCoverageTests: XCTestCase {
             let opaque = stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] == 255 }.count
             XCTAssertLessThan(Double(opaque), Double(pixels.count / 4) * 0.5,
                               "\(name) 오버레이가 사진을 덮는 불투명 판이 됐습니다")
-            XCTAssertEqual(pixels[bottomLeft + 3], 0, "\(name) 오버레이가 빈 곳을 경고합니다")
+            // 경고할 화소가 없는 색역 오버레이는 사진보다 작다. 화면에서처럼 사진 크기로 늘려 같은 자리를 본다.
+            let corner = ((image.height - 1) * image.width) * 4
+            XCTAssertEqual(pixels[corner + 3], 0, "\(name) 오버레이가 빈 곳을 경고합니다")
         }
 
         // 필름스트립 썸네일은 바탕 없이 보이므로 빈 곳을 흰색으로 굽는다.

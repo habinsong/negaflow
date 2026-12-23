@@ -4,6 +4,7 @@ import ScannerKit
 extension AppModel {
     func startApplication(configuration: AppLaunchConfiguration? = .current) async {
         bindFrameCacheResidencySettings()
+        prepareDestinationGamutWarning()
         await restoreLibraryOnLaunch()
         LaunchTrace.mark("library restore returned")
         if configuration?.enablesDemoScanner == true {

@@ -58,6 +58,7 @@
                     <TextBlock x:Name="OverlayLabelText" Grid.Column="0" VerticalAlignment="Center" FontSize="13" />
                     <ToggleSwitch
                         x:Name="OverlayToggle"
+                        AutomationProperties.LabeledBy="{Binding ElementName=OverlayLabelText}"
                         Grid.Column="1"
                         MinWidth="44"
                         OnContent=""
@@ -73,6 +74,7 @@
                     <TextBlock x:Name="StageLabelText" Grid.Column="0" VerticalAlignment="Center" FontSize="13" />
                     <ComboBox
                         x:Name="StageComboBox"
+                        AutomationProperties.LabeledBy="{Binding ElementName=StageLabelText}"
                         Grid.Column="1"
                         Margin="8,0,0,0"
                         HorizontalAlignment="Stretch"

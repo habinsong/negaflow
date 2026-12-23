@@ -60,6 +60,8 @@ extension ExternalScannerBackend {
     ) -> [String: String] {
         var environment: [String: String] = [
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+            // 적외선 패스만 실패하면 컬러 결과를 `infraredFailure`와 함께 받겠다는 뜻이다.
+            "NEGAFLOW_ACCEPT_IR_FAILURE": "1",
         ]
         for key in ["HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"] {
             if let value = parent[key], !value.isEmpty, !value.contains("\0") {

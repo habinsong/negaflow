@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 using Negaflow.Catalog;
+using Negaflow.Shell.Library;
 
 namespace Negaflow.Shell;
 
@@ -113,13 +114,8 @@ internal static class DefectSourceIdentityReader
         observation = default;
         try
         {
-            using SafeFileHandle handle = File.OpenHandle(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete,
-                FileOptions.RandomAccess);
-            return TryObserve(handle, out observation);
+            using SafeFileHandle handle = FileAttributeHandle.Open(path);
+            return !handle.IsInvalid && TryObserve(handle, out observation);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             NotSupportedException or ArgumentException or PathTooLongException or OverflowException)

@@ -43,6 +43,7 @@ internal static class Program
             ThumbnailLifecycleTests.Run();
             ThumbnailCacheRegressionTests.Run();
             PreviewRouteDeliveryTests.Run();
+            PreviewSettleTests.Run();
             PreviewOrderingTests.Run();
             return Report("preview_thumbnail_tests");
         }
@@ -54,6 +55,7 @@ internal static class Program
             PrintOutputTests.Run();
             ExportUniqueDestinationTests.Run();
             ExportBatchTests.Run();
+            ExportRetryTests.Run();
             PrintOutputProfileTests.Run();
             PrintCompositionTests.Run();
             PrintCustomPackageTests.Run();
@@ -88,6 +90,8 @@ internal static class Program
         ThumbnailLifecycleTests.Run();
         ThumbnailCacheRegressionTests.Run();
         PreviewRouteDeliveryTests.Run();
+        PreviewSettleTests.Run();
+        LibraryFrameProjectionCacheTests.Run();
         InputWorkflowRegressionTests.Run();
         InputWorkflowRouteTests.Run();
         ExportArtifactSafetyTests.Run();
@@ -112,6 +116,9 @@ internal static class Program
         Negaflow.Shell.ScannerDiagnosticsLog.RedirectedLogDirectory =
             Path.Combine(Path.GetTempPath(), "negaflow-test-logs");
         ScannerPluginTests.Run();
+        ScannerPluginCancelTests.Run();
+        ScannerPluginInfraredTests.Run();
+        DefectSourceIdentityTests.Run();
         TestAssert.RunIfNativeIsPresent(InfraredRecipeTests.Run, nameof(InfraredRecipeTests));
         TestAssert.RunIfNativeIsPresent(InfraredSessionLifecycleTests.Run, nameof(InfraredSessionLifecycleTests));
         InfraredSelectionTriggerTests.Run();
@@ -188,6 +195,7 @@ internal static class Program
         GrainMendPaintOverlayTests.Run();
         PreviewAndAutoAdjustmentTests.Run();
         ExportBatchTests.Run();
+        ExportRetryTests.Run();
         LibraryOrganizationTests.Run();
         ScannerWorkflowTests.Run();
         AppUpdateCheckTests.Run();

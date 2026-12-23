@@ -162,6 +162,15 @@ final class NativeCameraRAWTests: XCTestCase {
         XCTAssertEqual(NativeCameraRAW.previewMasterLongSide, 3600)
     }
 
+    /// 첫 화면 상자는 표시 픽셀을 256 단위로 올린 값이다. 반 크기가 그 한 단계 안에서 모자라면 허락하고,
+    /// 표시 크기보다 한 단계 넘게 작으면 허락하지 않는다.
+    func testHalfSizeFirstPreviewStaysWithinOneBoxStepOfTheDisplay() {
+        XCTAssertLessThanOrEqual(NativeCameraRAW.halfSizeFirstPreviewEdge(3072), 3000) // 24MP(6000)의 반
+        XCTAssertGreaterThan(NativeCameraRAW.halfSizeFirstPreviewEdge(3072), 3072 - 256)
+        XCTAssertEqual(NativeCameraRAW.halfSizeFirstPreviewEdge(256), 256)
+        XCTAssertEqual(NativeCameraRAW.halfSizeFirstPreviewEdge(1023.2), 1024 - 255)
+    }
+
     func testNativeRasterMatchesBitmapInputWithoutAnotherRender() throws {
         guard NativeCameraRAW.isAvailable else { throw XCTSkip("NEGAFLOW_LIBRAW_LIBRARY is required") }
         let url = try XCTUnwrap(Bundle.module.url(forResource: "CameraNativeRaw", withExtension: "dng"))

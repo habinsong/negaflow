@@ -860,8 +860,13 @@
   <data name="developExportRunning.Text" xml:space="preserve"><value>正在冲洗…</value></data>
   <data name="developExportSaveFailed.Text" xml:space="preserve"><value>无法保存目录。</value></data>
   <data name="developExportFolderFailed.Text" xml:space="preserve"><value>无法使用该文件夹。</value></data>
+  <data name="exportFailuresFormat.Text" xml:space="preserve"><value>导出失败：%d</value><comment>Windows only: export failure button in the toolbar.</comment></data>
+  <data name="exportRetryFailed.Content" xml:space="preserve"><value>重试失败项目</value><comment>BatchExportLocalizedText.retryFailed</comment></data>
+  <data name="exportArtifactsFailed.Text" xml:space="preserve"><value>照片已导出，但随附文件未能写入。</value><comment>Windows only: sidecar, original copy or MAIN copy failed.</comment></data>
   <data name="developExportCompleteFormat.Text" xml:space="preserve"><value>已在 %d 毫秒内导出 %d×%d</value></data>
   <data name="developExportFailedFormat.Text" xml:space="preserve"><value>导出失败：%@</value></data>
+  <data name="libraryRefreshStatusFormat.Text" xml:space="preserve"><value>图库已刷新：新增 %d 个 · 重新连接 %d 个 · 离线 %d 个</value><comment>AppLocalizedPhrase.libraryRefreshStatusFormat</comment></data>
+  <data name="sourceOfflineDevelopFormat.Text" xml:space="preserve"><value>找不到原始文件：%@ — 请使用“查找原始文件”重新链接。</value><comment>AppLocalizedPhrase.sourceOfflineDevelopFormat</comment></data>
   <data name="developExportEngineFailedFormat.Text" xml:space="preserve"><value>引擎失败：%@</value></data>
   <data name="developExportBusy.Text" xml:space="preserve"><value>已经在冲洗中。</value></data>
   <data name="developExportNoResult.Text" xml:space="preserve"><value>冲洗没有产生结果。</value></data>
@@ -905,6 +910,7 @@
   <data name="developPasteHelp.Value" xml:space="preserve"><value>粘贴已拷贝的显影设置。</value></data>
   <data name="developPasteScope.Text" xml:space="preserve"><value>粘贴范围</value></data>
   <data name="developPasteScopeHelp.Value" xml:space="preserve"><value>选择要粘贴哪些显影设置。</value></data>
+  <data name="relativeAdjustTitle.Text" xml:space="preserve"><value>一起调整所选照片</value><comment>AppLocalizedPhrase.relativeAdjustTitle</comment></data>
   <data name="developPasteScopeAll.Text" xml:space="preserve"><value>全部设置</value></data>
   <data name="developPasteScopeNone.Text" xml:space="preserve"><value>无</value></data>
   <data name="developScopeBase.Text" xml:space="preserve"><value>片基</value></data>
@@ -1030,6 +1036,7 @@
   <data name="scanNext.Content" xml:space="preserve"><value>扫描下一张</value><comment>AppLocalizedPhrase.scanNext</comment></data>
   <data name="scanPluginApprovalTitle.Text" xml:space="preserve"><value>扫描仪插件批准</value><comment>AppLocalizedPhrase.scannerPluginApprovalTitle</comment></data>
   <data name="scanPluginApprove.Content" xml:space="preserve"><value>批准</value><comment>AppLocalizedPhrase.scannerPluginApprove</comment></data>
+  <data name="scannerPluginRevokeApproval.Content" xml:space="preserve"><value>撤销批准</value><comment>AppLocalizedPhrase.scannerPluginRevokeApproval</comment></data>
   <data name="scanPluginMissingBody.Text" xml:space="preserve"><value>为了隔离许可证，胶片扫描仪以独立插件的形式提供。安装后即可在此扫描。现在可以先通过导入图像开始显影。</value><comment>AppLocalizedPhrase.scannerPluginMissingBody</comment></data>
   <data name="scanPluginMissingTitle.Text" xml:space="preserve"><value>未安装扫描仪插件。</value><comment>AppLocalizedPhrase.scannerPluginMissingTitle</comment></data>
   <data name="scanPreview.Content" xml:space="preserve"><value>预览</value><comment>AppLocalizedPhrase.preview</comment></data>
@@ -1101,6 +1108,7 @@
   <data name="scanRemoveFrame.Text" xml:space="preserve"><value>删除画幅</value><comment>AppLocalizedPhrase.flatbedRemoveFrame</comment></data>
   <data name="libraryNewSmartCollection.Content" xml:space="preserve"><value>新建智能收藏集</value><comment>AppLocalizedPhrase.libraryNewSmartCollection</comment></data>
   <data name="librarySaveCurrentSearch.Content" xml:space="preserve"><value>保存当前搜索</value><comment>AppLocalizedPhrase.librarySaveCurrentSearch</comment></data>
+  <data name="libraryUpdateStoredSearch.Content" xml:space="preserve"><value>用当前搜索更新</value><comment>AppLocalizedPhrase.libraryUpdateStoredSearch</comment></data>
   <data name="librarySavedSearches.Text" xml:space="preserve"><value>已存搜索</value><comment>AppLocalizedPhrase.librarySavedSearches</comment></data>
   <data name="librarySearchName.Text" xml:space="preserve"><value>搜索名称</value><comment>AppLocalizedPhrase.librarySearchName</comment></data>
   <data name="librarySmartCollections.Text" xml:space="preserve"><value>智能收藏集</value><comment>AppLocalizedPhrase.librarySmartCollections</comment></data>

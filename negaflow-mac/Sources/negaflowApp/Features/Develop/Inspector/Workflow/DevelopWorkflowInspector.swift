@@ -209,22 +209,29 @@ struct DevelopWorkflowInspector: View {
 
     private var basicAdjustmentContent: some View {
         DevelopAdjustmentSections(
+            displayState: DevelopAdjustmentDisplayState(
+                frameID: ObjectIdentifier(frame),
+                params: frame.params,
+                expandedPanel: expandedPanel,
+                isBWToningAvailable: isBWToningAvailable,
+                debugMetricsText: debugMetricsText,
+                debugOverlayEnabled: frame.debugOverlayEnabled,
+                debugOverlayStage: frame.debugOverlayStage,
+                neutralPickerActive: basePickerMode && frame.eyedropperTarget == .neutralWhiteBalance
+            ),
             frame: frame,
-            expandedPanel: expandedPanel,
-            isBWToningAvailable: isBWToningAvailable,
-            showNoiseReductionStrength: frame.params.noiseReduction > 1e-3,
-            debugMetricsText: debugMetricsText,
-            debugOverlayEnabled: debugOverlayEnabledBinding,
-            debugOverlayStage: debugOverlayStageBinding,
             focusedSlider: $focusedSlider,
-            pointCurves: pointCurvesBinding,
-            colorMixer: colorMixerBinding,
-            colorGrading: colorGradingBinding,
-            bwToning: bwToningBinding,
-            noiseReductionEnabled: noiseReductionEnabledBinding,
+            bindings: DevelopAdjustmentBindings(
+                debugOverlayEnabled: debugOverlayEnabledBinding,
+                debugOverlayStage: debugOverlayStageBinding,
+                pointCurves: pointCurvesBinding,
+                colorMixer: colorMixerBinding,
+                colorGrading: colorGradingBinding,
+                bwToning: bwToningBinding,
+                noiseReductionEnabled: noiseReductionEnabledBinding
+            ),
             toneBinding: toneBinding,
             batchWBBinding: batchWBBinding,
-            neutralPickerActive: basePickerMode && frame.eyedropperTarget == .neutralWhiteBalance,
             toggleNeutralPicker: toggleNeutralPicker,
             resetWhiteBalance: { model.resetAutoWhiteBalance(frame) },
             calibrationBinding: calibBinding,
@@ -232,6 +239,7 @@ struct DevelopWorkflowInspector: View {
             reset: reset,
             onAdjustmentChange: { scheduleRedevelop(frame) }
         )
+        .equatable()
     }
 
     private var basicQuickActionsContent: some View {

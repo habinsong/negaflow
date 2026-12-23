@@ -189,6 +189,31 @@ final class ExportBatchTests: XCTestCase {
         XCTAssertEqual(restoredProfile.iccProfileData, profile.iccProfileData)
     }
 
+    func testCheckpointRoundTripPreservesThePNGBitDepth() async throws {
+        let (model, first, _) = try await makeReadyModel()
+        var options = ExportOptions.standard
+        options.pngBitDepth = .eight
+        let plan = model.makeExportBatchPlans(
+            frames: [first],
+            root: temporaryDirectory.appendingPathComponent("CheckpointExports"),
+            format: .png,
+            writeSidecar: false,
+            writeMainFlatMaster: false,
+            writeOriginalRaw: false,
+            options: options,
+            printerOutputProfile: nil
+        )[0]
+        model.activeExportBatchPlans = [plan]
+        model.exportBatchStore.begin([plan])
+        model.persistExportBatchCheckpoint()
+
+        let restoredModel = makeRestoredModel(frame: first, sourceModel: model)
+        restoredModel.restoreExportBatchCheckpoint()
+
+        let restored = try XCTUnwrap(restoredModel.activeExportBatchPlans.only)
+        XCTAssertEqual(restored.options.pngBitDepth, .eight)
+    }
+
     func testCheckpointRejectsTamperedPrinterOutputProfileSHA() async throws {
         let (model, first, _) = try await makeReadyModel()
         let profile = try ICCOutputProfileTestFixture.snapshot()

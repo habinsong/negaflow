@@ -63,6 +63,12 @@ struct PreviewRawKey final {
     PreviewRawImage& image,
     PreviewProxyHint& hint) noexcept;
 
+// 이 키의 어느 슬롯이든 이미 푼 베이스가 있으면 그 힌트를 냅니다(정착이 먼저). 화상의 상자는 보지
+// 않습니다 — 베이스는 줄이기 전 원본에서 풀므로 상자와 무관합니다.
+[[nodiscard]] bool preview_raw_take_base(
+    const PreviewRawKey& key,
+    PreviewProxyHint& hint) noexcept;
+
 // macOS `applyPreviewRawCache(_:to:maxDimension:)`.
 void preview_raw_put_settled(
     const PreviewRawKey& key,

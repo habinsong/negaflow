@@ -44,6 +44,10 @@ struct SampleGridGeometry final {
 // macOS `medianRB` 의 `values[values.count / 2]` — 짝수면 위쪽입니다.
 [[nodiscard]] double upper_median(std::vector<double> values);
 
+// 칸들을 밝은 절반(최소 24 칸)만 남깁니다. 밝기를 칸 번호와 함께 들고 정렬해 비교마다 격자를 다시
+// 찾아 읽지 않습니다.
+void keep_brighter_half(const SampleGrid& grid, std::vector<std::size_t>& cells);
+
 [[nodiscard]] bool finite_rgb(const negaflow::core::Rgba32F& pixel) noexcept;
 
 [[nodiscard]] double luma_of(const negaflow::core::Rgba32F& pixel) noexcept;
