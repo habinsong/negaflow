@@ -26,10 +26,8 @@ final class DefectLayerStackTests: XCTestCase {
     func testCancellationReachesTheWorkerThreads() async throws {
         let base = try plate(width: 64, height: 64)
         let calls = Counter()
-        let finished = await Task { () -> Bool in
-            withUnsafeCurrentTask { $0?.cancel() }
-            return DefectLayerStack([Self.item(.brush([DefectStroke(points: [CGPoint(x: 0.5, y: 0.5)], thickness: 0.05)]))], over: base) != nil
-        }.value
+        let plate = Plate(image: base)
+        let finished = await Task.detached { DefectLayerStackTests.finishesAfterCancellation(plate) }.value
         XCTAssertFalse(finished)
 
         // 계산이 시작된 뒤 취소해도 나머지 묶음은 시작하지 않는다.
@@ -40,6 +38,15 @@ final class DefectLayerStackTests: XCTestCase {
         let image = CIImage(cgImage: base, options: [.colorSpace: linearColorSpace])
         let patches = infraredClusterPatches(clusters, base: image) { calls.next() > 20 }
         XCTAssertNil(patches)
+    }
+
+    /// Swift 6.3 은 Sendable 이 아닌 CGImage 를 잡은 작업 클로저를 검사하지 못해 컴파일을 멈춘다.
+    private struct Plate: @unchecked Sendable { let image: CGImage }
+
+    private static func finishesAfterCancellation(_ plate: Plate) -> Bool {
+        withUnsafeCurrentTask { $0?.cancel() }
+        let stroke = DefectStroke(points: [CGPoint(x: 0.5, y: 0.5)], thickness: 0.05)
+        return DefectLayerStack([item(.brush([stroke]))], over: plate.image) != nil
     }
 
     private final class Counter: @unchecked Sendable {
