@@ -16,6 +16,8 @@
 - [`mem-image-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/mem-image-parallel-rows.patch): 在 `src/postprocessing/mem_image.cpp` 中，并行复制输出位图的行
 - [`raw-decoders-parallel.patch`](../../../negaflow-mac/scripts/libraw/raw-decoders-parallel.patch): 在 `src/decoders/decoders_dcraw.cpp` 中，把普通无损 JPEG（CR2）和尼康 NEF 数据交给并行霍夫曼解码器，并并行解码索尼 ARW2 的行
 
+macOS 还应用 [`large-buffers-direct-map.patch`](../../../negaflow-mac/scripts/libraw/large-buffers-direct-map.patch)：在 `libraw/libraw_alloc.h` 中，1 MB 及以上的传感器和图像缓冲区直接映射和释放，因为已释放的大块 `malloc` 内存仍会计入进程。
+
 打过补丁的构建在测试过的 RAW 文件上，与未打补丁的串行构建结果一致。
 
 在 macOS 上，LLVM OpenMP（libomp 20.1.8，Apache License v2.0 with LLVM Exceptions）被静态链接进库。应用在 `Contents/Resources/licenses/libraw/` 中附带源码压缩包、补丁、构建脚本、版权和许可证文件。`native-preview-bridge.cpp`（Negaflow contributors，CDDL-1.0）里有一个 LibRaw 子类，它并行运行三个逐像素循环，还有解码器补丁所调用的并行霍夫曼解码器。LibRaw 源码不会并入 Apache 源码树。

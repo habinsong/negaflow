@@ -114,6 +114,43 @@ final class FrameCacheManager {
         }
     }
 
+    /// 실제 크기가 몫을 넘으면 오래된 사진부터 `slim`(다시 만들 수 있는 부속만 내려놓기)하고, 그래도
+    /// 넘으면 버퍼째 축출한다. `protected` 와 방금 등록한 사진은 건드리지 않는다.
+    func trimCleanedRaw(
+        toBytes limit: Int,
+        protecting protected: Set<UUID>,
+        bytes: (UUID) -> Int,
+        slim: (UUID) -> Void,
+        evict: (UUID) -> Void
+    ) {
+        var total = residentCleanedRawIDs.reduce(0) { $0 + bytes($1) }
+        let candidates = residentCleanedRawIDs.dropLast().filter { !protected.contains($0) }
+        for id in candidates where total > limit {
+            let before = bytes(id)
+            slim(id)
+            total -= before - bytes(id)
+        }
+        for id in candidates where total > limit {
+            total -= bytes(id)
+            residentCleanedRawIDs.removeAll { $0 == id }
+            evict(id)
+        }
+    }
+
+    func trimDeveloped(
+        toBytes limit: Int,
+        protecting protected: Set<UUID>,
+        bytes: (UUID) -> Int,
+        evict: (UUID) -> Void
+    ) {
+        var total = residentDevelopedIDs.reduce(0) { $0 + bytes($1) }
+        for id in residentDevelopedIDs.dropLast().filter({ !protected.contains($0) }) where total > limit {
+            total -= bytes(id)
+            residentDevelopedIDs.removeAll { $0 == id }
+            evict(id)
+        }
+    }
+
     func removeDevelopedResident(_ frame: ScanFrame) {
         residentDevelopedIDs.removeAll { $0 == frame.id }
     }

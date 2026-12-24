@@ -51,6 +51,9 @@ public sealed partial class LibraryHostService
         return id;
     }
 
+    public bool RenameRoll(string rollId, string name) =>
+        SavedAfter(document?.RenameRoll(rollId, name) == true);
+
     public bool SetRollRecord(string rollId, RollRecord? record) =>
         SavedAfter(document?.SetRollRecord(rollId, record) == true);
 

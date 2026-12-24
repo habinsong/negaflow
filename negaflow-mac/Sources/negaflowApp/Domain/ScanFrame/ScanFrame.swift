@@ -337,6 +337,7 @@ final class ScanFrame: ObservableObject, Identifiable {
     // false 인데 defectEditsNeedRestore 면 읽기에 실패한 것이다(복구 경로가 다룬다).
     var defectEditsLoadDeferred = false
     var defectEditsLoadTask: Task<Bool, Never>?
+    var defectEditsReading: Task<DefectRecipeRestoration, Never>?
     // 되돌리기 히스토리는 앱 공용 UndoManager 한 곳에 있다(카탈로그 편집과 같은 스택) —
     // ⌘Z/⇧⌘Z 가 마지막에 한 일을 순서대로 되돌리고 다시 실행한다. 스냅샷은 그 등록에 실려
     // 있으므로 프레임은 도구 버튼 활성화 판정에 쓸 깊이만 센다.

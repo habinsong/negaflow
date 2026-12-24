@@ -97,6 +97,7 @@ struct WorkflowSidebar: View {
                 )
             }
             Spacer(minLength: 0)
+            AgentRailButton()
         }
         .padding(.top, 10)
         .padding(.horizontal, max(3, (width - 32) / 2))

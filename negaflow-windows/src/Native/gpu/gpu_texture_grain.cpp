@@ -7,6 +7,7 @@
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_working_image.h"
 #include "negaflow/gpu/shaders/texture_grain_TextureGrainMain.h"
+#include "negaflow/imaging/grain_field.h"
 
 namespace negaflow::gpu {
 namespace {
@@ -14,10 +15,11 @@ namespace {
 struct alignas(16) TextureGrainConstants final {
     GpuPointwiseExtent extent{};
     float amount{0.0F};
-    float padding[3]{};
+    float cell{1.0F};
+    float padding[2]{};
 };
 
-static_assert(sizeof(TextureGrainConstants) == 32U, "extent + amount + pad");
+static_assert(sizeof(TextureGrainConstants) == 32U, "extent + amount + cell + pad");
 
 }  // namespace
 
@@ -42,6 +44,7 @@ GpuKernelStatus GpuTextureGrain::dispatch(
     }
     TextureGrainConstants payload{};
     payload.amount = amount;
+    payload.cell = imaging::grain_cell_pixels(1.0F, source.width(), source.height());
     return kernel_.dispatch(device, source, destination, &payload, sizeof(payload));
 }
 

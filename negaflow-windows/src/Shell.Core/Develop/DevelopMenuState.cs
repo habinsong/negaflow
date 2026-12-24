@@ -57,6 +57,9 @@ public readonly record struct DevelopMenuState(
 
     public bool IsAutoColorChecked => HasFrame && AutoColor;
 
+    /// <summary>자동 색상은 네거티브의 반전 뒤에서만 돕니다. 인스펙터도 네거티브에만 냅니다.</summary>
+    public bool CanToggleAutoColor => !HasFrame || Process is DevelopmentProcess.C41 or DevelopmentProcess.D76;
+
     public bool IsAutoLevelsChecked => HasFrame && AutoLevels;
 
     public bool IsNoiseReductionChecked => HasFrame && NoiseReduction;

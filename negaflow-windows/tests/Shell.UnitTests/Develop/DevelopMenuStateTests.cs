@@ -44,6 +44,13 @@ internal static class DevelopMenuStateTests
         Check(
             state.IsAutoColorChecked && !state.IsAutoLevelsChecked,
             "develop_menu_auto_toggles_follow_the_frame");
+        // 자동 색상은 반전 뒤에서만 돕니다. 양화에서는 눌러도 바뀌는 것이 없으므로 끕니다.
+        Check(
+            state.CanToggleAutoColor &&
+            DevelopMenuState.From(null).CanToggleAutoColor &&
+            !DevelopMenuState.From(
+                TestFrameFactory.Frame(null, filmType: FilmType.ColorPositive)).CanToggleAutoColor,
+            "develop_menu_auto_color_is_for_negatives");
     }
 
     private static void VerifyNoiseReductionThreshold()

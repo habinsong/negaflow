@@ -80,7 +80,7 @@ extension AppModel {
         case .scanningRGB: return text(AppLocalizedPhrase.scanProgressScanningRGB)
         case .scanningIR: return text(AppLocalizedPhrase.scanProgressScanningIR)
         case .processingNegative: return text(AppLocalizedPhrase.scanProgressProcessingNegative)
-        case .renderingLook: return text(AppLocalizedPhrase.scanProgressRenderingLook)
+        case .renderingLook: return ""
         case .exporting: return text(AppLocalizedPhrase.scanProgressExporting)
         case .complete: return text(AppLocalizedPhrase.scanProgressComplete)
         case .scannerBusy: return text(AppLocalizedPhrase.scanProgressScannerBusy)

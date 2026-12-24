@@ -146,15 +146,23 @@ public enum NegativeInversion {
     /// 이미 잰 장면 측정이 있으면 다시 재지 않는 변형. 없으면 재서 `measurements` 에 채운다.
     /// 측정은 입력 raw·베이스·필름 종류에만 의존하므로, 슬라이더만 움직이는 동안은 그대로
     /// 유효하다(DevelopSceneMeasurements).
+    /// 필름을 골랐으면(`preset`) 잰 범위에 필름 상대 계수를 곱한다. 고정 범위로 바꾸면 얇은 네거티브가 어둡게 뒤집힌다.
     static func applySceneRanged(
         to image: CIImage,
         base: FilmBase,
+        preset: FilmStockDmin? = nil,
         filmType: FilmType,
         measurements: inout DevelopSceneMeasurements
     ) -> CIImage {
-        let stats = measurements.inversionStats
-            ?? sampleStats(image, base: base, filmType: filmType, region: measurements.analysisRegion)
-            ?? genericStats(base: base, filmType: filmType)
+        let stats: ChannelStats
+        if let cached = measurements.inversionStats {
+            stats = cached
+        } else {
+            var measured = sampleStats(image, base: base, filmType: filmType, region: measurements.analysisRegion)
+                ?? genericStats(base: base, filmType: filmType)
+            if filmType != .bwNegative, let preset { measured.dmaxNorm *= preset.relativeRangeFactor }
+            stats = measured
+        }
         measurements.inversionStats = stats
         let inverted = applyDensityEncoding(
             to: image,
@@ -209,9 +217,7 @@ public enum NegativeInversion {
             return image
         }
         let extent = image.extent
-        let boosted = image.applyingFilter("CIVibrance", parameters: [
-            "inputAmount": amount,
-        ]).cropped(to: extent)
+        let boosted = BoundedChromaScale.applyVibrance(to: image, amount: amount).cropped(to: extent)
         dumpProxy(boosted, name: "postvib")
         return boosted
     }
@@ -287,7 +293,8 @@ public enum NegativeInversion {
         )
     }
 
-    /// Fixed preset calibration. A stock selection does not authorize scene adaptation.
+    /// Fixed preset calibration for targets that do not measure the scene.
+    /// Scanner targets measure it: `applySceneRanged(preset:)`.
     static func apply(
         to image: CIImage,
         base: FilmBase,

@@ -77,6 +77,14 @@ public struct ExportSourceMetadata: Codable, Equatable, Sendable {
             }
         }
 
+        var doubleValue: Double? {
+            switch self {
+            case let .number(value): value
+            case let .integer(value): Double(value)
+            case .string, .boolean, .strings, .numbers, .integers: nil
+            }
+        }
+
         public var stringValue: String {
             switch self {
             case let .string(value):

@@ -17,6 +17,15 @@ extension DefectSidecarFile {
         }
 
         let key = sidecarKey(frameID: snapshot.frameID, directory: directory)
+        // 이 세션에서 같은 세대로 확인한 뒤 바뀌지 않은 파일은 다시 풀어 비교하지 않는다. 사진을 고를
+        // 때마다 내용이 같은 저장이 두 번 온다. 원본에 묶이지 않은 기록은 형식 이전이 남아 있을 수 있다.
+        let committedURL = url(for: snapshot.frameID, in: directory)
+        if !rewritesUnpackedStorage, snapshot.identity.sourceIdentity != nil,
+           (revisionFloorState.values[key] ?? 0) <= snapshot.identity.revision,
+           DefectSidecarCommitCache.shared.matches(snapshot.identity, at: committedURL) {
+            revisionFloorState.values[key] = snapshot.identity.revision
+            return .alreadyCurrent(committedURL)
+        }
         let existing = read(for: snapshot.frameID, in: directory)
         var diskRevision: UInt64 = 0
         var allowsSameRevisionWrite = false

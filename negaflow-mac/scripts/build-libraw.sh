@@ -15,6 +15,8 @@ LLVM_CMAKE_SHA=3319203cfd1172bbac50f06fa68e318af84dcb5d65353310c0586354069d6634
 #     check before each (stock hands out eight rows of 512-pixel tiles on a 24 MP frame).
 #   half-size-row-pairs: at half size two sensor rows write one output row; a pair stays on one
 #     thread. Stock runs the rows in any order, so an X-Trans preview differs from run to run.
+#   large-buffers-direct-map: sensor and image buffers of 1 MB or more are mapped and unmapped
+#     directly. macOS malloc keeps freed blocks of that size charged to the process.
 #   mem-image-parallel-rows: the final copy (with orientation) runs its rows in parallel.
 #   raw-decoders-parallel: plain CR2 lossless JPEG and NEF scans go to the bridge's parallel Huffman
 #     decoders, and Sony ARW2 rows decode in parallel. Anything else rewinds to LibRaw's own loop.
@@ -24,7 +26,8 @@ LLVM_CMAKE_SHA=3319203cfd1172bbac50f06fa68e318af84dcb5d65353310c0586354069d6634
 # One patch changes behaviour on purpose:
 #   nikon-he-disabled: leaves the Nikon HE/HE* (JPEG XS) decoder out of the binary. Its essential
 #     patents are licensed for royalties through a pool. Such files stay unsupported.
-# These are the same files as negaflow-windows/scripts/libraw/.
+# Except for large-buffers-direct-map, which only macOS needs, these are the same files as
+# negaflow-windows/scripts/libraw/.
 PATCHES=("$ROOT"/scripts/libraw/*.patch)
 PREVIEW_BRIDGE="$ROOT/scripts/libraw/native-preview-bridge.cpp"
 ARCHITECTURES="${1:-$(uname -m)}"

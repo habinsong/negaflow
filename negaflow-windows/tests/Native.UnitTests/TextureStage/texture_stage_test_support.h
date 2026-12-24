@@ -69,6 +69,7 @@ void expect_coreimage_close(
 // 조작 계약: 항등·잘못된 값·그레인·디테일·헐레이션·비네트·출력 샤프닝.
 void test_identity_and_invalid_controls();
 void test_grain_and_detail_controls();
+void test_grain_shared_values();
 void test_halation_and_vignette();
 void test_output_sharpening();
 

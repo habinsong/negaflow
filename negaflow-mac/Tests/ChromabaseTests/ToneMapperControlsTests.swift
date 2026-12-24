@@ -14,11 +14,15 @@ final class ToneMapperControlsTests: XCTestCase {
                 "boundedRelativeGrade",
                 "bwToning",
                 "calibrationPrimaries",
+                "calibrationPerceptual",
                 "channelPowerGain",
                 "channelClippingOverlay",
                 "chromaScaleBounded",
+                "vibranceKeepingLuma",
                 "colorGrade",
+                "colorGradePerceptual",
                 "colorMixerHSL",
+                "colorMixerPerceptual",
                 // 디지털 소스 전용 필름 경로. 필름 스캔은 이 커널들을 호출하지 않는다.
                 "digitalBWFilm",
                 "digitalFilmColor",
@@ -38,12 +42,16 @@ final class ToneMapperControlsTests: XCTestCase {
                 "exposureShoulder",
                 "filmGrain",
                 "gamutSoftClip",
+                "geometryResample",
+                "passThrough",
                 "naturalToneSpline5",
                 "targetGamutSoftClip",
                 "gfApply",
                 "gfCoeffA",
                 "gfCoeffB",
                 "gfProduct",
+                "halationScreen",
+                "halationSource",
                 "highlightDesaturate",
                 "negativeInvert",
                 "negativeLinear",
@@ -55,6 +63,7 @@ final class ToneMapperControlsTests: XCTestCase {
                 "filmScanShrink",
                 "scannerLowSatChroma",
                 "scannerMidtoneChroma",
+                "vignetteExposure",
             ]
         )
     }
@@ -84,6 +93,44 @@ final class ToneMapperControlsTests: XCTestCase {
                 "\(stops) EV가 실제 2^EV 선형 배율과 일치해야 합니다."
             )
         }
+    }
+
+    /// 톤 슬라이더를 조금 움직였다고 sRGB 밖의 색이 잘려 나가면 안 된다. 예전에는 대비를 0.01 만 올려도
+    /// Display P3 로 내보낼 초록·빨강이 sRGB 경계로 접혔다.
+    func testToneControlsKeepColorsOutsideSRGB() {
+        let wide: [SIMD3<Float>] = [
+            SIMD3(1.22, -0.04, -0.02), // Display P3 빨강에 가까운 색
+            SIMD3(-0.18, 0.90, -0.05), // Adobe RGB 초록에 가까운 색
+            SIMD3(-0.10, 0.18, 1.04),
+        ]
+        let nudges: [(String, (inout DevelopParameters) -> Void)] = [
+            ("대비", { $0.contrast = 0.01 }),
+            ("섀도 커브", { $0.curveShadows = 0.01 }),
+        ]
+        for color in wide {
+            let input = makeSolidLinear(color)
+            for (name, change) in nudges {
+                var params = DevelopParameters()
+                change(&params)
+                let output = renderLinearRGBAf(ToneMapper.applyToneCurves(to: input, params: params), width: 4, height: 4)
+                for channel in 0..<3 {
+                    XCTAssertEqual(output[channel], color[channel], accuracy: 0.02, "\(name) \(color)")
+                }
+            }
+        }
+    }
+
+    /// 어둡게 하면 채널 비가 그대로 남는다. 잘린 채널 위에서 비를 걸면 색이 돈다.
+    func testDarkeningKeepsChannelRatiosAboveOne() {
+        let color = SIMD3<Float>(1.30, 0.50, 0.20)
+        var params = DevelopParameters()
+        params.highlight = -0.8
+        let output = renderLinearRGBAf(
+            ToneMapper.applyToneCurves(to: makeSolidLinear(color), params: params), width: 4, height: 4
+        )
+        XCTAssertLessThan(output[0], color.x - 0.1)
+        XCTAssertEqual(output[1] / output[0], color.y / color.x, accuracy: 0.02)
+        XCTAssertEqual(output[2] / output[0], color.z / color.x, accuracy: 0.02)
     }
 
     func testMaxExposureAfterAutoToneDoesNotSolarizeHighlights() {
@@ -349,12 +396,16 @@ final class ToneMapperControlsTests: XCTestCase {
     }
 
     private func makeSolidLinear(value: Float, width: Int = 4, height: Int = 4) -> CIImage {
+        makeSolidLinear(SIMD3(repeating: value), width: width, height: height)
+    }
+
+    private func makeSolidLinear(_ color: SIMD3<Float>, width: Int = 4, height: Int = 4) -> CIImage {
         let linear = CGColorSpace(name: CGColorSpace.linearSRGB)!
         var pixels = [Float](repeating: 1, count: width * height * 4)
         for offset in stride(from: 0, to: pixels.count, by: 4) {
-            pixels[offset] = value
-            pixels[offset + 1] = value
-            pixels[offset + 2] = value
+            pixels[offset] = color.x
+            pixels[offset + 1] = color.y
+            pixels[offset + 2] = color.z
         }
         return CIImage(
             bitmapData: Data(bytes: pixels, count: pixels.count * MemoryLayout<Float>.size),

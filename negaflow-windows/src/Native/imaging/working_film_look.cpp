@@ -79,6 +79,8 @@ void fail_kernel(
     const FilmEmulationColorParameters& color,
     const FilmEmulationAcutanceParameters& acutance,
     const WorkingFilmLookWorkspace& workspace,
+    const std::uint32_t width,
+    const std::uint32_t height,
     DigitalFilmLookPlan& plan) noexcept {
     const DigitalFilmPhysics* const physics =
         digital_film_physics(parameters.emulation);
@@ -104,7 +106,7 @@ void fail_kernel(
     }
 
     plan.acutance = has_film_emulation_acutance_change(acutance)
-        ? prepare_film_emulation_acutance(acutance)
+        ? prepare_film_emulation_acutance(acutance, width, height)
         : FilmEmulationAcutanceSetup{};
 
     // 색 프리셋의 세기는 CPU 사슬과 같은 `strength * 0.5` 입니다 — LUT 가 이미 스톡 색을
@@ -316,7 +318,9 @@ WorkingFilmLookResult apply_working_film_look(
         if (const KernelAccelerator* const table = kernel_accelerator();
             table != nullptr && table->digital_film_look != nullptr) {
             DigitalFilmLookPlan plan{};
-            if (try_plan_digital_film_look(parameters, color, acutance, workspace, plan)) {
+            if (try_plan_digital_film_look(
+                    parameters, color, acutance, workspace,
+                    result.image.width, result.image.height, plan)) {
                 DigitalFilmLookApplied applied{};
                 if (table->digital_film_look(
                         reinterpret_cast<float*>(result.image.pixels.data()),

@@ -125,10 +125,10 @@ extension DevelopFrameRenderer {
 
     private static func renderClippingOverlay(_ image: CIImage, context: CIContext) -> CGImage? {
         guard let overlay = ChannelClippingOverlay.makeOverlay(for: image) else { return nil }
-        return context.createCGImage(
+        return DisplayRaster.makeCGImage(
             overlay,
             from: overlay.extent,
-            format: .RGBA8,
+            context: context,
             colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
         )
     }
@@ -182,10 +182,10 @@ extension DevelopFrameRenderer {
             transform: transform,
             fill: .transparent
         )
-        return context.createCGImage(
+        return DisplayRaster.makeCGImage(
             transformed,
             from: transformed.extent,
-            format: .RGBA8,
+            context: context,
             colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
         )
     }
@@ -207,10 +207,10 @@ extension DevelopFrameRenderer {
         let colorSpace = effectiveSoftProof.isEnabled
             ? SoftProof.proofColorSpace(for: effectiveSoftProof)
             : CGColorSpace(name: CGColorSpace.sRGB)!
-        return context.createCGImage(
+        return DisplayRaster.makeCGImage(
             OutputDither.apply(to: proofed),
             from: proofed.extent,
-            format: .RGBA8,
+            context: context,
             colorSpace: colorSpace
         )
     }
@@ -278,14 +278,14 @@ extension DevelopFrameRenderer {
         context: CIContext
     ) throws -> (transformed: CGImage, base: CGImage) {
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let baseCG = context.createCGImage(input, from: input.extent, format: .RGBA8, colorSpace: colorSpace) else {
+        guard let baseCG = DisplayRaster.makeCGImage(input, from: input.extent, context: context, colorSpace: colorSpace) else {
             throw DevelopFrameRenderError.rawPreviewFailed
         }
         if transform.isIdentity {
             return (baseCG, baseCG)
         }
         let image = ImageTransformStage.apply(to: input, transform: transform, fill: .transparent)
-        guard let cg = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: colorSpace) else {
+        guard let cg = DisplayRaster.makeCGImage(image, from: image.extent, context: context, colorSpace: colorSpace) else {
             throw DevelopFrameRenderError.rawPreviewFailed
         }
         return (cg, baseCG)

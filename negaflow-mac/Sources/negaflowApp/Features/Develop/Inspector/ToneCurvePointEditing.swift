@@ -8,6 +8,22 @@ enum ToneCurvePointNudge {
 }
 
 enum ToneCurvePointEditing {
+    /// 이웃한 점 사이의 최소 가로 간격.
+    static let minimumSpacing = 0.01
+
+    /// 누른 자리의 점 번호. 이미 있는 점과 가로로 붙어 있으면 새로 찍지 않고 그 점을 누른 높이로 옮긴다 —
+    /// 양 끝을 누르면 끝점이 움직인다. 같은 자리에 둘을 두면 곡선이 그 자리에서 수직으로 꺾인다.
+    static func place(_ point: CurvePoint, points: inout [CurvePoint]) -> Int {
+        if let near = points.indices.min(by: { abs(points[$0].x - point.x) < abs(points[$1].x - point.x) }),
+           abs(points[near].x - point.x) < minimumSpacing {
+            points[near].y = point.y
+            return near
+        }
+        let index = points.firstIndex { $0.x > point.x } ?? points.count
+        points.insert(point, at: index)
+        return index
+    }
+
     static func ensureSelection(points: inout [CurvePoint], selectedIndex: inout Int?) {
         if points.isEmpty {
             points = [

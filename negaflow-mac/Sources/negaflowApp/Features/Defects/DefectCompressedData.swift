@@ -1,3 +1,4 @@
+import Chromabase
 import Compression
 import Foundation
 
@@ -56,8 +57,7 @@ struct DefectCompressedData: Codable, Equatable, Sendable {
     func unpackedFromStorage(rawByteCount: Int) throws -> DefectCompressedData {
         guard let storagePacked else { return self }
         guard storagePacked, zlib, rawByteCount > 0,
-              let raw = try? validatedRawBytes(maximumOutputBytes: rawByteCount),
-              raw.count == rawByteCount else {
+              let raw = BoundedZlibDecoder.decodeExactly(data, byteCount: rawByteCount) else {
             throw DefectRecipeValidationError.invalidMask
         }
         return .raw(raw)
@@ -74,6 +74,48 @@ struct DefectCompressedData: Codable, Equatable, Sendable {
 
 enum BoundedZlibDecoder {
     private static let outputChunkSize = 64 * 1_024
+
+    /// 푼 크기를 미리 아는 값. 결과 버퍼에 바로 풀어 조각 복사와 재할당이 없다. 길이가 하나라도
+    /// 다르거나 스트림이 깨졌으면 nil.
+    static func decodeExactly(_ source: Data, byteCount: Int) -> Data? {
+        // 한 바이트를 더 두어 정해진 길이를 넘는 스트림을 알아낸다.
+        guard byteCount > 0, byteCount < Int.max, !source.isEmpty,
+              let raw = DirectBuffer.allocate(byteCount + 1) else { return nil }
+        let output = raw.assumingMemoryBound(to: UInt8.self)
+        var stream = compression_stream(dst_ptr: output, dst_size: 0, src_ptr: UnsafePointer(output),
+                                        src_size: 0, state: nil)
+        guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB)
+                != COMPRESSION_STATUS_ERROR else {
+            DirectBuffer.deallocate(raw, byteCount: byteCount + 1)
+            return nil
+        }
+        defer { compression_stream_destroy(&stream) }
+        let complete = source.withUnsafeBytes { bytes -> Bool in
+            guard let address = bytes.bindMemory(to: UInt8.self).baseAddress else { return false }
+            stream.src_ptr = address
+            stream.src_size = source.count
+            stream.dst_ptr = output
+            stream.dst_size = byteCount + 1
+            while true {
+                let sourceBefore = stream.src_size, outputBefore = stream.dst_size
+                switch compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue)) {
+                case COMPRESSION_STATUS_END:
+                    return stream.dst_size == 1
+                case COMPRESSION_STATUS_OK where stream.src_size < sourceBefore || stream.dst_size < outputBefore:
+                    continue
+                default:
+                    return false
+                }
+            }
+        }
+        guard complete else {
+            DirectBuffer.deallocate(raw, byteCount: byteCount + 1)
+            return nil
+        }
+        return Data(bytesNoCopy: raw, count: byteCount, deallocator: .custom { pointer, count in
+            DirectBuffer.deallocate(pointer, byteCount: count + 1)
+        })
+    }
 
     static func decode(
         _ source: Data,

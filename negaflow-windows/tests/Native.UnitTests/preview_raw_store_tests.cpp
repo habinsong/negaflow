@@ -26,6 +26,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -132,6 +133,47 @@ void expect(const bool condition, const char* const message) {
 constexpr std::uint32_t settled_box = 3600U;
 
 
+// 베이스는 줄이기 전 원본에서 풀므로 상자가 달라도 같은 값을 씁니다. 상자마다 다시 풀면 첫 화면과
+// 정착본의 색이 갈립니다.
+void test_base_is_reused_across_boxes() {
+    namespace detail = negaflow::pipeline::develop_export_detail;
+    detail::PreviewRawKey key{};
+    key.path = L"base-reuse.tif";
+    negaflow::imaging::WorkingImage pixels{};
+    pixels.width = 4U;
+    pixels.height = 4U;
+    pixels.stride_pixels = 4U;
+    pixels.pixels.resize(16U, negaflow::core::Rgba32F{});
+    const auto image = std::make_shared<const negaflow::imaging::WorkingImage>(pixels);
+
+    detail::PreviewProxyHint found{};
+    expect(!detail::preview_raw_take_base(key, found), "an unknown source has no base to reuse");
+
+    detail::PreviewProxyHint without_base{};
+    without_base.image_is_proxy = true;
+    detail::preview_raw_put_interactive(key, 1024U, 1024U, image, without_base);
+    expect(!detail::preview_raw_take_base(key, found), "a slot that never solved a base is not reused");
+
+    detail::PreviewProxyHint first = without_base;
+    first.has_base = true;
+    first.dmin = {0.5F, 0.4F, 0.3F};
+    detail::preview_raw_put_interactive(key, 1024U, 1024U, image, first);
+    expect(
+        detail::preview_raw_take_base(key, found) && found.dmin == first.dmin,
+        "the first preview's base is reused whatever box comes next");
+
+    detail::PreviewProxyHint settled = first;
+    settled.dmin = {0.6F, 0.5F, 0.4F};
+    detail::preview_raw_put_settled(key, image, settled);
+    expect(
+        detail::preview_raw_take_base(key, found) && found.dmin == settled.dmin,
+        "the settled base wins once it exists");
+
+    detail::PreviewRawKey other = key;
+    other.base_mode = negaflow::pipeline::NegativeBaseEstimationMode::auto_estimate;
+    expect(!detail::preview_raw_take_base(other, found), "another base mode does not see this base");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -152,6 +194,8 @@ int main(int argc, char** argv) {
             std::string{argv[3]},
             static_cast<int>(parsed));
     }
+
+    test_base_is_reused_across_boxes();
 
     using negaflow::pipeline::develop_export_detail::FrameCachePressureLevel;
     using negaflow::pipeline::develop_export_detail::effective_cache_budget_bytes;

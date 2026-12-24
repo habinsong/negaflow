@@ -26,6 +26,11 @@ struct FrameCacheLimits: Sendable, Equatable {
     }
 }
 
+struct FrameCacheByteLimits: Sendable, Equatable {
+    let cleanedRaw: Int
+    let developed: Int
+}
+
 struct FrameCachePolicy: Sendable, Equatable {
     let normalLimits: FrameCacheLimits
 

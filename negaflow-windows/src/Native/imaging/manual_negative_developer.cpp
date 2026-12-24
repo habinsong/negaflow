@@ -393,9 +393,8 @@ ManualNegativeDevelopResult develop_manual_negative(
         result.info.dmax_normalized[channel] = response.normal_range;
     }
     std::optional<std::array<float, 3>> adaptive;
-    if (parameters.adaptive_density &&
-        !(parameters.use_preset_response && !parameters.legacy_scene_response) &&
-        !parameters.input_gamma_reference_range) {
+    // 필름을 골라도 장면을 잽니다. 필름은 아래에서 상대 계수만 곱합니다(macOS `applySceneRanged(preset:)`).
+    if (parameters.adaptive_density && !parameters.input_gamma_reference_range) {
         if (parameters.reused_scene_range) {
             adaptive = parameters.reused_scene_range->dmax_normalized;
             result.info.black_input = parameters.reused_scene_range->black_input;
@@ -506,7 +505,7 @@ ManualNegativeDevelopResult develop_manual_negative(
         return result;
     }
 
-    if (parameters.adaptive_density && (!parameters.use_preset_response || parameters.legacy_scene_response)) {
+    if (parameters.adaptive_density) {
         auto vibrance = apply_muted_scene_vibrance(
             output,
             parameters.film_type == NegativeFilmType::black_and_white,

@@ -118,7 +118,7 @@ int main() {
     const negaflow::imaging::FilmEmulationAcutanceParameters acutance{
         parameters.emulation, 0.80};
     plan.acutance = negaflow::imaging::has_film_emulation_acutance_change(acutance)
-        ? negaflow::imaging::prepare_film_emulation_acutance(acutance)
+        ? negaflow::imaging::prepare_film_emulation_acutance(acutance, width, height)
         : negaflow::imaging::FilmEmulationAcutanceSetup{};
     plan.grain = {profile->grain_amplitude, 0.0, profile->grain_size};
     plan.grain_strength = 0.80;

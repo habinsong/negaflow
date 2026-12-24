@@ -9,7 +9,7 @@
 namespace negaflow::imaging {
 
 inline constexpr char film_emulation_acutance_algorithm_version[] =
-    "chromabase-film-emulation-acutance-v1";
+    "chromabase-film-emulation-acutance-v2";
 inline constexpr std::uint32_t film_emulation_acutance_support = 5U;
 inline constexpr std::uint32_t film_emulation_acutance_scratch_rows =
     (film_emulation_acutance_support * 2U) + 1U;
@@ -51,7 +51,9 @@ struct FilmEmulationAcutanceSetup final {
 };
 
 [[nodiscard]] FilmEmulationAcutanceSetup prepare_film_emulation_acutance(
-    const FilmEmulationAcutanceParameters& parameters) noexcept;
+    const FilmEmulationAcutanceParameters& parameters,
+    std::uint32_t width,
+    std::uint32_t height) noexcept;
 
 [[nodiscard]] bool valid_film_emulation_acutance_parameters(
     const FilmEmulationAcutanceParameters& parameters) noexcept;

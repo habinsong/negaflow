@@ -88,7 +88,13 @@ public enum FilmScanDenoise {
 
         let s = min(max(strength, 0), 1)
         let p = 0.45
-        let lifted = image.applyingFilter("CIGammaAdjust", parameters: ["inputPower": p]).cropped(to: extent)
+        // 거르기는 [0,1] 로 자른 값에서 한다(윈도우 `extract_lifted_tile` 과 같다). 잘라 낸 몫은 끝에서 되더한다.
+        let lifted = image
+            .applyingFilter("CIColorClamp", parameters: [
+                "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 0),
+                "inputMaxComponents": CIVector(x: 1, y: 1, z: 1, w: 1),
+            ])
+            .applyingFilter("CIGammaAdjust", parameters: ["inputPower": p]).cropped(to: extent)
         // 블러/median이 extent 밖(투명)을 샘플해 가장자리가 어두워지지 않도록 clamp 후 crop.
         let clamped = lifted.clampedToExtent()
 
@@ -136,7 +142,11 @@ public enum FilmScanDenoise {
             CIVector(x: dtScale, y: detailScale, z: ax.grainProtect, w: 0),
         ])?.cropped(to: extent) ?? lifted
 
-        return shrunk.applyingFilter("CIGammaAdjust", parameters: ["inputPower": 1.0 / p]).cropped(to: extent)
+        let filtered = shrunk
+            .applyingFilter("CIGammaAdjust", parameters: ["inputPower": 1.0 / p]).cropped(to: extent)
+        // 노이즈 감소를 켰다고 광색역 색과 1.0 을 넘는 명부가 잘리면 안 된다.
+        guard let restore = ChromabaseMetalKernels.colorKernel(named: "restoreOutOfRange") else { return filtered }
+        return restore.apply(extent: extent, arguments: [image, filtered])?.cropped(to: extent) ?? filtered
     }
 
     /// Guided filter(He et al.) — 창 회귀 기반 엣지 인식 스무딩. CIGuidedFilter가

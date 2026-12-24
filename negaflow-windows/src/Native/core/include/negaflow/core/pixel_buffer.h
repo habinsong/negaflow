@@ -3,6 +3,7 @@
 #include "negaflow/core/pixel.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <vector>
 

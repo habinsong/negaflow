@@ -479,6 +479,7 @@ public sealed partial class MainWindow : Window
             // 탐색기에서 폴더 이름을 바꾸거나 사진을 옮기고 돌아왔을 때 따라갑니다. 감시를 상위
             // 폴더로 넓히면 그 폴더의 이름 변경이 막히므로 돌아온 때에 확인합니다.
             libraryHost?.FollowMovedSources();
+            ShellView?.RefreshAgent();
         }
     }
 
@@ -497,6 +498,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
+        ShellView.StopAgent();
         ShellView.Loaded -= OnShellLoaded;
         ShellView.SizeChanged -= OnShellSizeChanged;
         ShellView.SettingsRequested -= OnSettingsRequested;

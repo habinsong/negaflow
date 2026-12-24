@@ -9,7 +9,7 @@
 namespace negaflow::imaging {
 
 inline constexpr char color_mixer_algorithm_version[] =
-    "chromabase-color-mixer-v1";
+    "chromabase-color-mixer-v2";
 inline constexpr std::size_t color_mixer_band_count = 8U;
 
 enum class ColorMixerBand : std::uint8_t {
@@ -27,8 +27,8 @@ struct ColorMixerParameters final {
     std::array<float, color_mixer_band_count> hue{};
     std::array<float, color_mixer_band_count> saturation{};
     std::array<float, color_mixer_band_count> luminance{};
-    // 사용자 슬라이더는 sRGB 인코딩 값에서 HSL 을 계산합니다(macOS `colorMixerHSL` 의
-    // perceptual). 디지털 필름 룩 프리셋은 선형 동작에 맞춰 설계된 값이라 false 로 둡니다.
+    // 사용자 슬라이더는 true(macOS `colorMixerPerceptual`), 디지털 필름 룩 프리셋은 그 값이
+    // 설계된 식을 쓰는 false(`colorMixerHSL`)입니다.
     bool perceptual{true};
 };
 

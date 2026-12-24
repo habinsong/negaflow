@@ -5,6 +5,7 @@ internal static class DevelopPanelTests
     public static void Run()
     {
         DevelopPanelStateTests.Run();
+        ToneCurveEditingTests.Run();
         DevelopPresetTransferTests.Run();
         ChannelRangeRollCalibrationTests.Run();
         AutoBalanceAndDngTests.Run();

@@ -84,6 +84,15 @@ float3 WithLuma(float3 rgb, float luma, float newLuma) {
     return clamp(float3(newLuma, newLuma, newLuma) + (chroma * fold), 0.0, 1.0);
 }
 
+// 톤 커브가 목표 휘도를 실은 결과입니다(CPU `apply_tone_luma`, macOS `applyToneLuma`). 톤은
+// `ToneSafeUnitRGB` 로 [0,1] 에 접은 색 위에서 정하고, 접으면서 덜어 낸 chroma 는 뒤에 되돌립니다.
+// 어둡게 할 때는 그 몫도 휘도비로 줄입니다. 휘도가 1 을 넘는 몫은 되돌리지 않습니다.
+float3 ApplyToneLuma(float3 rgb, float3 safeRgb, float luma, float newLuma) {
+    float3 folded = (rgb - dot(rgb, LumaCoefficients)) - (safeRgb - luma);
+    float scale = newLuma < luma ? newLuma / max(luma, 1.0e-6) : 1.0;
+    return WithLuma(safeRgb, luma, newLuma) + (folded * scale);
+}
+
 float LinearToSrgbEncoded(float linearValue) {
     float magnitude = abs(linearValue);
     if (magnitude <= 0.0031308) {

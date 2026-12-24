@@ -201,17 +201,18 @@ void test_manual_negative_development() {
     const auto preset_scene = negaflow::imaging::develop_manual_negative(
         make_scene_working_image(),
         preset_parameters);
-    bool preset_is_fixed = preset_scene.status == negaflow::imaging::ManualNegativeDevelopStatus::ok;
+    bool preset_follows_scene = preset_scene.status == negaflow::imaging::ManualNegativeDevelopStatus::ok;
     for (std::size_t channel = 0U; channel < 3U; ++channel) {
-        preset_is_fixed = preset_is_fixed &&
+        preset_follows_scene = preset_follows_scene &&
             std::abs(preset_scene.info.dmax_normalized[channel] -
-                     1.55F * preset_parameters.preset_range_factor[channel]) < 1.0e-5F;
+                     scene.info.dmax_normalized[channel] *
+                         preset_parameters.preset_range_factor[channel]) < 1.0e-5F;
     }
-    // Preset selection uses fixed stock-relative calibration on both platforms.
-    expect(preset_is_fixed, "preset multiplies fixed density units by the stock relative factor");
+    // 스캐너 타깃에서 필름을 골라도 자동처럼 장면을 잽니다. macOS 와 같습니다.
+    expect(preset_follows_scene, "scanner targets multiply the measured range by the stock relative factor");
     expect(
-        !preset_scene.info.muted_scene_vibrance.applied,
-        "preset selection does not enable scene vibrance");
+        preset_scene.info.muted_scene_vibrance.applied,
+        "a film stock keeps the scanner target's scene vibrance");
 
     const auto scene_bw = negaflow::imaging::develop_manual_negative(
         make_scene_working_image(),

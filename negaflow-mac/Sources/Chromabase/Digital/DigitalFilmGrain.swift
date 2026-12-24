@@ -44,29 +44,26 @@ public enum DigitalFilmGrain {
     ) -> CIImage {
         let amount = min(max(strength, 0), 1)
         guard amount > 1e-3,
-              let kernel = ChromabaseMetalKernels.colorKernel(named: "digitalFilmGrainDensity"),
-              let noise = noiseField(size: size, extent: image.extent) else {
+              let kernel = ChromabaseMetalKernels.colorKernel(named: "digitalFilmGrainDensity") else {
             return image
         }
         let extent = image.extent
         return kernel.apply(
             extent: extent,
             arguments: [
-                image, noise,
+                image,
+                CIVector(x: extent.minX, y: extent.maxY),
                 CIVector(x: CGFloat(amplitude * amount),
-                         y: CGFloat(chromaRatio), z: 0, w: 0),
+                         y: CGFloat(chromaRatio),
+                         z: cellPixels(size: size, extent: extent),
+                         w: 0),
             ]
         )?.cropped(to: extent) ?? image
     }
 
-    /// 입자 크기를 반영한 난수장. CIRandomGenerator 는 픽셀 단위 백색 잡음이라 그대로 쓰면
-    /// 스캔 해상도에 따라 입자가 달라진다. 크기만큼 축소했다 되키워 입자를 만든다.
-    private static func noiseField(size rawSize: Double, extent: CGRect) -> CIImage? {
-        guard let base = CIFilter(name: "CIRandomGenerator")?.outputImage else { return nil }
-        let size = max(1.0, rawSize)
-        guard size > 1.01 else { return base.cropped(to: extent) }
-        return base
-            .transformed(by: CGAffineTransform(scaleX: size, y: size))
-            .cropped(to: extent)
+    /// 입자 한 칸의 화소 수. `size` 는 긴 변 6000 화소에서 잰 값이라, 화면용 축소본에서는 그만큼 작아진다.
+    /// 화소에 고정하면 2048 화소 화면에서 입자가 파일보다 세 배 커 보인다.
+    static func cellPixels(size: Double, extent: CGRect) -> CGFloat {
+        CGFloat(max(size, 0.01) * max(extent.width, extent.height) / DetailEnhancement.referenceLongSide)
     }
 }

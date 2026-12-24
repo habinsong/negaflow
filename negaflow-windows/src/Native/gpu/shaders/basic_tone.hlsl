@@ -99,5 +99,5 @@ void BasicToneMain(uint3 id : SV_DispatchThreadID) {
     target = BasicToneBlacks(target, blacks - blacksFirst);
 
     float newLuma = SrgbEncodedToLinear(clamp(target, 0.0, 1.0));
-    Destination[coordinate] = float4(WithLuma(safeRgb, sourceLuma, newLuma), source.a);
+    Destination[coordinate] = float4(ApplyToneLuma(source.rgb, safeRgb, sourceLuma, newLuma), source.a);
 }

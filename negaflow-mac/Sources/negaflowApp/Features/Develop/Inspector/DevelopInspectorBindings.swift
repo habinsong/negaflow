@@ -112,10 +112,13 @@ enum DevelopInspectorBindings {
             get: { frame.params.baseEstimationMode },
             set: { mode in
                 frame.updateParams { params in
-                    params.baseEstimationMode = mode
                     if mode == .manual, params.manualBaseRGB == nil {
-                        params.manualBaseRGB = frame.baseRGB ?? SIMD3(0.90, 0.65, 0.45)
+                        // 자동에서 넘어오면 배율까지 곱한 값을 넣는다. `baseRGB` 는 배율 앞의 측정값이라
+                        // 그대로 넣으면 보고 있던 그림과 표시 숫자가 함께 바뀐다.
+                        let scale = params.baseEstimationMode == .auto ? params.baseScale : .identity
+                        params.manualBaseRGB = frame.baseRGB.map(scale.applied(to:)) ?? SIMD3(0.90, 0.65, 0.45)
                     }
+                    params.baseEstimationMode = mode
                     if mode != .preset {
                         autoMatchScannerProfile.wrappedValue = false
                     } else if autoMatchScannerProfile.wrappedValue {

@@ -189,6 +189,39 @@ void decoded_source_store_reset() noexcept {
     report_cache_resident_bytes(FrameCacheKind::decoded_source, 0ULL);
 }
 
+std::uint64_t decoded_source_store_release(const std::uint64_t wanted) noexcept {
+    // 캐시를 잠근 채 큰 버퍼를 잡는 길이 생겨도 멈추지 않도록 기다리지 않습니다.
+    const std::unique_lock<std::mutex> guard{g_decoded_mutex, std::try_to_lock};
+    if (!guard.owns_lock()) {
+        return 0ULL;
+    }
+    const auto idle = [](const auto& image) noexcept {
+        return image == nullptr || image.use_count() == 1;
+    };
+    std::uint64_t released = 0ULL;
+    for (std::size_t index = 0U;
+         released < wanted && index + 1U < g_decoded_sources.size();) {
+        const DecodedSourceEntry& entry = g_decoded_sources[index];
+        if (!idle(entry.source_image) || !idle(entry.cleaned_image) || !idle(entry.encoded_image)) {
+            ++index;
+            continue;
+        }
+        released += decoded_bytes(entry);
+        g_decoded_sources.erase(
+            g_decoded_sources.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+    if (released < wanted) {
+        released += negaflow::imageio::libraw_retained_unpacked_bytes();
+        negaflow::imageio::libraw_release_retained_unpacked();
+    }
+    std::uint64_t resident = negaflow::imageio::libraw_retained_unpacked_bytes();
+    for (const DecodedSourceEntry& entry : g_decoded_sources) {
+        resident += decoded_bytes(entry);
+    }
+    report_cache_resident_bytes(FrameCacheKind::decoded_source, resident);
+    return released;
+}
+
 EncodedSourceImage encoded_source_try_take(const std::filesystem::path& path,
     const negaflow::imageio::ImageFileObservation& observation,
     const std::uint32_t box_width, const std::uint32_t box_height) noexcept {

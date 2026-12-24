@@ -82,23 +82,6 @@ constexpr double activation_threshold = 0.01;
 
 } // namespace
 
-VibrancePlaneSelection select_vibrance_planes(const float amount) noexcept {
-    // −0.05보다 낮은 쪽은 측정상 같은 음수 slope 를 쓰고, 나머지 표 밖은 양끝 slope 를
-    // 씁니다. amount 자체는 그대로 곱하므로 0 은 정확한 항등입니다.
-    VibrancePlaneSelection selection{};
-    while (selection.low + 2U < detail::vibrance_table_plane_count &&
-           amount > detail::vibrance_table_amounts[selection.low + 1U]) {
-        ++selection.low;
-    }
-    const float span = detail::vibrance_table_amounts[selection.low + 1U] -
-                       detail::vibrance_table_amounts[selection.low];
-    selection.blend = span > 0.0F
-        ? std::clamp(
-              (amount - detail::vibrance_table_amounts[selection.low]) / span, 0.0F, 1.0F)
-        : 0.0F;
-    return selection;
-}
-
 MutedSceneVibranceResult apply_muted_scene_vibrance(
     const negaflow::core::ImageView image,
     const bool monochrome,
@@ -166,7 +149,7 @@ MutedSceneVibranceResult apply_muted_scene_vibrance(
     }
 
     const float amount = static_cast<float>(result.info.amount);
-    // **근사입니다**(33³ 표의 삼선형 + 곱셈). `ApproximateAcceleratorScope` 안에서만
+    // GPU 의 부동소수점 결과는 CPU 와 끝자리가 다릅니다. `ApproximateAcceleratorScope` 안에서만
     // 돕니다 — 내보내기·골든은 CPU 그대로입니다. 세기는 위에서 이미 정해졌습니다.
     if (approximate_acceleration_allowed() && image.stride_pixels <= 0xFFFFFFFFULL) {
         if (const KernelAccelerator* const table = kernel_accelerator();
@@ -207,7 +190,7 @@ MutedSceneVibranceResult apply_muted_scene_vibrance(
             image.pixels + (static_cast<std::size_t>(row) * image.stride_pixels);
         for (std::uint32_t column = 0U; column < image.width; ++column) {
             auto& pixel = row_pixels[column];
-            detail::apply_measured_vibrance_to_channels(
+            detail::apply_vibrance_to_channels(
                 pixel.red,
                 pixel.green,
                 pixel.blue,

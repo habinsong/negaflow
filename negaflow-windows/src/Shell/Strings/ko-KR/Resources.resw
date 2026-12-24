@@ -236,6 +236,14 @@
     <value>흑백 포지티브</value>
     <comment>AppLocalizedText.filmTypeBlackAndWhitePositive</comment>
   </data>
+  <data name="filmTypeDigitalColor.Text" xml:space="preserve">
+    <value>디지털 컬러</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalColor</comment>
+  </data>
+  <data name="filmTypeDigitalBlackAndWhite.Text" xml:space="preserve">
+    <value>디지털 흑백</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalBW</comment>
+  </data>
   <data name="importImages.Text" xml:space="preserve">
     <value>이미지 가져오기</value>
     <comment>AppLocalizedText.importImages</comment>
@@ -935,9 +943,9 @@
   <data name="developColorDepth.Text" xml:space="preserve"><value>색 깊이</value></data>
   <data name="developSectionBwToning.Text" xml:space="preserve"><value>흑백 토닝</value></data>
   <data name="developBwToningMode.Text" xml:space="preserve"><value>모드</value></data>
-  <data name="developBwToningOff.Content" xml:space="preserve"><value>Off</value></data>
-  <data name="developBwToningSelenium.Content" xml:space="preserve"><value>Selenium</value></data>
-  <data name="developBwToningSepia.Content" xml:space="preserve"><value>Sepia</value></data>
+  <data name="developBwToningOff.Content" xml:space="preserve"><value>끔</value></data>
+  <data name="developBwToningSelenium.Content" xml:space="preserve"><value>셀레늄</value></data>
+  <data name="developBwToningSepia.Content" xml:space="preserve"><value>세피아</value></data>
   <data name="developBwToningStrength.Text" xml:space="preserve"><value>강도</value></data>
   <data name="developBwToningShadowHue.Text" xml:space="preserve"><value>어두운 영역 색조</value></data>
   <data name="developBwToningHighlightHue.Text" xml:space="preserve"><value>밝은 영역 색조</value></data>
@@ -1578,7 +1586,6 @@
   <data name="scanProgressScanningRGB.Text" xml:space="preserve"><value>필름 스캔 중</value><comment>AppLocalizedPhrase.scanProgressScanningRGB</comment></data>
   <data name="scanProgressScanningIR.Text" xml:space="preserve"><value>IR 채널 스캔 중</value><comment>AppLocalizedPhrase.scanProgressScanningIR</comment></data>
   <data name="scanProgressProcessingNegative.Text" xml:space="preserve"><value>스캔 데이터 처리 중</value><comment>AppLocalizedPhrase.scanProgressProcessingNegative</comment></data>
-  <data name="scanProgressRenderingLook.Text" xml:space="preserve"><value>미리보기 현상 중</value><comment>AppLocalizedPhrase.scanProgressRenderingLook</comment></data>
   <data name="scanProgressExporting.Text" xml:space="preserve"><value>내보내는 중</value><comment>AppLocalizedPhrase.scanProgressExporting</comment></data>
   <data name="scanProgressComplete.Text" xml:space="preserve"><value>스캔 완료</value><comment>AppLocalizedPhrase.scanProgressComplete</comment></data>
   <data name="scanProgressScannerBusy.Text" xml:space="preserve"><value>스캐너 사용 중</value><comment>AppLocalizedPhrase.scanProgressScannerBusy</comment></data>

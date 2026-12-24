@@ -97,7 +97,7 @@
             x:Name="BlendingControl"
             Minimum="0"
             Maximum="1"
-            ResetValue="0"
+            ResetValue="0.5"
             LabelSpacing="3"
             SliderAutomationId="negaflow.develop.color-grading.blending"
             ValueChanged="OnBlendingChanged" />

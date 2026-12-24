@@ -84,6 +84,8 @@ Le programme d'installation Windows s'installe dans votre dossier utilisateur et
 
 Un scanner demande un module séparé. Pour les scanners SANE, c'est [`negaflow-scanner-sane`](https://github.com/habinsong/negaflow-scanner-sane), qui fonctionne sur macOS et Windows.
 
+Pour utiliser negaflow en discutant avec GPT, Claude ou Gemini, installez le module [`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp).
+
 ## Fonctions
 
 > Les fonctions qui font d'une pellicule argentique une photographie finie.

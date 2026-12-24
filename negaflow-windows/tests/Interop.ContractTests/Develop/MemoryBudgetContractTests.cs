@@ -46,6 +46,8 @@ internal static class MemoryBudgetContractTests
             "display_cache_budget_shrinks_when_crowded");
         _ = DisplayCacheBudgetBridge.Sync(0L);
 
+        context.Check(NativeLimits.nf_make_room_v1(64UL << 20) == 0U, "make_room_callable");
+
         GpuCacheInfo? gpu = GpuCacheBridge.TryRead();
         context.Check(gpu is not null, "gpu_cache_info_readable");
         if (gpu is { HasGpu: true } info)

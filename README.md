@@ -84,6 +84,8 @@ The Windows installer installs into your user folder and does not ask for admini
 
 A scanner needs a separate plugin. For SANE scanners that is [`negaflow-scanner-sane`](https://github.com/habinsong/negaflow-scanner-sane), which runs on both macOS and Windows.
 
+To operate negaflow by talking to GPT, Claude or Gemini, install the [`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp) plugin.
+
 ## Features
 
 > The functions that turn a film frame into a finished photograph.

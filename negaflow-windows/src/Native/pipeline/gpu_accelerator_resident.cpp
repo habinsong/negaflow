@@ -44,8 +44,8 @@ bool GpuAccelerator::begin_resident() noexcept {
     // 사슬을 새로 열 때는 상주 화상이 없으므로 여기서 상한 안으로 되돌립니다.
     if (state_->resident.scope_depth == 0) {
         const std::uint64_t limit = gpu::GpuCacheBudget::effective_bytes(state_->device);
-        if (limit > 0ULL && gpu::gpu_pool_resident_bytes() > limit) {
-            state_->pool.clear();
+        if (limit > 0ULL && gpu::gpu_texture_resident_bytes() > limit) {
+            state_->release_textures();
             (void)state_->device.flush_released_resources();
         }
     }
@@ -132,9 +132,8 @@ void GpuAccelerator::release_transient_resources() noexcept {
     }
     flush_unlocked();
     state_->resident = State::ResidentFrame{};
-    state_->pool.clear();
+    state_->release_textures();
     gpu::staging_detail::trim_shared_staging(state_->device, 0);
-    state_->local_contrast.release_scratch();
     std::vector<core::Rgba32F>{}.swap(state_->morphology_staging);
     (void)state_->device.trim_idle();
 }

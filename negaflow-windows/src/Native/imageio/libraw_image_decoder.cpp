@@ -1,5 +1,6 @@
 #include "negaflow/imageio/libraw_image_decoder.h"
 
+#include "negaflow/core/large_allocation.h"
 #include "negaflow/imageio/image_file_observation.h"
 #include "negaflow/imageio/libraw_preview_reduce.h"
 #include "negaflow/imageio/linear_dng_mapped.h"
@@ -15,6 +16,7 @@
 #include <mutex>
 #include <string>
 #include <new>
+#include <thread>
 
 #include <windows.h>
 
@@ -228,6 +230,7 @@ struct RetainedUnpack final {
     // 음화(선형 카메라 RGB)와 양화(as-shot sRGB)는 LibRaw 설정이 다릅니다. 한쪽이 남긴 핸들을
     // 다른 쪽이 이어 쓰면 화소가 틀립니다.
     bool scene_linear{false};
+    bool interpolates_xtrans{false};
     std::uint64_t bytes{0U};
 };
 
@@ -262,6 +265,10 @@ std::atomic<std::uint64_t> g_retained_bytes{0U};
     return functions.first_preview_possible != nullptr &&
         functions.first_preview_possible(handle, std::numeric_limits<int>::max()) == 1;
 }
+
+/// X-Trans 보간의 스레드별 버퍼(`xtrans-parallel-tiles.patch` 의 `XtransScratch`). 여덟 방향의 512x517
+/// RGB16 면이 12.7 MB, 나머지 표가 1 MB 입니다.
+constexpr std::uint64_t xtrans_thread_buffer_bytes = 14ULL * 1024ULL * 1024ULL;
 
 struct FittedPreview final {
     std::uint32_t width{0U};
@@ -347,7 +354,8 @@ void close_handle(void* const handle) noexcept {
 [[nodiscard]] void* take_retained(
     const std::filesystem::path& path,
     const ImageFileObservation& observation,
-    const bool scene_linear) noexcept {
+    const bool scene_linear,
+    bool& interpolates_xtrans) noexcept {
     void* taken = nullptr;
     void* abandoned = nullptr;
     {
@@ -364,6 +372,7 @@ void close_handle(void* const handle) noexcept {
         if (same_path && retained.scene_linear == scene_linear &&
             same_image_file_observation(retained.observation, observation)) {
             taken = retained.handle;
+            interpolates_xtrans = retained.interpolates_xtrans;
         } else {
             abandoned = retained.handle;
         }
@@ -380,6 +389,7 @@ void store_retained(
     const std::filesystem::path& path,
     const ImageFileObservation& observation,
     const bool scene_linear,
+    const bool interpolates_xtrans,
     const std::uint64_t bytes) noexcept {
     void* replaced = handle;
     try {
@@ -391,6 +401,7 @@ void store_retained(
         retained.path = std::move(stored_path);
         retained.observation = observation;
         retained.scene_linear = scene_linear;
+        retained.interpolates_xtrans = interpolates_xtrans;
         retained.bytes = bytes;
         g_retained_bytes.store(bytes, std::memory_order_relaxed);
     } catch (...) {
@@ -716,8 +727,9 @@ LibRawDecodeResult decode_raw_with_libraw(
             observation = current.observation;
         }
         // 정착 디코드는 바로 앞 임시 첫 화면이 남긴 unpack 을 이어 씁니다.
+        bool interpolates_xtrans = false;
         void* const adopted = provisional_capable && !wants_first && observed
-            ? take_retained(path, observation, control.scene_linear_raw)
+            ? take_retained(path, observation, control.scene_linear_raw, interpolates_xtrans)
             : nullptr;
         Handle handle = adopted != nullptr ? Handle{functions, adopted} : Handle{functions};
         if (handle.get() == nullptr) {
@@ -791,6 +803,7 @@ LibRawDecodeResult decode_raw_with_libraw(
             // 베이어 디지털은 프리뷰와 내보내기의 화소가 같도록 양쪽 모두 LibRaw 기본 보간을 유지합니다.
             linear_demosaic = control.prefer_speed && !control.scene_linear_raw &&
                 functions.set_demosaic != nullptr && is_xtrans(functions, handle.get());
+            interpolates_xtrans = !linear_demosaic && is_xtrans(functions, handle.get());
             if (linear_demosaic) {
                 functions.set_demosaic(handle.get(), 0);
             }
@@ -872,7 +885,15 @@ LibRawDecodeResult decode_raw_with_libraw(
                 }
             }
 
-            result.native_error_code = functions.unpack(handle.get());
+            // LibRaw 안의 할당은 가로챌 수 없어 앞서 자리를 비웁니다. unpack 은 센서 원본 한 벌
+            // (화소당 2 바이트)입니다.
+            const std::uint64_t source_pixels =
+                static_cast<std::uint64_t>(std::max(0, functions.get_iwidth(handle.get()))) *
+                static_cast<std::uint64_t>(std::max(0, functions.get_iheight(handle.get())));
+            {
+                const negaflow::core::MemoryReservation unpacking{source_pixels * 2U};
+                result.native_error_code = functions.unpack(handle.get());
+            }
             timer.mark(timer.unpack_ms);
             if (result.native_error_code != 0) {
                 result.status = stop_token.stop_requested()
@@ -957,7 +978,18 @@ LibRawDecodeResult decode_raw_with_libraw(
         if (result.provisional) {
             timer.route = "provisional";
         }
-        result.native_error_code = functions.dcraw_process(handle.get());
+        // 처리는 네 채널 16 비트 작업 화상(화소당 8 바이트)을 듭니다. X-Trans 보간은 같은 크기의 결과 화상(8 바이트)과 스레드마다 타일 버퍼 한 벌을 더 잡습니다.
+        const std::uint64_t processed_pixels =
+            static_cast<std::uint64_t>(std::max(0, functions.get_iwidth(handle.get()))) *
+            static_cast<std::uint64_t>(std::max(0, functions.get_iheight(handle.get())));
+        {
+            const negaflow::core::MemoryReservation processing{
+                interpolates_xtrans && !result.provisional
+                    ? processed_pixels * 16U +
+                        xtrans_thread_buffer_bytes * std::max(1U, std::thread::hardware_concurrency())
+                    : processed_pixels * 8U};
+            result.native_error_code = functions.dcraw_process(handle.get());
+        }
         timer.mark(timer.process_ms);
         // 취소 표시는 LibRaw 가 읽을 때만 지워집니다. 처리가 표시를 보기 전에 끝났어도 그 핸들은
         // 다음 처리에서 곧바로 끊기므로 이어 쓰지 않습니다 — 취소면 여기서 끝냅니다.
@@ -974,7 +1006,11 @@ LibRawDecodeResult decode_raw_with_libraw(
         // `negaflow_libraw_make_preview` 로 바로 줄이는 길을 재 봤지만 이득이 없었습니다(RAF
         // 55→33 ms, 회전된 CR2 75→76~95 ms) — 시간은 unpack 과 디모자이크에 있습니다.
         int make_error = 0;
-        const MemImage image{functions, functions.make_mem_image(handle.get(), &make_error)};
+        const MemImage image = [&] {
+            // 결과 사본은 세 채널 16 비트입니다.
+            const negaflow::core::MemoryReservation copying{processed_pixels * 6U};
+            return MemImage{functions, functions.make_mem_image(handle.get(), &make_error)};
+        }();
         if (image.get() == nullptr) {
             result.native_error_code = make_error;
             result.status = LibRawDecodeStatus::process_failed;
@@ -1063,7 +1099,8 @@ LibRawDecodeResult decode_raw_with_libraw(
             if (functions.set_progress_handler != nullptr) {
                 functions.set_progress_handler(handle.get(), nullptr, nullptr);
             }
-            store_retained(handle.release(), path, observation, control.scene_linear_raw, raw_bytes);
+            store_retained(handle.release(), path, observation, control.scene_linear_raw,
+                interpolates_xtrans, raw_bytes);
         }
 
         timer.mark(timer.output_ms);

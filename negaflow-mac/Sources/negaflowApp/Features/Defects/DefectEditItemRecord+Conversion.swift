@@ -89,7 +89,7 @@ extension DefectEditItemRecord {
     }
 
     /// `packedForStorage()`의 역. 푼 바이트의 합은 v2 파일이 비압축으로 담을 수 있던 크기를 넘지
-    /// 못하게 `remainingBytes`에서 깎는다.
+    /// 못하게 `remainingBytes`에서 깎는다. 크기를 모두 확인한 뒤에 묶음을 나눠 푼다.
     func unpackedFromStorage(
         remainingBytes: inout Int,
         limits: DefectSidecarResourceLimits
@@ -99,37 +99,73 @@ extension DefectEditItemRecord {
             guard let regionWidth, let regionHeight else {
                 throw DefectRecipeValidationError.invalidRecordShape
             }
-            copy.regionMask = try Self.unpacked(
+            copy.regionMask = try Self.unpacked(regionMask, byteCount: Self.reserveUnpackedBytes(
                 regionMask, width: regionWidth, height: regionHeight, bytesPerPixel: 4,
                 remainingBytes: &remainingBytes, limits: limits
-            )
+            ))
         }
-        copy.clusters = try clusters?.map { cluster in
-            var unpacked = cluster
-            unpacked.mask = try Self.unpacked(
+        guard let clusters else { return copy }
+        var byteCounts: [(mask: Int, attenuation: Int)] = []
+        byteCounts.reserveCapacity(clusters.count)
+        for cluster in clusters {
+            let mask = try Self.reserveUnpackedBytes(
                 cluster.mask, width: cluster.width, height: cluster.height, bytesPerPixel: 4,
                 remainingBytes: &remainingBytes, limits: limits
             )
-            if let attenuation = cluster.attenuation {
-                unpacked.attenuation = try Self.unpacked(
-                    attenuation, width: cluster.width, height: cluster.height, bytesPerPixel: 2,
+            let attenuation = try cluster.attenuation.map {
+                try Self.reserveUnpackedBytes(
+                    $0, width: cluster.width, height: cluster.height, bytesPerPixel: 2,
                     remainingBytes: &remainingBytes, limits: limits
                 )
             }
-            return unpacked
+            byteCounts.append((mask, attenuation ?? 0))
         }
+        copy.clusters = try Self.unpackedClusters(clusters, byteCounts: byteCounts)
         return copy
     }
 
-    private static func unpacked(
+    private static func unpackedClusters(
+        _ clusters: [DefectClusterRecord], byteCounts: [(mask: Int, attenuation: Int)]
+    ) throws -> [DefectClusterRecord] {
+        let collected = UnpackedClusters(count: clusters.count)
+        DispatchQueue.concurrentPerform(iterations: clusters.count) { index in
+            var cluster = clusters[index]
+            guard let mask = try? unpacked(cluster.mask, byteCount: byteCounts[index].mask) else { return }
+            cluster.mask = mask
+            if let attenuation = cluster.attenuation {
+                guard let raw = try? unpacked(attenuation, byteCount: byteCounts[index].attenuation) else { return }
+                cluster.attenuation = raw
+            }
+            collected.set(cluster, at: index)
+        }
+        let unpacked = collected.values.compactMap { $0 }
+        guard unpacked.count == clusters.count else { throw DefectRecipeValidationError.invalidMask }
+        return unpacked
+    }
+
+    private final class UnpackedClusters: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [DefectClusterRecord?]
+
+        init(count: Int) { storage = Array(repeating: nil, count: count) }
+        var values: [DefectClusterRecord?] { lock.withLock { storage } }
+        func set(_ cluster: DefectClusterRecord, at index: Int) { lock.withLock { storage[index] = cluster } }
+    }
+
+    private static func unpacked(_ value: DefectCompressedData, byteCount: Int) throws -> DefectCompressedData {
+        value.storagePacked == nil ? value : try value.unpackedFromStorage(rawByteCount: byteCount)
+    }
+
+    /// 푼 크기를 돌려주고 그만큼 예산에서 깎는다. 저장 압축이 아닌 값은 0.
+    private static func reserveUnpackedBytes(
         _ value: DefectCompressedData,
         width: Int,
         height: Int,
         bytesPerPixel: Int,
         remainingBytes: inout Int,
         limits: DefectSidecarResourceLimits
-    ) throws -> DefectCompressedData {
-        guard value.storagePacked != nil else { return value }
+    ) throws -> Int {
+        guard value.storagePacked != nil else { return 0 }
         guard width > 0, height > 0 else { throw DefectRecipeValidationError.invalidMask }
         let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
         guard !overflow, pixels <= limits.maxMaskPixels else {
@@ -140,7 +176,7 @@ extension DefectEditItemRecord {
             throw DefectRecipeValidationError.resourceLimitExceeded(.decompressedBytes)
         }
         remainingBytes -= byteCount
-        return try value.unpackedFromStorage(rawByteCount: byteCount)
+        return byteCount
     }
 
     func decompressedFromStorage() -> DefectEditItemRecord {

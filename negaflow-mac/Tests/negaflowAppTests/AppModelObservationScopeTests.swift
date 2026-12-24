@@ -10,11 +10,8 @@ final class AppModelObservationScopeTests: XCTestCase {
         let observation = model.objectWillChange.sink { invalidations += 1 }
 
         model.developController.developBegan()
-        model.developController.updateProcessingDetail(
-            interactive: true,
-            proxyPixels: 2_048,
-            isScanning: false
-        )
+        model.developController.developBegan()
+        model.developController.developEnded()
         model.developController.developEnded()
 
         XCTAssertEqual(invalidations, 0)

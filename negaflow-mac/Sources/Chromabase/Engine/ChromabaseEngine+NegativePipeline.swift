@@ -48,15 +48,15 @@ extension ChromabaseEngine {
             let stats = NegativeLinearResponse.stats(base: fb, preset: preset, filmType: params.filmType)
             measurements.inversionStats = stats
             img = NegativeLinearResponse.invert(img, stats: stats, filmType: params.filmType)
+        } else if params.developTarget.isScannerEmulation || params.developTarget == .rescue {
+            // Explicit scanner/recovery targets retain their scene analysis, with or without a film stock.
+            img = NegativeInversion.applySceneRanged(
+                to: img, base: fb, preset: preset, filmType: params.filmType, measurements: &measurements
+            )
         } else if let preset {
             img = NegativeInversion.apply(
                 to: img, base: fb, preset: preset,
                 filmType: params.filmType, measurements: &measurements
-            )
-        } else if params.developTarget.isScannerEmulation || params.developTarget == .rescue {
-            // Explicit scanner/recovery targets retain their scene analysis.
-            img = NegativeInversion.applySceneRanged(
-                to: img, base: fb, filmType: params.filmType, measurements: &measurements
             )
         } else {
             img = NegativeInversion.apply(to: img, base: fb, filmType: params.filmType)

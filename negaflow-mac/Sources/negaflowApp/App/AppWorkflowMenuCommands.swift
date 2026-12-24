@@ -150,6 +150,8 @@ struct AppWorkflowMenuCommands: Commands {
                     value: model.actionableFrame?.params.autoNeutralBalance == true
                 )
             )
+            // 자동 색상은 네거티브의 반전 뒤에서만 돈다(인스펙터도 네거티브에만 낸다).
+            .disabled(model.actionableFrame?.filmType.requiresInversion == false)
             .workflowKeyboardShortcut(model.shortcut(for: .toggleAutoColor))
 
             Toggle(

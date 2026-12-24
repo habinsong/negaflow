@@ -143,6 +143,11 @@ public static partial class PrintSheetWriter
         }
         double wanted = Math.Ceiling(
             wantedOutputLongEdge * sourceLongEdge / transformedLongEdge);
+        // 노이즈 감소는 화소 크기에 맞춘 필터라 칸 크기로 줄인 뒤 걸면 질감까지 지웁니다. 화면과 같은 크기에서 겁니다.
+        if (frame.NoiseReduction.Strength > 1e-3)
+        {
+            wanted = Math.Max(wanted, DevelopPreviewProxy.FullMaxDimension);
+        }
         return wanted >= sourceLongEdge || wanted < 1.0 ? 0 : (int)wanted;
     }
 

@@ -177,7 +177,7 @@ public static class DevelopDisplayGeometry
             y = ((stages.CorrectedHeight - 1.0) * 0.5) - (dx * sin) + (dy * cos);
         }
 
-        // 원근 되돌리기: native perspective_warp 처럼 출력 화소 중심을 역호모그래피로 보냅니다.
+        // 원근 되돌리기: 네이티브 변환처럼 출력 화소 중심을 역호모그래피로 보냅니다.
         if (stages.Perspective is { } mapping &&
             PerspectiveGeometry.Apply(mapping.Inverse, mapping.OutputLeft + x + 0.5, mapping.OutputTop + y + 0.5)
                 is { } oriented)
@@ -324,11 +324,12 @@ public static class DevelopDisplayGeometry
         if (transform.Crop is { } crop)
         {
             // 저장된 crop 은 Core Image 의 y-up 이고 화소 행은 y-down 입니다. 네이티브
-            // crop_image 와 같은 floor/ceil 과 clamp 를 그대로 씁니다.
-            double left = Math.Floor(crop.X * straightenedWidth);
-            double right = Math.Ceiling((crop.X + crop.Width) * straightenedWidth);
-            double top = Math.Floor((1.0 - crop.Y - crop.Height) * straightenedHeight);
-            double bottom = Math.Ceiling((1.0 - crop.Y) * straightenedHeight);
+            // `plan_image_transform_gather` 와 같은 여유·floor/ceil·clamp 를 그대로 씁니다.
+            const double slack = 1.0e-6;
+            double left = Math.Floor((crop.X * straightenedWidth) + slack);
+            double right = Math.Ceiling(((crop.X + crop.Width) * straightenedWidth) - slack);
+            double top = Math.Floor(((1.0 - crop.Y - crop.Height) * straightenedHeight) + slack);
+            double bottom = Math.Ceiling(((1.0 - crop.Y) * straightenedHeight) - slack);
             cropLeft = Math.Min(left, straightenedWidth - 1.0);
             cropTop = Math.Min(top, straightenedHeight - 1.0);
             double clampedRight = Math.Clamp(right, cropLeft + 1.0, straightenedWidth);

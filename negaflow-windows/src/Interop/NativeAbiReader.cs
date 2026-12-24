@@ -38,7 +38,7 @@ internal static unsafe class NativeAbiReader
       // cache sync) - the shell calls all four, so an engine below 52 leaves the budget off.
       
     // An engine below this is refused at load, not at the call.
-    internal const ushort MinimumMinor = 55; // 중립 현상본과 맞대어 자동 톤 폐루프를 바로잡는 엔진입니다.
+    internal const ushort MinimumMinor = 56; // 관리 버퍼를 잡기 전에 자리를 비우는 엔진입니다.
 
     private const uint StatusOk = 0;
 

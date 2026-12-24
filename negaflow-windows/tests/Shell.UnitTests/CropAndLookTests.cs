@@ -144,6 +144,23 @@ internal static class CropAndLookTests
             twice.Crop is { } home && Math.Abs(home.X - box.X) < 1e-12 &&
             Math.Abs(twice.StraightenAngle - 4.0) < 1e-12,
             "flipping twice comes back");
+
+        // 가장자리에 붙은 자르기도 뒤집기·회전 뒤에 저장할 수 있어야 합니다. 1 − 0.9 − 0.1 은 −2.8e-17 입니다.
+        bool storable = true;
+        for (int percent = 1; percent < 100; ++percent)
+        {
+            double side = percent / 100.0;
+            ImageTransformRecipe edge = ImageTransformRecipe.Identity with
+            {
+                Crop = new ImageCropRect(1.0 - side, 1.0 - side, side, side),
+            };
+            storable &= edge.IsValid &&
+                ImageTransformGeometry.Flip(edge, displayHorizontal: true).IsValid &&
+                ImageTransformGeometry.Flip(edge, displayHorizontal: false).IsValid &&
+                ImageTransformGeometry.Rotate(edge, clockwise: true).IsValid &&
+                ImageTransformGeometry.Rotate(edge, clockwise: false).IsValid;
+        }
+        Check(storable, "a crop on the photo edge stays valid after a flip or a turn");
     }
 
     /// <summary>
@@ -308,6 +325,16 @@ internal static class CropAndLookTests
         Check(Size(ImageTransformRecipe.Identity, out double w, out double h) &&
             Near(w, width) && Near(h, height),
             "developed_pixel_size_identity_is_the_source_size");
+
+        // 뒤집은 뒤 다시 쓴 자르기는 화소 경계에서 부동소수점 오차만큼 벗어납니다. 한 줄이 더 붙으면
+        // 네이티브가 낸 화상과 크기가 어긋납니다.
+        ImageTransformRecipe boundary = ImageTransformRecipe.Identity with
+        {
+            Crop = new ImageCropRect(0.125, 1.0 - (1.0 / 6.0) - 0.5, 0.5, 0.5),
+        };
+        Check(DevelopDisplayGeometry.TryDevelopedPixelSize(boundary, 8U, 6U, out w, out h) &&
+            Near(w, 4.0) && Near(h, 3.0),
+            "developed_pixel_size_keeps_a_crop_on_pixel_boundaries");
 
         // 가로 스캔을 90° 돌리면 세로가 됩니다. 여기가 어긋나면 인화가 가로 칸을 만듭니다.
         ImageTransformRecipe turned =

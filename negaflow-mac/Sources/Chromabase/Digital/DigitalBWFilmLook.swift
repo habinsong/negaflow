@@ -49,7 +49,7 @@ public enum DigitalBWFilmLook {
         let acutance = profile.acutance
         if acutance.intensity > 1e-3 {
             img = img.applyingFilter("CIUnsharpMask", parameters: [
-                "inputRadius": acutance.radius,
+                "inputRadius": DetailEnhancement.acutanceRadius(acutance.radius, extent: extent),
                 "inputIntensity": acutance.intensity * strength,
             ]).cropped(to: extent)
         }

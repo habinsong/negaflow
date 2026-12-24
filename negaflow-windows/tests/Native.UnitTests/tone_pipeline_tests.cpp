@@ -246,6 +246,39 @@ void test_basic_tone_lift_folds_chroma_instead_of_clipping() {
            "a lift that stays inside the range is still additive");
 }
 
+// 톤 슬라이더는 sRGB 밖의 색(P3·Adobe RGB 원색)을 색역 안으로 접지 않습니다(macOS
+// `testToneControlsKeepColorsOutsideSRGB`).
+void test_tone_controls_keep_colours_outside_srgb() {
+    for (const negaflow::core::Rgba32F colour : {
+             negaflow::core::Rgba32F{1.22F, -0.04F, -0.02F, 1.0F},
+             negaflow::core::Rgba32F{-0.18F, 0.90F, -0.05F, 1.0F},
+             negaflow::core::Rgba32F{-0.10F, 0.18F, 1.04F, 1.0F}}) {
+        negaflow::imaging::BasicToneParameters nudge{};
+        nudge.contrast = 0.01F;
+        negaflow::core::Rgba32F output{};
+        expect(negaflow::imaging::apply_basic_tone(
+                   {&colour, 1U, 1U, 1U, 1U}, {&output, 1U, 1U, 1U, 1U}, nudge) ==
+                       negaflow::core::KernelStatus::ok &&
+                   std::abs(output.red - colour.red) < 0.02F &&
+                   std::abs(output.green - colour.green) < 0.02F &&
+                   std::abs(output.blue - colour.blue) < 0.02F,
+               "a small tone change keeps colours outside sRGB");
+    }
+
+    // 어둡게 하면 채널 비가 그대로 남습니다(macOS `testDarkeningKeepsChannelRatiosAboveOne`).
+    const negaflow::core::Rgba32F bright{1.30F, 0.50F, 0.20F, 1.0F};
+    negaflow::imaging::BasicToneParameters darker{};
+    darker.highlights = -0.8F;
+    negaflow::core::Rgba32F output{};
+    expect(negaflow::imaging::apply_basic_tone(
+               {&bright, 1U, 1U, 1U, 1U}, {&output, 1U, 1U, 1U, 1U}, darker) ==
+                   negaflow::core::KernelStatus::ok &&
+               output.red < bright.red - 0.1F &&
+               std::abs(output.green / output.red - bright.green / bright.red) < 0.02F &&
+               std::abs(output.blue / output.red - bright.blue / bright.red) < 0.02F,
+           "darkening keeps channel ratios above one");
+}
+
 void test_curve_measurement_contract() {
     constexpr std::uint32_t width = 64U;
     constexpr std::uint32_t height = 64U;
@@ -457,6 +490,7 @@ int main() {
     test_thresholds_noop_and_user_bounds();
     test_basic_tone_black_anchor_and_stride();
     test_basic_tone_lift_folds_chroma_instead_of_clipping();
+    test_tone_controls_keep_colours_outside_srgb();
     test_curve_measurement_contract();
     test_curve_black_anchor_and_measurement_failure();
     test_parametric_curve_is_monotone_for_every_combination();

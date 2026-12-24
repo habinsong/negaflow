@@ -27,6 +27,16 @@ final class CustomControlAccessibilityTests: XCTestCase {
         XCTAssertEqual(points[1].y, 1, accuracy: 0.0001)
     }
 
+    func testToneCurveClickBesideAnExistingPointMovesItInsteadOfStacking() {
+        var points = [CurvePoint(x: 0, y: 0), CurvePoint(x: 0.5, y: 0.5), CurvePoint(x: 1, y: 1)]
+        XCTAssertEqual(ToneCurvePointEditing.place(CurvePoint(x: 1, y: 0.2), points: &points), 2)
+        XCTAssertEqual(ToneCurvePointEditing.place(CurvePoint(x: 0, y: 0.3), points: &points), 0)
+        XCTAssertEqual(ToneCurvePointEditing.place(CurvePoint(x: 0.505, y: 0.9), points: &points), 1)
+        XCTAssertEqual(points, [CurvePoint(x: 0, y: 0.3), CurvePoint(x: 0.5, y: 0.9), CurvePoint(x: 1, y: 0.2)])
+        XCTAssertEqual(ToneCurvePointEditing.place(CurvePoint(x: 0.75, y: 0.6), points: &points), 2)
+        XCTAssertEqual(points.map(\.x), [0, 0.5, 0.75, 1])
+    }
+
     func testToneCurveAddAndDeleteOperateOnInternalPoint() {
         var points = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
         var selectedIndex: Int?

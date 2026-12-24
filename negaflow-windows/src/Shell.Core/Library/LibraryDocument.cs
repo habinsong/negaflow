@@ -401,6 +401,9 @@ public sealed partial class LibraryDocument : IDisposable
     public string? CreateRoll(string name, FilmType filmType, IEnumerable<string> frameIds)
         => organization.CreateRoll(name, filmType, frameIds);
 
+    public bool RenameRoll(string rollId, string name) =>
+        organization.RenameRoll(rollId, name);
+
     /// <summary>롤 기록을 바꿉니다. 비우면 키 자체를 지웁니다.</summary>
     public bool SetRollRecord(string rollId, RollRecord? record) =>
         organization.SetRollRecord(rollId, record);

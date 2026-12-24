@@ -31,6 +31,7 @@ Nach Themen getrennt, damit Sie direkt das passende Dokument öffnen.
 | [Produktstruktur](architecture/PRODUCT_ARCHITECTURE.md) | Datenfluss zwischen App, Engine, Speicher und Export |
 | [Katalogspeicherung](architecture/CATALOG_STORAGE.md) | SQLite-Katalog, Import des älteren JSON-Katalogs, Messwerte |
 | [Scanner-Plugin-Struktur](architecture/SCANNER_PLUGINS.md) | Externer Prozess, Freigabe, Veröffentlichung der Scandateien |
+| [Agent-Plug-in-Struktur](architecture/AGENT_PLUGIN.md) | Freigabe des KI-Plug-ins, Steuerkanal, Berechtigungen |
 | [Mediatheksarchiv](architecture/LIBRARY_ARCHIVE.md) | Originale und Bearbeitungsverlauf gemeinsam gespeichert |
 
 ## Referenz

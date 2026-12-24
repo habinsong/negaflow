@@ -44,7 +44,7 @@ private:
 // 커브에서 LUT 를 만드는 것은 **CPU 가 합니다**(`imaging::build_point_curve_luts`).
 // 화소마다 같은 값이라 GPU 로 옮길 이유가 없고, 옮기면 두 벌이 되어 갈라집니다.
 struct GpuPointCurveLuts final {
-    static constexpr std::size_t lut_size = 64U;
+    static constexpr std::size_t lut_size = 1024U;
     float red[lut_size]{};
     float green[lut_size]{};
     float blue[lut_size]{};

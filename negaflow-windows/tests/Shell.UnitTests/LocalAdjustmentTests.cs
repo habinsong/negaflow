@@ -1,6 +1,7 @@
 using Negaflow.Catalog;
 using Negaflow.Shell.Develop;
 using static Negaflow.Shell.UnitTests.TestAssert;
+using static Negaflow.Shell.UnitTests.TestFrameFactory;
 
 namespace Negaflow.Shell.UnitTests;
 
@@ -21,6 +22,68 @@ internal static class LocalAdjustmentTests
         VerifyNormalizedFeather();
         VerifyMaskFactory();
         VerifyDraft();
+        VerifyDisplayPointsLandOnTheSource();
+    }
+
+    /// <summary>
+    /// 크롭·회전·반전·수평 보정·원근이 걸린 사진에서도 그린 자리가 원본의 같은 자리로 갑니다.
+    /// 기준값은 macOS <c>ImageTransform.displayUnitToBase</c> 를 600×400 원본으로 실행해 얻었습니다.
+    /// </summary>
+    private static void VerifyDisplayPointsLandOnTheSource()
+    {
+        LibraryFrameSnapshot plain = Frame(null) with
+        {
+            SourceMetadata = new LibrarySourceMetadata(1UL, 600U, 400U, 3, 16, 1, 1),
+        };
+        LocalDodgeBurnPoint first = new(0.25, 0.4);
+        LocalDodgeBurnPoint second = new(0.8, 0.1);
+        bool Lands(ImageTransformRecipe transform, LocalDodgeBurnPoint a, LocalDodgeBurnPoint b) =>
+            LocalAdjustmentPointMapper.ToSource(
+                plain with { ImageTransform = transform }, [first, second]) is { Count: 2 } mapped &&
+            Near(mapped[0], a) && Near(mapped[1], b);
+        static bool Near(LocalDodgeBurnPoint left, LocalDodgeBurnPoint right) =>
+            Math.Abs(left.X - right.X) < 1e-9 && Math.Abs(left.Y - right.Y) < 1e-9;
+
+        Check(Lands(ImageTransformRecipe.Identity, first, second), "local_points_stay_without_a_transform");
+        ImageTransformRecipe turned = ImageTransformRecipe.Identity with
+        {
+            Rotation = ImageRotation.Degrees90,
+            FlipHorizontal = true,
+            Crop = new ImageCropRect(0.2, 0.1, 0.5, 0.6),
+        };
+        Check(Lands(turned, new(0.46, 0.675), new(0.64, 0.4)), "local_points_follow_crop_rotation_and_flip");
+        ImageTransformRecipe straightened = turned with { StraightenAngle = 5.0 };
+        Check(
+            Lands(
+                straightened,
+                new(0.455669464269, 0.649648968353),
+                new(0.628803157345, 0.428065168518)),
+            "local_points_follow_straighten");
+        Check(
+            Lands(
+                straightened with { Perspective = new PerspectiveRecipe { Rotate = 1.5 } },
+                new(0.453073086364, 0.647857030175),
+                new(0.630014375964, 0.433147329176)),
+            "local_points_follow_perspective");
+
+        // 원근이 비운 자리를 짚어도 macOS 처럼 원본 가장자리로 붙습니다.
+        Check(
+            LocalAdjustmentPointMapper.ToSource(
+                plain with
+                {
+                    ImageTransform = ImageTransformRecipe.Identity with
+                    {
+                        Perspective = new PerspectiveRecipe { Rotate = 8.0 },
+                    },
+                },
+                new LocalDodgeBurnPoint(0.0, 0.0)) is { X: >= 0.0 and <= 1.0, Y: >= 0.0 and <= 1.0 },
+            "local_points_are_clamped_to_the_source");
+
+        LibraryFrameSnapshot sizeless = plain with { SourceMetadata = null };
+        Check(
+            LocalAdjustmentPointMapper.ToSource(sizeless, first) == first &&
+            LocalAdjustmentPointMapper.ToSource(sizeless with { ImageTransform = turned }, first) is null,
+            "local_points_need_the_size_only_when_transformed");
     }
 
     /// <summary>

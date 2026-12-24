@@ -1,5 +1,6 @@
 #include "frame_cache_budget.h"
 
+#include "negaflow/core/large_allocation.h"
 #include "negaflow/gpu/gpu_cache_budget.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/pipeline/gpu_accelerator.h"
@@ -52,6 +53,10 @@ constexpr double cleaned_raw_share =
 // Windows는 둘을 native Rgba32F(16 B/px)와 managed BGRA8(4 B/px)로 따로 소유하므로,
 // native가 developed 몫 전체를 다시 쓰지 않게 실제 화소 바이트 비율로 나눕니다.
 constexpr double native_preview_proxy_share = 16.0 / (16.0 + 4.0);
+
+// 세지 않는 할당(1 MB 보다 작은 표, 그래픽 드라이버, WinUI)이 그사이 늘어날 자리입니다. 사진 60장을
+// 넘기며 15 ms 마다 잰 private 바이트는 이 자리 없이 상한을 최대 140 MB 넘었습니다(2026-12-23).
+constexpr std::uint64_t unannounced_growth_bytes = 256ULL * 1024ULL * 1024ULL;
 
 [[nodiscard]] std::uint64_t bytes_from_megabytes(const double megabytes) noexcept {
     return megabytes <= 0.0
@@ -220,11 +225,11 @@ std::uint64_t non_cache_overhead_bytes() noexcept {
     }
     // **GPU 몫은 여기서 빼지 않습니다.**
     //
-    // 외장 그래픽의 텍스처는 VRAM 에 있어 애초에 private 바이트에 없습니다 - 뺄 것이
-    // 없습니다. 반대로 스테이징 두 장은 CPU 접근이라 **언제나 시스템 RAM** 이고, 내장
-    // 그래픽이면 텍스처까지 시스템 RAM 입니다. 그 몫은 상한 안에서 RAM 캐시와 **경쟁해야**
-    // 합니다 - 캐시로 세어 빼 주면 상한이 그만큼 늘어나 프로세스 총량이 다시 넘습니다.
-    // 실측으로 8MP 스트레스에서 스테이징이 3.2GB 였습니다.
+    // 외장 그래픽의 텍스처도 크기만큼 private 바이트에 잡힙니다. 화소는 VRAM 에 있지만 Windows 가
+    // 내려놓을 자리를 시스템 커밋으로 잡아 둡니다(388장 표본에서 풀 1 MB 당 private 1.0 MB,
+    // 2026-12-23). 스테이징과 내장 그래픽의 텍스처는 화소 자체가 시스템 RAM 입니다. 이 몫은 상한
+    // 안에서 RAM 캐시와 **경쟁해야** 합니다 - 캐시로 세어 빼 주면 상한이 그만큼 늘어나 프로세스
+    // 총량이 다시 넘습니다. 실측으로 8MP 스트레스에서 스테이징이 3.2GB 였습니다.
 
     const std::uint64_t overhead =
         private_bytes > cached_bytes ? private_bytes - cached_bytes : 0ULL;
@@ -232,6 +237,52 @@ std::uint64_t non_cache_overhead_bytes() noexcept {
     measured_at.store(now == 0 ? 1 : now, std::memory_order_relaxed);
     return overhead;
 }
+
+std::uint64_t automatic_process_ceiling_bytes() noexcept {
+    // 설치 메모리는 실행 중 바뀌지 않습니다. 큰 할당마다 부르므로 한 번만 셉니다.
+    static const std::uint64_t ceiling = [] {
+        const std::uint64_t physical = FrameCacheBudget::physical_memory_bytes();
+        return physical <= FrameCacheBudget::conservative_memory_ceiling_bytes
+            ? 0ULL
+            : static_cast<std::uint64_t>(
+                  static_cast<double>(physical) *
+                  FrameCacheBudget::automatic_memory_fraction(physical));
+    }();
+    return ceiling;
+}
+
+void make_room_in_frame_caches(const std::uint64_t bytes) noexcept {
+    // 수동 한도는 캐시의 크기입니다. 그 한도는 캐시에 담을 때 지킵니다.
+    if (g_manual_cleaned_raw_frames.load(std::memory_order_relaxed) > 0U ||
+        g_manual_developed_frames.load(std::memory_order_relaxed) > 0U) {
+        return;
+    }
+    const std::uint64_t ceiling = automatic_process_ceiling_bytes();
+    const std::uint64_t in_use = process_private_bytes();
+    // 다른 스레드가 예약만 하고 아직 잡지 않은 몫도 이미 쓰는 것으로 봅니다.
+    const std::uint64_t expected =
+        in_use + bytes + negaflow::core::reserved_bytes() + unannounced_growth_bytes;
+    if (ceiling == 0ULL || in_use == 0ULL || expected <= ceiling) {
+        return;
+    }
+    // 원본부터 내려놓습니다. 지난 사진으로 돌아가면 화면은 프리뷰 프록시로 그리고, 원본은 결함
+    // 편집을 이어 갈 때만 다시 필요합니다.
+    const std::uint64_t wanted = expected - ceiling;
+    const std::uint64_t released = decoded_source_store_release(wanted);
+    if (released < wanted) {
+        (void)preview_raw_store_release(wanted - released);
+    }
+}
+
+namespace {
+
+// 이 번역 단위가 링크되면 캐시가 있다는 뜻이므로 여기서 겁니다.
+[[maybe_unused]] const bool g_make_room_registered = [] {
+    negaflow::core::set_make_room(&make_room_in_frame_caches);
+    return true;
+}();
+
+}  // namespace
 
 }  // namespace negaflow::pipeline::develop_export_detail
 
@@ -262,7 +313,7 @@ FrameCacheMemoryReport frame_cache_memory_report() noexcept {
     report.preview_proxy_resident_bytes =
         g_cache_resident_bytes[1].load(std::memory_order_relaxed);
     report.preview_proxy_budget_bytes = detail::preview_proxy_budget_bytes();
-    report.gpu_pool_resident_bytes = negaflow::gpu::gpu_pool_resident_bytes();
+    report.gpu_pool_resident_bytes = negaflow::gpu::gpu_texture_resident_bytes();
     // 가속기가 실제로 쓰는 장치를 봅니다. `GpuDevice::shared()` 를 부르면 D3D11 장치가
     // 하나 더 생깁니다 - 가속기는 자기 것을 따로 만듭니다.
     report.gpu_pool_limit_bytes = negaflow::gpu::GpuCacheBudget::effective_bytes(

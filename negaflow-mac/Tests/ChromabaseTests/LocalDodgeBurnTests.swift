@@ -101,6 +101,28 @@ final class LocalDodgeBurnTests: XCTestCase {
         )
     }
 
+    /// 번짐은 거리에 비례한다. 마스크에 회색 감마가 걸리면 한가운데의 세기가 절반이 아니라 1/5 이 된다.
+    func testLinearMaskFallsOffLinearly() {
+        let input = makeLinearImage(width: 100, height: 100, value: 0.2)
+        let adjustment = LocalDodgeBurnAdjustment(
+            mode: .dodge,
+            amount: 1,
+            mask: .linear(
+                start: LocalDodgeBurnPoint(x: 0, y: 0.5),
+                end: LocalDodgeBurnPoint(x: 1, y: 0.5),
+                feather: 1
+            )
+        )
+        let output = render(LocalDodgeBurnStage.apply(to: input, adjustments: [adjustment]), width: 100, height: 100)
+        for x in [10, 25, 50, 75, 90] {
+            let rect = CGRect(x: x, y: 50, width: 1, height: 1)
+            let gain = meanLuma(output, width: 100, rect: rect) / meanLuma(
+                render(input, width: 100, height: 100), width: 100, rect: rect
+            )
+            XCTAssertEqual(Double(gain), 2 - (Double(x) + 0.5) / 100, accuracy: 0.01)
+        }
+    }
+
     func testDefaultDecodeAndZeroAmountAreNoops() throws {
         let decoded = try JSONDecoder().decode(DevelopParameters.self, from: Data("{}".utf8))
         XCTAssertTrue(decoded.localDodgeBurn.isEmpty)

@@ -1,6 +1,7 @@
 #include "negaflow/imaging/primary_calibration.h"
 
-#include "negaflow/color/srgb_transfer.h"
+#include "perceptual_color.h"
+
 #include "negaflow/core/pointwise.h"
 
 #include <algorithm>
@@ -12,8 +13,9 @@
 namespace negaflow::imaging {
 namespace {
 
+using namespace perceptual_color;
+
 constexpr float identity_epsilon = 1.0e-4F;
-constexpr float chroma_epsilon = 1.0e-5F;
 constexpr float band_width = 0.22F;
 constexpr float hue_shift_scale = 0.08F;
 constexpr float gate_low = 0.03F;
@@ -24,97 +26,11 @@ constexpr std::array<float, 3> primary_centers{
     0.666667F,
 };
 
-struct Rgb final {
-    float red;
-    float green;
-    float blue;
-};
-
-struct Hsl final {
-    float hue;
-    float saturation;
-    float lightness;
-};
-
 struct PreparedControls final {
     std::array<float, 3> hue;
     std::array<float, 3> saturation;
     bool perceptual;
 };
-
-[[nodiscard]] float smoothstep(
-    const float lower,
-    const float upper,
-    const float value) noexcept {
-    const float t = std::clamp((value - lower) / (upper - lower), 0.0F, 1.0F);
-    return t * t * (3.0F - (2.0F * t));
-}
-
-[[nodiscard]] Hsl rgb_to_hsl(const Rgb color) noexcept {
-    const float maximum = std::max(color.red, std::max(color.green, color.blue));
-    const float minimum = std::min(color.red, std::min(color.green, color.blue));
-    const float lightness = (maximum + minimum) * 0.5F;
-    const float difference = maximum - minimum;
-
-    Hsl result{0.0F, 0.0F, lightness};
-    if (difference <= chroma_epsilon) {
-        return result;
-    }
-
-    result.saturation = lightness > 0.5F
-        ? difference / (2.0F - maximum - minimum)
-        : difference / (maximum + minimum);
-    if (maximum == color.red) {
-        result.hue = (color.green - color.blue) / difference;
-        if (color.green < color.blue) {
-            result.hue += 6.0F;
-        }
-    } else if (maximum == color.green) {
-        result.hue = ((color.blue - color.red) / difference) + 2.0F;
-    } else {
-        result.hue = ((color.red - color.green) / difference) + 4.0F;
-    }
-    result.hue /= 6.0F;
-    return result;
-}
-
-[[nodiscard]] float hue_to_rgb(
-    const float lower,
-    const float upper,
-    float hue) noexcept {
-    if (hue < 0.0F) {
-        hue += 1.0F;
-    }
-    if (hue > 1.0F) {
-        hue -= 1.0F;
-    }
-    if (hue < (1.0F / 6.0F)) {
-        return lower + ((upper - lower) * 6.0F * hue);
-    }
-    if (hue < 0.5F) {
-        return upper;
-    }
-    if (hue < (2.0F / 3.0F)) {
-        return lower + ((upper - lower) * ((2.0F / 3.0F) - hue) * 6.0F);
-    }
-    return lower;
-}
-
-[[nodiscard]] Rgb hsl_to_rgb(const Hsl color) noexcept {
-    if (color.saturation < chroma_epsilon) {
-        return {color.lightness, color.lightness, color.lightness};
-    }
-    const float upper = color.lightness < 0.5F
-        ? color.lightness * (1.0F + color.saturation)
-        : color.lightness + color.saturation -
-              (color.lightness * color.saturation);
-    const float lower = (2.0F * color.lightness) - upper;
-    return {
-        hue_to_rgb(lower, upper, color.hue + (1.0F / 3.0F)),
-        hue_to_rgb(lower, upper, color.hue),
-        hue_to_rgb(lower, upper, color.hue - (1.0F / 3.0F)),
-    };
-}
 
 [[nodiscard]] PreparedControls prepare_controls(
     const PrimaryCalibrationParameters& parameters) noexcept {
@@ -149,64 +65,77 @@ struct PreparedControls final {
     return negaflow::core::KernelStatus::ok;
 }
 
-[[nodiscard]] Rgb apply_primary_calibration_pixel(
-    const Rgb source,
-    const PreparedControls& controls) noexcept {
-    // 사용자 슬라이더는 HSL 을 sRGB 인코딩 값에서 계산합니다(macOS `calibrationPrimaries`,
-    // `color_mixer.cpp` 와 같은 이유). 프리셋은 감마 값을 넘기므로 그대로입니다.
-    const Rgb bounded_source{
-        std::clamp(source.red, 0.0F, 1.0F),
-        std::clamp(source.green, 0.0F, 1.0F),
-        std::clamp(source.blue, 0.0F, 1.0F),
-    };
-    Hsl hsl = rgb_to_hsl(controls.perceptual
-        ? Rgb{
-              negaflow::color::linear_to_srgb_encoded(bounded_source.red),
-              negaflow::color::linear_to_srgb_encoded(bounded_source.green),
-              negaflow::color::linear_to_srgb_encoded(bounded_source.blue),
-          }
-        : bounded_source);
+struct PrimaryShift final {
+    float hue;
+    float saturation;
+};
 
+// 세 원색(0/120/240°) 슬라이더를 한 색조에서 섞은 값입니다.
+[[nodiscard]] PrimaryShift primary_shift(
+    const float hue,
+    const PreparedControls& controls) noexcept {
     float weight_sum = 0.0F;
-    float hue_shift = 0.0F;
-    float saturation_factor = 0.0F;
+    PrimaryShift shift{0.0F, 0.0F};
     for (std::size_t index = 0U; index < primary_centers.size(); ++index) {
-        float distance = std::abs(hsl.hue - primary_centers[index]);
+        float distance = std::abs(hue - primary_centers[index]);
         distance = std::min(distance, 1.0F - distance);
         const float weight = std::max(0.0F, 1.0F - (distance / band_width));
         weight_sum += weight;
-        hue_shift += weight * controls.hue[index];
-        saturation_factor += weight * controls.saturation[index];
+        shift.hue += weight * controls.hue[index];
+        shift.saturation += weight * controls.saturation[index];
     }
     if (weight_sum > identity_epsilon) {
-        hue_shift /= weight_sum;
-        saturation_factor /= weight_sum;
+        shift.hue /= weight_sum;
+        shift.saturation /= weight_sum;
     }
+    return shift;
+}
 
+// 필름 룩 프리셋의 캘리브레이션입니다(macOS `calibrationPrimaries`). 프리셋은 감마로 바꾼 값을
+// 넘깁니다.
+[[nodiscard]] Rgb apply_preset_pixel(
+    const Rgb source,
+    const PreparedControls& controls) noexcept {
+    Hsl hsl = rgb_to_hsl(unit(source));
+    const PrimaryShift shift = primary_shift(hsl.hue, controls);
     const float gate = smoothstep(gate_low, gate_high, hsl.saturation);
-    const float shifted_hue =
-        hsl.hue + (hue_shift * hue_shift_scale * gate) + 1.0F;
-    hsl.hue = shifted_hue - std::floor(shifted_hue);
+    hsl.hue = wrap_hue(hsl.hue + (shift.hue * hue_shift_scale * gate));
     hsl.saturation = std::clamp(
-        hsl.saturation * (1.0F + (saturation_factor * gate)),
+        hsl.saturation * (1.0F + (shift.saturation * gate)),
         0.0F,
         1.0F);
+    return unit(hsl_to_rgb(hsl));
+}
 
-    const Rgb result = hsl_to_rgb(hsl);
-    const Rgb bounded{
-        std::clamp(result.red, 0.0F, 1.0F),
-        std::clamp(result.green, 0.0F, 1.0F),
-        std::clamp(result.blue, 0.0F, 1.0F),
-    };
-    if (!controls.perceptual) {
-        return bounded;
+// 사용자 슬라이더입니다(macOS `calibrationPerceptual`). 색조와 채도의 식은 컬러 믹서와 같고 밴드만
+// 넓습니다.
+[[nodiscard]] Rgb apply_slider_pixel(
+    const Rgb source,
+    const PreparedControls& controls) noexcept {
+    const Rgb bounded = unit(source);
+    const Rgb encoded = encode(bounded);
+    const float gate = hue_confidence(encoded);
+    if (gate <= 0.0F) {
+        return source;
     }
-    // [0,1] 밖 몫은 보정 뒤 다시 더합니다.
-    return {
-        negaflow::color::srgb_encoded_to_linear(bounded.red) + (source.red - bounded_source.red),
-        negaflow::color::srgb_encoded_to_linear(bounded.green) + (source.green - bounded_source.green),
-        negaflow::color::srgb_encoded_to_linear(bounded.blue) + (source.blue - bounded_source.blue),
-    };
+    const Hsl hsl = rgb_to_hsl(encoded);
+    PrimaryShift shift = primary_shift(hsl.hue, controls);
+    shift.hue *= gate;
+    shift.saturation *= gate;
+    Rgb result = bounded;
+    if (std::abs(shift.hue) > control_epsilon) {
+        result = rotate_hue_keeping_lightness(
+            result,
+            decode(hsl_to_rgb({
+                wrap_hue(hsl.hue + shift.hue * hue_shift_scale),
+                hsl.saturation,
+                hsl.lightness,
+            })));
+    }
+    if (std::abs(shift.saturation) > control_epsilon) {
+        result = scale_chroma(result, 1.0F + shift.saturation);
+    }
+    return restore_outside(result, source, bounded);
 }
 
 }  // namespace
@@ -263,9 +192,9 @@ negaflow::core::KernelStatus apply_primary_calibration(
         input,
         output,
         [&controls](const negaflow::core::Rgba32F source) noexcept {
-            const Rgb result = apply_primary_calibration_pixel(
-                {source.red, source.green, source.blue},
-                controls);
+            const Rgb color{source.red, source.green, source.blue};
+            const Rgb result = controls.perceptual ? apply_slider_pixel(color, controls)
+                                                   : apply_preset_pixel(color, controls);
             return negaflow::core::Rgba32F{
                 result.red,
                 result.green,

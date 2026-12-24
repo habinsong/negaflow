@@ -25,7 +25,7 @@ Chroma Engine inverts and develops film. The code sits in the `Chromabase` modul
 
 ## Order of steps
 
-The working image is processed in a floating point linear color space: 16-bit half float in Core Image on macOS, 32-bit float in the Windows engine. Both keep values below 0 and above 1. Color Mixer, Color Grading, Calibration and Point Curves operate in perceptual sRGB encoding on `[0, 1]` while preserving out-of-range (`< 0` or `> 1`) values. Before final screen or file encoding, `DisplayGamutMap` maps out-of-gamut colors into the target export color space's linear primaries without shifting hue.
+The working image is processed in a floating point linear color space: 16-bit half float in Core Image on macOS, 32-bit float in the Windows engine. Both keep values below 0 and above 1. Color Mixer, Color Grading, Calibration and Point Curves read tone and hue from sRGB-encoded values on `[0, 1]` while preserving out-of-range (`< 0` or `> 1`) values. Before final screen or file encoding, `DisplayGamutMap` maps out-of-gamut colors into the target export color space's linear primaries without shifting hue.
 
 1. Read the file and fix the orientation.
 2. Linear input (camera RGB for RAW).
@@ -72,7 +72,7 @@ It finds the brightness distribution on a downscaled analysis image, groups conn
 
 | Mode | Behavior |
 |---|---|
-| `Manual` | Uses the RGB you entered as Dmin. A successful eyedropper pick lands here too. |
+| `Manual` | Uses the RGB you entered as Dmin. A successful eyedropper pick lands here too. Switching from `Auto` with no value entered yet starts from the measured base multiplied by Base Scale, so the picture does not change. |
 | `Film` | Uses the measured `Dmin` when available and falls back to the stock's `Dmin` only on failure. Supplies the stock's relative density-range factor (`relativeRangeFactor`), and applies any non-neutral light-source gain to the resolved `Dmin` on color negatives (both measured and fallback). |
 | `Auto` | Uses spatial analysis, and falls back to the edge-based method on failure. |
 
@@ -190,7 +190,7 @@ This stage applies only to `Digital Color` and `Digital B&W` sources. Film scans
 
 No combination of the basic tone sliders or the parametric curve reverses tones. Basic tone applies contrast and density, then highlights and shadows, and finally whites and blacks in that order; each step runs on the result of the step before and is monotone on its own. The four parametric curve sliders each move one knot placed at the 10, 35, 65 and 90% points of the photo's luminance, and a monotone cubic joins the knots. The knots sit at least 0.10 sRGB from each other and from black and white, so a slider pushed to its end moves its knot by at least 0.045 sRGB on any photo.
 
-Color Mixer, Color Grading, Calibration and Point Curves work in perceptual sRGB encoding on `[0, 1]` while preserving values below 0 or above 1. Before output encoding, `DisplayGamutMap` brings out-of-gamut colors into the target export color space's linear primaries without shifting hue.
+Color Mixer, Color Grading, Calibration and Point Curves read tone and hue from sRGB-encoded values on `[0, 1]` while preserving values below 0 or above 1. The Hue sliders in Color Mixer and Calibration turn the color in Oklab and keep its lightness and chroma; a color the working range cannot hold at the new hue is pulled toward gray. The Saturation sliders and Vibrance keep luminance, and at -1.00 Saturation leaves a gray of the same luminance. Color Grading tints without changing luminance, so pure black and pure white take no color until their Luminance slider moves them. Before output encoding, `DisplayGamutMap` brings out-of-gamut colors into the target export color space's linear primaries without shifting hue.
 
 These values are stored as a step-by-step edit history. GrainMend and ordinary local adjustment differ in purpose and in how they are stored.
 

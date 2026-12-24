@@ -229,12 +229,7 @@ enum ExportDevelopedFrameRenderer {
               currentLongEdge > longEdge * 1.05,
               extent.width > 0,
               extent.height > 0 else { return image }
-        let scale = longEdge / currentLongEdge
-        return image
-            .applyingFilter("CILanczosScaleTransform", parameters: [
-                kCIInputScaleKey: scale,
-                kCIInputAspectRatioKey: 1,
-            ])
+        return ImageDownscale.lanczos(image, longEdge: longEdge)
     }
 
     static func verifySourceIdentity(

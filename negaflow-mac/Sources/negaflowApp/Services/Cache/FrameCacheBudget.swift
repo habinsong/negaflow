@@ -12,26 +12,22 @@ enum FrameCacheBudget {
     static let cleanedRawMegabytesPerFrame = 190.0
     static let developedMegabytesPerFrame = 170.0
 
-    /// 자동 예산 비율은 설치 메모리에 따라 완만하게 오른다. 메모리가 작을수록 OS·다른 앱·현상
-    /// 파이프라인의 일시 버퍼가 차지하는 비중이 커서, 같은 비율이라도 실제 여유가 훨씬 적다.
-    /// 16GB에서 25%, 16GB 늘 때마다 2.5%p 올라 96GB 이상에서 35%로 멈춘다.
-    static let automaticMinimumFraction = 0.25
-    static let automaticMaximumFraction = 0.35
-    private static let automaticFractionReferenceGigabytes = 16.0
-    private static let automaticFractionStepGigabytes = 16.0
-    private static let automaticFractionStep = 0.025
+    /// 앱 전체의 자동 상한이 설치 메모리에서 차지하는 비율. 맥은 GPU 버퍼도 같은 메모리에 들어가고,
+    /// 현상 한 번의 작업 버퍼(최대 약 2.5GB)까지 이 안에 들어야 한다. 25%(16GB 에서 4GB)로는 그 몫을
+    /// 빼고 나면 사진 캐시가 거의 남지 않는다.
+    static let automaticMemoryFraction = 0.35
     /// 수동 모드에서 허용하는 상한 비율.
     static let manualMemoryFraction = 0.70
 
-    /// 이 머신에 적용되는 자동 예산 비율.
-    static func automaticMemoryFraction(physicalMemoryBytes: UInt64) -> Double {
-        let gigabytes = Double(physicalMemoryBytes) / (1_024 * 1_024 * 1_024)
-        let steps = (gigabytes - automaticFractionReferenceGigabytes) / automaticFractionStepGigabytes
-        return min(
-            automaticMaximumFraction,
-            max(automaticMinimumFraction, automaticMinimumFraction + steps * automaticFractionStep)
-        )
+    /// 아직 재지 못했을 때 비워 둘 캐시 아닌 몫. 41장 실측(24GB 기계, 2026-12-23)에서 앱 자체가 약 1.2GB,
+    /// 작업 버퍼가 TIFF·JPEG 는 1.3GB, 카메라 RAW 는 2.5GB 까지 갔다.
+    static func expectedOverheadBytes(decodesCameraRAW: Bool) -> Int {
+        (decodesCameraRAW ? 3_700 : 2_500) << 20
     }
+
+    /// 미리 알 수 없는 증가분으로 비워 두는 몫. 작업 버퍼를 잰 최댓값만 비우면 그보다 조금 큰 사진에서
+    /// 최대 242MB 넘었다(653장 중 3장). 윈도우 판 `unannounced_growth_bytes` 와 같다.
+    static let unannouncedGrowthBytes = 256 << 20
 
     /// 어떤 설정에서도 내려가지 않는 최소 한도.
     static let minimumCleanedRaw = 2
@@ -64,7 +60,7 @@ enum FrameCacheBudget {
         }
         return limits(
             forBudgetMegabytes: megabytes(physicalMemoryBytes)
-                * automaticMemoryFraction(physicalMemoryBytes: physicalMemoryBytes)
+                * automaticMemoryFraction
         )
     }
 
@@ -93,6 +89,34 @@ enum FrameCacheBudget {
     static func estimatedResidentMegabytes(_ limits: FrameCacheLimits) -> Double {
         Double(limits.cleanedRaw) * cleanedRawMegabytesPerFrame
             + Double(limits.developed) * developedMegabytesPerFrame
+    }
+
+    /// 장수 한도를 두 캐시가 실제로 쓸 수 있는 바이트로 옮긴다.
+    ///
+    /// 자동 한도는 앱 전체의 상한이다. 캐시가 아닌 몫(`overheadBytes`)을 뺀 나머지를 캐시가 나눠 쓴다.
+    /// 수동 한도는 고른 장수가 곧 캐시의 크기다. 윈도우 판 `frame_cache_budget.cpp` 와 같은 식이고
+    /// 비율만 다르다(윈도우는 GPU 메모리 한도가 따로 있다).
+    static func byteLimits(
+        _ limits: FrameCacheLimits,
+        isAutomatic: Bool,
+        overheadBytes: Int,
+        physicalMemoryBytes: UInt64
+    ) -> FrameCacheByteLimits {
+        let bytesPerMegabyte = 1_024.0 * 1_024.0
+        guard isAutomatic, physicalMemoryBytes > conservativeMemoryCeilingBytes else {
+            return FrameCacheByteLimits(
+                cleanedRaw: Int(Double(limits.cleanedRaw) * cleanedRawMegabytesPerFrame * bytesPerMegabyte),
+                developed: Int(Double(limits.developed) * developedMegabytesPerFrame * bytesPerMegabyte)
+            )
+        }
+        let floor = estimatedResidentMegabytes(
+            FrameCacheLimits(cleanedRaw: minimumCleanedRaw, developed: minimumDeveloped)
+        )
+        let ceiling = megabytes(physicalMemoryBytes) * automaticMemoryFraction
+        let outsideCaches = Double(overheadBytes + unannouncedGrowthBytes) / bytesPerMegabyte
+        let budget = max(floor, ceiling - outsideCaches) * bytesPerMegabyte
+        let cleanedRaw = budget * cleanedRawMegabytesPerFrame / unitMegabytes
+        return FrameCacheByteLimits(cleanedRaw: Int(cleanedRaw), developed: Int(budget - cleanedRaw))
     }
 
     /// 설치 메모리 대비 비율(0~1).

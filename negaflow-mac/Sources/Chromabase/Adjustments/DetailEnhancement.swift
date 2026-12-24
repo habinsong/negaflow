@@ -12,6 +12,11 @@ import CoreImage
 public enum DetailEnhancement {
     static let referenceLongSide = 6_000.0
 
+    /// 필름 룩의 선예도 반경. 화소에 고정하면 축소한 화면에서 파일보다 굵게 선다.
+    static func acutanceRadius(_ radius: Double, extent: CGRect) -> Double {
+        max(0.5, radius * max(extent.width, extent.height) / referenceLongSide)
+    }
+
     /// 선명도 가우시안 반경(px). 기준 해상도에서 0.7~1.2px, 아무리 작아도 0.5px.
     static func sharpenRadius(sharpness: Double, extent: CGRect) -> Double {
         max(0.5, (0.7 + 0.5 * sharpness) * max(extent.width, extent.height) / referenceLongSide)

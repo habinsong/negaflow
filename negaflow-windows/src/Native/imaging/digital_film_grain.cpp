@@ -1,6 +1,7 @@
 #include "negaflow/imaging/digital_film_grain.h"
 
 #include "negaflow/core/parallel_rows.h"
+#include "negaflow/imaging/grain_field.h"
 #include "negaflow/imaging/kernel_accelerator.h"
 
 #include <algorithm>
@@ -23,51 +24,6 @@ void discard_pixels(WorkingImage& image) noexcept {
     return {
         image.pixels.data(), image.pixels.size(), image.width, image.height,
         image.stride_pixels};
-}
-
-[[nodiscard]] std::uint32_t coordinate_hash(
-    const std::uint32_t x,
-    const std::uint32_t y,
-    const std::uint32_t channel) noexcept {
-    std::uint32_t value = x * 0x9e3779b9U ^ y * 0x85ebca6bU ^
-                          channel * 0xc2b2ae35U ^ 0x27d4eb2fU;
-    value ^= value >> 16U;
-    value *= 0x7feb352dU;
-    value ^= value >> 15U;
-    value *= 0x846ca68bU;
-    value ^= value >> 16U;
-    return value;
-}
-
-[[nodiscard]] float unit_noise(
-    const std::uint32_t x,
-    const std::uint32_t y,
-    const std::uint32_t channel) noexcept {
-    return static_cast<float>(coordinate_hash(x, y, channel) >> 8U) /
-           static_cast<float>(0x00ffffffU);
-}
-
-[[nodiscard]] float scaled_noise(
-    const std::uint32_t x,
-    const std::uint32_t y,
-    const std::uint32_t channel,
-    const double size) noexcept {
-    if (size <= 1.01) {
-        return unit_noise(x, y, channel);
-    }
-    const double source_x = (static_cast<double>(x) + 0.5) / size;
-    const double source_y = (static_cast<double>(y) + 0.5) / size;
-    const auto x0 = static_cast<std::uint32_t>(std::floor(source_x));
-    const auto y0 = static_cast<std::uint32_t>(std::floor(source_y));
-    const float tx = static_cast<float>(source_x - x0);
-    const float ty = static_cast<float>(source_y - y0);
-    const float n00 = unit_noise(x0, y0, channel);
-    const float n10 = unit_noise(x0 + 1U, y0, channel);
-    const float n01 = unit_noise(x0, y0 + 1U, channel);
-    const float n11 = unit_noise(x0 + 1U, y0 + 1U, channel);
-    const float top = n00 + (n10 - n00) * tx;
-    const float bottom = n01 + (n11 - n01) * tx;
-    return top + (bottom - top) * ty;
 }
 
 [[nodiscard]] float apply_channel(
@@ -164,21 +120,25 @@ DigitalFilmGrainResult apply_digital_film_grain_material(
             }
         }
     }
-    // 알갱이는 **좌표 해시**라 이웃을 보지 않습니다. 행끼리 독립이므로 코어로 나눠도
-    // 값이 그대로입니다. 화소마다 잡음 셋과 밀도 응답(`log10`·`sqrt`·`exp`·`pow`)이
-    // 도므로, 넘기는 몫도 그만큼 세어 문턱을 넘깁니다(`parallel_rows.h`).
+    // 알갱이는 **좌표 해시**라 행끼리 독립이고, 코어로 나눠도 값이 그대로입니다. 화소마다 잡음 셋과
+    // 밀도 응답(`log10`·`sqrt`·`exp`·`pow`)이 도므로, 넘기는 몫도 그만큼 세어 문턱을 넘깁니다
+    // (`parallel_rows.h`).
+    const float cell = grain_cell_pixels(
+        static_cast<float>(profile.size), result.image.width, result.image.height);
     negaflow::core::for_each_row_block(
         result.image.height,
         static_cast<std::uint64_t>(result.image.width) * result.image.height * 12U,
         [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
             for (std::uint32_t y = first_row; y < first_row + row_count; ++y) {
+                const GrainAxis vertical = grain_axis(y, cell);
                 for (std::uint32_t x = 0U; x < result.image.width; ++x) {
+                    const GrainAxis horizontal = grain_axis(x, cell);
                     auto& pixel = result.image.pixels[
                         static_cast<std::size_t>(y) * result.image.stride_pixels + x];
                     std::array<float, 3> noise{
-                        scaled_noise(x, y, 0U, profile.size) - 0.5F,
-                        scaled_noise(x, y, 1U, profile.size) - 0.5F,
-                        scaled_noise(x, y, 2U, profile.size) - 0.5F,
+                        grain_field(horizontal, vertical, cell, 0U),
+                        grain_field(horizontal, vertical, cell, 1U),
+                        grain_field(horizontal, vertical, cell, 2U),
                     };
                     const float luma = (noise[0] + noise[1] + noise[2]) / 3.0F;
                     for (float& value : noise) {

@@ -43,6 +43,7 @@ static_assert(sizeof(PresetConstants) == 32U, "two constant registers");
         gpu.shadow_offset[index] = setup.shadow_offset[index];
         gpu.midtone_offset[index] = setup.midtone_offset[index];
         gpu.highlight_offset[index] = setup.highlight_offset[index];
+        gpu.zone_luminance[index] = setup.zone_luminance[index];
     }
     gpu.pivot = setup.pivot;
     gpu.width = setup.width;

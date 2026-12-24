@@ -70,6 +70,9 @@ public sealed partial class DevelopBwToningSection : UserControl
                 ? Visibility.Collapsed
                 : Visibility.Visible;
             BwToningStrengthControl.Value = bwToning.ClampedStrength;
+            // 두 번 누르면 0° 가 아니라 고른 모드의 기본 색조로 돌아갑니다.
+            BwToningShadowHueControl.ResetValue = BwToningRecipe.DefaultShadowHue(bwToning.Mode);
+            BwToningHighlightHueControl.ResetValue = BwToningRecipe.DefaultHighlightHue(bwToning.Mode);
             BwToningShadowHueControl.Value = bwToning.ShadowHue;
             BwToningHighlightHueControl.Value = bwToning.HighlightHue;
         }

@@ -46,9 +46,19 @@ struct DefectOriginalSource: Equatable, @unchecked Sendable {
     }
 }
 
-/// 미리 풀어 둔 원본과 그때의 파일 식별값.
+/// 미리 풀어 둔 원본과 그때의 파일 식별값. 결함 기록도 읽혔으면 그 기록으로 계산한 패치를 함께 담는다.
 struct DefectOriginalDecode: @unchecked Sendable {
     let source: DefectOriginalSource
     let identity: DefectSourceIdentity
     let image: CGImage
+    var recipeSHA256: String?
+    var patches: [UUID: [DefectPatch]] = [:]
+
+    /// 읽은 기록의 레이어를 이 원본 위에 계산해 둔다.
+    mutating func preparePatches(for recipe: DefectRecipeRestoration) {
+        guard let snapshot = recipe.snapshot,
+              let stack = autoreleasepool(invoking: { DefectLayerStack(recipe.items, over: image) }) else { return }
+        recipeSHA256 = snapshot.identity.recipeSHA256
+        patches = stack.patches
+    }
 }

@@ -76,6 +76,14 @@ final class PrintPackageRendererTests: XCTestCase {
             in: rendered,
             isNear: [0, 255, 0]
         )
+        assertPixel(
+            at: CGPoint(
+                x: layout.items[0].destinationRectPoints.maxX - 2,
+                y: layout.items[0].destinationRectPoints.midY
+            ),
+            in: rendered,
+            isNear: [0, 255, 0]
+        )
     }
 
     func testRendererDrawsCaptionAndCropMarksWithoutChangingPageExtent() throws {

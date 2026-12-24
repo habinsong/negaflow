@@ -106,6 +106,10 @@ internal sealed class LibraryOrganizationService(LibraryDocumentState state)
         return created.Id;
     }
 
+    public bool RenameRoll(string rollId, string name) =>
+        LibraryCollectionSnapshot.NormalizeName(name) is { } normalized &&
+        ReplaceRoll(rollId, existing => existing with { Name = normalized });
+
     public bool SetRollRecord(string rollId, RollRecord? record) =>
         ReplaceRoll(rollId, existing => existing with
         {

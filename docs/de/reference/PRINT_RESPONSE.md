@@ -16,7 +16,7 @@ Szenenmessungen werden zwischengespeichert, während manuelle Regler bewegt werd
 
 ## Andere Ziele und RAW
 
-Ausdrückliche Scannerziele behalten die Szenenanalyse und das feste Primitiv `shoulder-print-response-v4`. Die Szenenanalyse hat keine allgemeine 1,8D-Grenze. Eine Filmvorgabe nutzt feste relative Faktoren und normalisiert nicht stillschweigend jedes Bild.
+Ausdrückliche Scannerziele behalten die Szenenanalyse und das feste Primitiv `shoulder-print-response-v4`. Die Szenenanalyse hat keine allgemeine 1,8D-Grenze. Auch mit einer Filmvorgabe wird der Bereich in jedem Bild gemessen und danach mit den relativen Kanalfaktoren des Films multipliziert.
 
 Beide Plattformen dekodieren Kamera-RAW von Negativen mit LibRaw `output_color=0`, linearer Übertragung und Kanalmultiplikatoren von 1. Anschließend laufen Filmbasismessung und Invertierung auf dem entmosaikten Kamera-RGB, und `rgb_cam` bildet das Positiv in lineares sRGB ab. Dabei sind Aufnahme-Weißabgleich, automatische Helligkeit und szenenabhängige Maximalanpassung abgeschaltet. Vorschau, Defekt-Caches und Export behalten diese aufgeschobene Matrix, während die Wiedergabe digitaler Fotos getrennt läuft und eine nicht unterstützte native Ausgabe fehlschlägt, statt stillschweigend ein matrixverarbeitetes Negativ zu nehmen. Dennoch ersetzt diese Reihenfolge keine gemessene Kalibrierung von Kamera, Licht und Film. Dagegen sind Raw-TIFF und Baked-Source-TIFF nicht invertierte Arbeits-RGB-Bilder, sodass ihre Farbmatrix an dieser Ausgabegrenze angewendet wird.
 

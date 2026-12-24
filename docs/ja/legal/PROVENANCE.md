@@ -16,6 +16,8 @@
 - [`mem-image-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/mem-image-parallel-rows.patch): `src/postprocessing/mem_image.cpp` で、出力ビットマップの行を並列にコピーします
 - [`raw-decoders-parallel.patch`](../../../negaflow-mac/scripts/libraw/raw-decoders-parallel.patch): `src/decoders/decoders_dcraw.cpp` で、通常のロスレス JPEG(CR2)と Nikon NEF のデータを並列のハフマンデコーダーに渡し、Sony ARW2 の行を並列にデコードします
 
+macOS には [`large-buffers-direct-map.patch`](../../../negaflow-mac/scripts/libraw/large-buffers-direct-map.patch) も当てます。`libraw/libraw_alloc.h` で、1 MB 以上のセンサーと画像のバッファを直接マップして解放します。解放済みの大きな `malloc` ブロックは、プロセスのメモリとして数えられ続けるためです。
+
 パッチを当てたビルドは、試験した RAW ファイルで、パッチなしの直列ビルドと同じ結果になります。
 
 macOS では、LLVM OpenMP(libomp 20.1.8、Apache License v2.0 with LLVM Exceptions)をライブラリに静的にリンクします。アプリには、ソースアーカイブ、パッチ、ビルドスクリプト、著作権とライセンスのファイルが `Contents/Resources/licenses/libraw/` に入っています。`native-preview-bridge.cpp`(Negaflow contributors、CDDL-1.0)には、ピクセル単位の3つのループを並列に動かす LibRaw のサブクラスと、デコーダーのパッチが呼ぶ並列ハフマンデコーダーがあります。LibRaw のソースは Apache のソースツリーに混ぜません。

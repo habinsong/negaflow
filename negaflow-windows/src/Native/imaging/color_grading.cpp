@@ -1,6 +1,7 @@
 #include "negaflow/imaging/color_grading.h"
 
-#include "negaflow/color/srgb_transfer.h"
+#include "perceptual_color.h"
+
 #include "negaflow/core/pointwise.h"
 
 #include <algorithm>
@@ -12,35 +13,15 @@
 namespace negaflow::imaging {
 namespace {
 
+using namespace perceptual_color;
+
 constexpr float identity_epsilon = 1.0e-4F;
-constexpr float red_luma = 0.2126F;
-constexpr float green_luma = 0.7152F;
-constexpr float blue_luma = 0.0722F;
 constexpr float tint_scale = 0.75F;
 constexpr float luminance_scale = 0.22F;
-
-struct Rgb final {
-    float red;
-    float green;
-    float blue;
-};
 
 struct PreparedRegion final {
     Rgb offset;
 };
-
-[[nodiscard]] float luma(const Rgb color) noexcept {
-    return (color.red * red_luma) + (color.green * green_luma) +
-           (color.blue * blue_luma);
-}
-
-[[nodiscard]] float smoothstep(
-    const float lower,
-    const float upper,
-    const float value) noexcept {
-    const float t = std::clamp((value - lower) / (upper - lower), 0.0F, 1.0F);
-    return t * t * (3.0F - (2.0F * t));
-}
 
 [[nodiscard]] Rgb hsv_tint(
     const float hue_degrees,
@@ -83,11 +64,13 @@ struct PreparedRegion final {
     };
 }
 
+// `luminance` 는 프리셋에서만 색과 합쳐집니다. 사용자 슬라이더는 광도를 따로 겁니다.
 [[nodiscard]] PreparedRegion prepare_region(
-    const ColorGradeRegion& region) noexcept {
+    const ColorGradeRegion& region,
+    const float luminance) noexcept {
     const Rgb tint = hsv_tint(region.hue_degrees, region.saturation);
     const float tint_luma = luma(tint);
-    const float luminance_offset = region.luminance * luminance_scale;
+    const float luminance_offset = luminance * luminance_scale;
     return {
         {
             ((tint.red - tint_luma) * tint_scale) + luminance_offset,
@@ -104,25 +87,15 @@ struct PreparedRegion final {
     return source + (weight * offset);
 }
 
-[[nodiscard]] Rgb apply_color_grading_pixel(
+// 필름 룩 프리셋의 그레이딩입니다(macOS `colorGrade`). 프리셋은 감마로 바꾼 값을 넘깁니다.
+[[nodiscard]] Rgb apply_preset_pixel(
     const Rgb source,
     const PreparedRegion& shadows,
     const PreparedRegion& midtones,
     const PreparedRegion& highlights,
     const float pivot,
-    const float width,
-    const bool perceptual) noexcept {
-    // 사용자 슬라이더는 영역 가중치와 색 더하기를 sRGB 인코딩 값에서 합니다(macOS
-    // `colorGrade`). 선형 휘도로 가르면 중간 회색이 Shadows 100%·Midtones 0% 로 잡힙니다.
-    // 프리셋(perceptual false)은 설계된 선형 동작 그대로입니다.
-    const Rgb encoded = perceptual
-        ? Rgb{
-              negaflow::color::linear_to_srgb_encoded(std::clamp(source.red, 0.0F, 1.0F)),
-              negaflow::color::linear_to_srgb_encoded(std::clamp(source.green, 0.0F, 1.0F)),
-              negaflow::color::linear_to_srgb_encoded(std::clamp(source.blue, 0.0F, 1.0F)),
-          }
-        : source;
-    const float source_luma = luma(encoded);
+    const float width) noexcept {
+    const float source_luma = luma(source);
     const float transition = smoothstep(
         pivot - width,
         pivot + width,
@@ -134,7 +107,7 @@ struct PreparedRegion final {
         0.0F,
         1.0F);
 
-    Rgb result = encoded;
+    Rgb result = source;
     result.red = apply_region_channel(
         result.red,
         shadow_weight,
@@ -173,23 +146,97 @@ struct PreparedRegion final {
         result.blue,
         highlight_weight,
         highlights.offset.blue);
-    const Rgb bounded{
-        std::clamp(result.red, 0.0F, 1.0F),
-        std::clamp(result.green, 0.0F, 1.0F),
-        std::clamp(result.blue, 0.0F, 1.0F),
+    return unit(result);
+}
+
+[[nodiscard]] float grade_bump(
+    const float tone,
+    const float pivot,
+    const float width) noexcept {
+    const float reach =
+        tone < pivot ? std::min(width, pivot) : std::min(width, 1.0F - pivot);
+    const float u = std::clamp((tone - pivot) / reach, -1.0F, 1.0F);
+    const float s = 1.5F * u - 0.5F * u * u * u;
+    return 1.0F - s * s;
+}
+
+// 사용자 슬라이더입니다(macOS `colorGradePerceptual`). 영역은 sRGB 인코딩 휘도로 가릅니다 — 선형
+// 휘도로 가르면 중간 회색이 Shadows 100% 입니다. 광도를 먼저 옮기고 그 위에 색을 입힙니다.
+//
+// 광도: 어두운 영역 → 중간 → 밝은 영역 순서로 앞 단계의 결과에 차례로 겁니다. 단계마다 기울기가
+// 0 보다 크므로 어떤 조합에서도 톤이 뒤집히지 않습니다. 영역 폭의 하한 0.36 과 중간 봉우리의 높이는
+// 그 조건에서 나옵니다(높이 × 1.552 / 폭 < 1). 어두운 영역을 내리는 쪽은 검정에, 밝은 영역을 올리는
+// 쪽은 흰색에 다가갈수록 줄어 끝에서 뭉개지지 않습니다.
+//
+// 색: 휘도를 바꾸지 않습니다. 회색 축에서 낼 수 있는 만큼으로 접으므로 검정과 흰색은 그대로입니다.
+[[nodiscard]] Rgb apply_slider_pixel(
+    const Rgb source,
+    const ColorGradingSetup& setup) noexcept {
+    const Rgb bounded = unit(source);
+    const Rgb encoded = encode(bounded);
+    const float y = luma(encoded);
+    const float pivot = setup.pivot;
+
+    const float tone_width = std::max(setup.width, 0.36F);
+    const float shadow_light = setup.zone_luminance[0];
+    const float midtone_light = setup.zone_luminance[1];
+    const float highlight_light = setup.zone_luminance[2];
+    float t = y;
+    t += luminance_scale * shadow_light *
+         (1.0F - smoothstep(pivot - tone_width, pivot + tone_width, t)) *
+         (shadow_light < 0.0F ? std::min(1.0F, t / 0.4F) : 1.0F);
+    t += std::min(luminance_scale, std::min(pivot, 1.0F - pivot) / 1.6F) * midtone_light *
+         grade_bump(t, pivot, tone_width);
+    t += luminance_scale * highlight_light *
+         smoothstep(pivot - tone_width, pivot + tone_width, t) *
+         (highlight_light > 0.0F ? std::min(1.0F, (1.0F - t) / 0.4F) : 1.0F);
+    t = std::clamp(t, 0.0F, 1.0F);
+    const bool lifted = t >= y;
+    const float ratio =
+        lifted ? (1.0F - t) / std::max(1.0F - y, 1.0e-6F) : t / std::max(y, 1.0e-6F);
+    const auto relight = [lifted, ratio](const float value) noexcept {
+        return lifted ? 1.0F - (1.0F - value) * ratio : value * ratio;
     };
-    if (!perceptual) {
-        return bounded;
-    }
-    // [0,1] 밖 몫은 보정 뒤 다시 더합니다(macOS `colorGrade`, `color_mixer.cpp` 와 같은 이유).
-    return {
-        negaflow::color::srgb_encoded_to_linear(bounded.red) +
-            (source.red - std::clamp(source.red, 0.0F, 1.0F)),
-        negaflow::color::srgb_encoded_to_linear(bounded.green) +
-            (source.green - std::clamp(source.green, 0.0F, 1.0F)),
-        negaflow::color::srgb_encoded_to_linear(bounded.blue) +
-            (source.blue - std::clamp(source.blue, 0.0F, 1.0F)),
+    const Rgb lit{relight(encoded.red), relight(encoded.green), relight(encoded.blue)};
+
+    const float bright = smoothstep(pivot - setup.width, pivot + setup.width, y);
+    const float dark = 1.0F - bright;
+    const float middle = 4.0F * bright * dark;
+    const auto tint_channel = [&](const int channel) noexcept {
+        return dark * setup.shadow_offset[channel] + middle * setup.midtone_offset[channel] +
+               bright * setup.highlight_offset[channel];
     };
+    const Rgb tint{tint_channel(0), tint_channel(1), tint_channel(2)};
+    const float room =
+        std::min(chroma_scale_headroom(t, tint.red, tint.green, tint.blue), 1.0e4F);
+    const float knee = bounded_chroma_knee_fraction * room;
+    const float rest = room - knee;
+    const float amount = knee >= 1.0F ? 1.0F
+        : rest > 1.0e-6F ? knee + rest * (1.0F - std::exp(-(1.0F - knee) / rest))
+                         : knee;
+    const Rgb chroma{
+        lit.red + tint.red * amount - t,
+        lit.green + tint.green * amount - t,
+        lit.blue + tint.blue * amount - t,
+    };
+    const float fold =
+        std::min(1.0F, chroma_scale_headroom(t, chroma.red, chroma.green, chroma.blue));
+    const Rgb tinted = decode(unit({
+        t + chroma.red * fold,
+        t + chroma.green * fold,
+        t + chroma.blue * fold,
+    }));
+    // 색을 입히기 전의 선형 휘도로 되돌립니다.
+    const float before = luma(decode(unit(lit)));
+    const float after = luma(tinted);
+    const bool brighter = after > before;
+    const float back = brighter ? before / std::max(after, 1.0e-9F)
+                                : (1.0F - before) / std::max(1.0F - after, 1.0e-9F);
+    const auto settle = [brighter, back](const float value) noexcept {
+        return brighter ? value * back : 1.0F - (1.0F - value) * back;
+    };
+    return restore_outside(
+        {settle(tinted.red), settle(tinted.green), settle(tinted.blue)}, source, bounded);
 }
 
 [[nodiscard]] negaflow::core::KernelStatus validate_parameters(
@@ -230,9 +277,12 @@ struct PreparedRegion final {
 
 ColorGradingSetup prepare_color_grading(
     const ColorGradingParameters& parameters) noexcept {
-    const PreparedRegion shadows = prepare_region(parameters.shadows);
-    const PreparedRegion midtones = prepare_region(parameters.midtones);
-    const PreparedRegion highlights = prepare_region(parameters.highlights);
+    const auto region = [&parameters](const ColorGradeRegion& zone) noexcept {
+        return prepare_region(zone, parameters.perceptual ? 0.0F : zone.luminance);
+    };
+    const PreparedRegion shadows = region(parameters.shadows);
+    const PreparedRegion midtones = region(parameters.midtones);
+    const PreparedRegion highlights = region(parameters.highlights);
     ColorGradingSetup setup{};
     setup.shadow_offset[0] = shadows.offset.red;
     setup.shadow_offset[1] = shadows.offset.green;
@@ -246,6 +296,11 @@ ColorGradingSetup prepare_color_grading(
     setup.pivot = std::clamp(0.5F + (parameters.balance * 0.30F), 0.15F, 0.85F);
     setup.width =
         (0.10F * (1.0F - parameters.blending)) + (0.50F * parameters.blending);
+    if (parameters.perceptual) {
+        setup.zone_luminance[0] = parameters.shadows.luminance;
+        setup.zone_luminance[1] = parameters.midtones.luminance;
+        setup.zone_luminance[2] = parameters.highlights.luminance;
+    }
     setup.perceptual = parameters.perceptual;
     return setup;
 }
@@ -295,22 +350,16 @@ negaflow::core::KernelStatus apply_color_grading(
         {setup.midtone_offset[0], setup.midtone_offset[1], setup.midtone_offset[2]}};
     const PreparedRegion highlights{
         {setup.highlight_offset[0], setup.highlight_offset[1], setup.highlight_offset[2]}};
-    const float pivot = setup.pivot;
-    const float width = setup.width;
-    const bool perceptual = setup.perceptual;
     return negaflow::core::transform_validated_pointwise(
         input,
         output,
-        [shadows, midtones, highlights, pivot, width, perceptual](
+        [shadows, midtones, highlights, setup](
             const negaflow::core::Rgba32F source) noexcept {
-            const Rgb result = apply_color_grading_pixel(
-                {source.red, source.green, source.blue},
-                shadows,
-                midtones,
-                highlights,
-                pivot,
-                width,
-                perceptual);
+            const Rgb color{source.red, source.green, source.blue};
+            const Rgb result = setup.perceptual
+                ? apply_slider_pixel(color, setup)
+                : apply_preset_pixel(
+                      color, shadows, midtones, highlights, setup.pivot, setup.width);
             return negaflow::core::Rgba32F{
                 result.red,
                 result.green,

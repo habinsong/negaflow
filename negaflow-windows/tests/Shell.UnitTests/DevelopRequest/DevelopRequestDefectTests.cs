@@ -58,7 +58,7 @@ internal static class DevelopRequestDefectTests
               defectRequest.Request.DefectRegions[0].RoiY == 34 &&
               defectRequest.Request.DefectRegions[0].MaskStrideBytes == 8 &&
               defectRequest.Request.DefectRegions[0].Strength == 0.6 &&
-              defectRequest.Request.DefectRegions[0].Mask.Span.SequenceEqual(defectMask) &&
+              defectRequest.Request.DefectRegions[0].Mask.ToArray().SequenceEqual(defectMask) &&
               defectRequest.Request.DefectEditOrder.SequenceEqual(
               [
                   new DevelopDefectRecipeEditRef(DevelopDefectEditKind.Region, 0),
@@ -145,13 +145,13 @@ internal static class DevelopRequestDefectTests
             orderedDefectRequest.Request.DefectInfrared[0].Clusters[0]
                 .CoreMaskStrideBytes == 4 &&
             orderedDefectRequest.Request.DefectInfrared[0].Clusters[0]
-                .CoreMask.Span[5] == 255 &&
+                .CoreMask.ToArray()[5] == 255 &&
             orderedDefectRequest.Request.DefectInfrared[0].Clusters[0]
-                .CoreMask.Span[6] == 128 &&
+                .CoreMask.ToArray()[6] == 128 &&
             orderedDefectRequest.Request.DefectInfrared[0].Clusters[0]
                 .AttenuationStrideBytes == 8 &&
             orderedDefectRequest.Request.DefectInfrared[0].Clusters[0]
-                .AttenuationR16?.Span[
+                .AttenuationR16?.ToArray()[
                 2 * 5 + 1] == 0x80 &&
             orderedDefectRequest.Request.DefectClones.Count == 1 &&
             orderedDefectRequest.Request.DefectClones[0].Strength == 0.7 &&

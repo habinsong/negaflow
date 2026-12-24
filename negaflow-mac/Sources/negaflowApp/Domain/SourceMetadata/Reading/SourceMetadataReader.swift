@@ -1,3 +1,4 @@
+import Chromabase
 import Foundation
 import ImageIO
 
@@ -37,6 +38,9 @@ enum SourceMetadataReader {
 
         var bounds = MetadataBounds()
         var snapshot = SourceMetadataSnapshot(fileSizeBytes: fileSize)
+        if ImageLoader.rawExtensions.contains(standardizedURL.pathExtension.lowercased()) {
+            AppleRAWSupport.prepare(for: standardizedURL)
+        }
         if let source = CGImageSourceCreateWithURL(standardizedURL as CFURL, nil) {
             let imageCount = CGImageSourceGetCount(source)
             if imageCount > 0 {

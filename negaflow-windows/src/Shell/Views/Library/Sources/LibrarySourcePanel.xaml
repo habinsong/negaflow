@@ -3,6 +3,7 @@
     x:Class="Negaflow.Shell.Views.Library.Sources.LibrarySourcePanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Negaflow.Shell.Views.Controls"
     xmlns:scanner="using:Negaflow.Shell.Views.Library.Scanner"
     xmlns:sources="using:Negaflow.Shell.Views.Library.Sources"
     xmlns:collections="using:Negaflow.Shell.Views.Library.Collections">
@@ -40,6 +41,7 @@
                     <FontIcon x:Name="CollectionsRailIcon" x:FieldModifier="internal" FontSize="15" Glyph="&#xE8FD;" />
                 </Button>
             </StackPanel>
+            <controls:AgentRailButton x:Name="AgentButton" x:FieldModifier="internal" Grid.Column="0" />
 
             <Border Grid.Column="1" Background="{ThemeResource NegaflowDividerBrush}" />
 

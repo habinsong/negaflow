@@ -112,7 +112,7 @@ void mixer_matches_cpu(const GpuDevice& device, const char* const label) {
             worst = std::max(worst, std::abs(cpu_pixels[index].blue - gpu_pixels[index].blue));
             worst = std::max(worst, std::abs(cpu_pixels[index].alpha - gpu_pixels[index].alpha));
         }
-        if (worst > tolerance) {
+        if (worst > slider_tolerance) {
             std::cerr << "FAIL: " << label << ' ' << scenario.name << " max delta " << worst
                       << '\n';
             ++failures;

@@ -116,7 +116,7 @@ final class PreviewInputPrecisionTests: XCTestCase {
             func inspectDepth() -> Int { sourceReads += 1; return 16 }
             let proxy = try XCTUnwrap(DevelopFrameRenderer.materializedPreviewRaw(image,
                 usesLinearSRGB: linear, sourceBitsPerComponent: inspectDepth(),
-                context: DevelopFrameRenderer.linearRawProxyContext))
+                context: DevelopFrameRenderer.rawProxyContext(usesLinearSRGB: true)))
             XCTAssertEqual(sourceReads, linear ? 0 : 1)
             XCTAssertEqual(proxy.image.bitsPerComponent, 16)
         }
@@ -131,9 +131,9 @@ final class PreviewInputPrecisionTests: XCTestCase {
             .cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
         let digital = try XCTUnwrap(DevelopFrameRenderer.materializedPreviewRaw(
             image, usesLinearSRGB: true, sourceBitsPerComponent: 16,
-            context: DevelopFrameRenderer.linearRawProxyContext, extendedRange: true))
+            context: DevelopFrameRenderer.rawProxyContext(usesLinearSRGB: true), extendedRange: true))
         var out = [Float](repeating: 0, count: 4)
-        DevelopFrameRenderer.linearRawProxyContext.render(
+        DevelopFrameRenderer.rawProxyContext(usesLinearSRGB: true).render(
             CIImage(cgImage: digital.image), toBitmap: &out, rowBytes: 16,
             bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: linear)
         XCTAssertEqual(out[0], 1.6, accuracy: 0.01)
@@ -141,7 +141,7 @@ final class PreviewInputPrecisionTests: XCTestCase {
 
         let film = try XCTUnwrap(DevelopFrameRenderer.materializedPreviewRaw(
             image, usesLinearSRGB: true, sourceBitsPerComponent: 16,
-            context: DevelopFrameRenderer.linearRawProxyContext))
+            context: DevelopFrameRenderer.rawProxyContext(usesLinearSRGB: true)))
         XCTAssertEqual(film.image.bitsPerComponent, 16)
         XCTAssertFalse(film.image.bitmapInfo.contains(.floatComponents))
     }
@@ -158,11 +158,11 @@ final class PreviewInputPrecisionTests: XCTestCase {
         XCTAssertTrue(DevelopFrameRenderer.isWideGamutSource(image))
         let proxy = try XCTUnwrap(DevelopFrameRenderer.materializedPreviewRaw(
             image, usesLinearSRGB: false, sourceBitsPerComponent: 8,
-            context: DevelopFrameRenderer.linearRawProxyContext,
+            context: DevelopFrameRenderer.rawProxyContext(usesLinearSRGB: true),
             extendedRange: true, wideGamutSource: true))
         let linear = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
         var out = [Float](repeating: 0, count: 4)
-        DevelopFrameRenderer.linearRawProxyContext.render(
+        DevelopFrameRenderer.rawProxyContext(usesLinearSRGB: true).render(
             CIImage(cgImage: proxy.image), toBitmap: &out, rowBytes: 16,
             bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: linear)
         XCTAssertLessThan(out[0], -0.05, "P3 초록의 sRGB 밖 몫(음수 R)이 프리뷰에서 잘렸다")
@@ -190,12 +190,12 @@ final class PreviewInputPrecisionTests: XCTestCase {
         ))
         let stored = try XCTUnwrap(DevelopFrameRenderer.materializedPreviewRaw(
             CIImage(cgImage: source), usesLinearSRGB: true, sourceBitsPerComponent: 8,
-            context: DevelopFrameRenderer.linearRawProxyContext
+            context: DevelopFrameRenderer.rawProxyContext(usesLinearSRGB: true)
         ))
         // 저장한 linear 값을 다시 sRGB 코드로 읽어 서로 다른 단계가 몇 개 남는지 센다.
         let back = CIImage(cgImage: stored.image, options: [.colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!])
         var out = [UInt8](repeating: 0, count: width * 4)
-        DevelopFrameRenderer.srgbRawProxyContext.render(
+        DevelopFrameRenderer.rawProxyContext(usesLinearSRGB: false).render(
             back, toBitmap: &out, rowBytes: width * 4,
             bounds: CGRect(x: 0, y: 0, width: width, height: 1),
             format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!

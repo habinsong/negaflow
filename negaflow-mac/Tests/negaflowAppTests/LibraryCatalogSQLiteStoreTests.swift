@@ -84,6 +84,22 @@ final class LibraryCatalogSQLiteStoreTests: XCTestCase {
         XCTAssertEqual(persisted, changed)
     }
 
+    /// 가상 사본은 원본 바로 뒤에 끼어든다. 뒤 사진의 자리가 밀려도 저장이 거부되면 안 된다.
+    func testSQLiteWriteAcceptsRowsInsertedAndReorderedInTheMiddle() throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("library.sqlite")
+        let frames = (1...4).map { LibraryFrameRecord(frame: makeFrame(index: $0)) }
+        for order in [[0, 1, 2], [0, 3, 1, 2], [2, 0, 3, 1], [2, 1]] {
+            let catalog = LibraryCatalog(frames: order.map { frames[$0] })
+            XCTAssertTrue(LibraryCatalogSQLiteStore.write(catalog, to: url), "\(order)")
+            guard case let .loaded(stored) = LibraryCatalogSQLiteStore.read(from: url) else {
+                return XCTFail("SQLite catalog should load")
+            }
+            XCTAssertEqual(stored.frames.map(\.id), catalog.frames.map(\.id))
+        }
+    }
+
     func testExternalSQLiteChangeInvalidatesIncrementalWriteCache() throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -3,7 +3,7 @@ import CoreImage
 import simd
 @testable import Chromabase
 
-/// Fixed stock calibration and light-source application; no per-frame range fitting.
+/// Stock-relative calibration and light-source application.
 final class NegativePresetExposureTests: XCTestCase {
     private let base = SIMD3<Double>(0.72, 0.55, 0.40)   // 오렌지 마스크 베이스
 
@@ -55,6 +55,31 @@ final class NegativePresetExposureTests: XCTestCase {
             let stats = NegativeInversion.presetStats(for: img, base: fb, preset: preset)
             for c in 0..<3 {
                 XCTAssertEqual(stats.dmaxNorm[c] / 1.55, preset.relativeRangeFactor[c], accuracy: 1e-9)
+            }
+        }
+    }
+
+    /// 스캐너 타깃은 필름을 골라도 자동처럼 장면 범위를 재고, 필름은 상대 계수만 곱한다.
+    /// 고정 범위를 쓰면 얇은 네거티브(~0.9D)가 1.55D 로 나뉘어 어둡게 뒤집힌다.
+    func testScannerTargetsMeasureTheSceneWithAFilmStock() throws {
+        let image = thinNegative()
+        let fb = FilmBase(rgb: base, source: .manual)
+        let stock = try XCTUnwrap(FilmStockDminRegistry.find("vision3-250d"))
+        let measured = try XCTUnwrap(NegativeInversion.sampleStats(image, base: fb))
+        for target in DevelopTarget.allCases where target.isScannerEmulation {
+            for filmType in [FilmType.colorNegative, .bwNegative] {
+                var params = DevelopParameters()
+                params.filmType = filmType
+                params.developTarget = target
+                var auto = DevelopSceneMeasurements(), film = DevelopSceneMeasurements()
+                _ = ChromabaseEngine().developScanner(image: image, base: fb, params: params, measurements: &auto)
+                params.baseEstimationMode = .preset
+                params.filmStockDminID = stock.id
+                _ = ChromabaseEngine().developScanner(image: image, base: fb, params: params, measurements: &film)
+                let a = try XCTUnwrap(auto.inversionStats), f = try XCTUnwrap(film.inversionStats)
+                let factor = filmType == .bwNegative ? SIMD3(repeating: 1) : stock.relativeRangeFactor
+                for c in 0..<3 { XCTAssertEqual(f.dmaxNorm[c], a.dmaxNorm[c] * factor[c], accuracy: 1e-9, "\(target) \(filmType)") }
+                if filmType == .colorNegative { XCTAssertEqual(a.dmaxNorm, measured.dmaxNorm, "\(target)") }
             }
         }
     }

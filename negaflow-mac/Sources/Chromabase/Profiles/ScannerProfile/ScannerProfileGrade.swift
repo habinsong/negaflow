@@ -96,9 +96,7 @@ public enum ScannerProfileGrade {
                 kCIInputContrastKey: parameters.contrastAmount,
             ])
         if parameters.vibrance > 1e-3 {
-            out = out.applyingFilter("CIVibrance", parameters: [
-                "inputAmount": parameters.vibrance,
-            ])
+            out = BoundedChromaScale.applyVibrance(to: out, amount: parameters.vibrance)
         }
         out = applyFilmTint(
             to: out,
@@ -109,7 +107,7 @@ public enum ScannerProfileGrade {
         out = applyToneSpline(to: out, parameters: parameters)
         if parameters.unsharp > 0 {
             out = out.applyingFilter("CIUnsharpMask", parameters: [
-                "inputRadius": 1.8,
+                "inputRadius": DetailEnhancement.acutanceRadius(1.8, extent: image.extent),
                 "inputIntensity": parameters.unsharp,
             ])
         }

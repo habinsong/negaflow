@@ -47,8 +47,9 @@ public final class ImagePreviewSession: @unchecked Sendable {
                 let before = try InputGammaFileObservation.read(url)
                 if ImageLoader.kind(of: url) == .rawDng {
                     guard gamma == .automatic else { throw InputGammaDecodeError.unsupportedSource }
-                    guard rendering != .cameraNativeNegative,
-                          let raw = CIRAWFilter(imageURL: url) else { return nil }
+                    guard rendering != .cameraNativeNegative else { return nil }
+                    AppleRAWSupport.prepare(for: url)
+                    guard let raw = CIRAWFilter(imageURL: url) else { return nil }
                     ImageLoader.configureRAW(raw, rendering: rendering)
                     // CIRAWFilter already owns the ImageIO source and its metadata.
                     // Opening another source just to read the dimensions repeats that work.
@@ -99,11 +100,7 @@ public final class ImagePreviewSession: @unchecked Sendable {
                 image = try gammaSource.image(gamma: gamma, maxDimension: maxDimension,
                     applyOrientation: applyOrientation)
             } else if let standard {
-                let scale = min(1, maxDimension / max(standard.extent.width, standard.extent.height))
-                let scaled = scale < 1 ? standard.applyingFilter("CILanczosScaleTransform",
-                    parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1]) : standard
-                image = scaled.cropped(to: CGRect(x: scaled.extent.minX, y: scaled.extent.minY,
-                    width: scaled.extent.width.rounded(.down), height: scaled.extent.height.rounded(.down)))
+                image = ImageDownscale.lanczos(standard, longEdge: maxDimension)
             } else { return nil }
             return ImageLoader.PreviewImage(image: image, sourcePixelSize: size, usesLinearSRGB: usesLinear)
         }

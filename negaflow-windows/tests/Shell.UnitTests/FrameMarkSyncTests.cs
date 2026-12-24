@@ -20,6 +20,7 @@ internal static class FrameMarkSyncTests
     {
         VerifyMarksRefreshInPlace();
         VerifyUnchangedFramesStaySilent();
+        VerifyDigitalProcessRenamesTheThumbnailLabel();
     }
 
     private static LibraryFrameSnapshot Numbered(string id, int rating, FramePickState pick) =>
@@ -83,5 +84,49 @@ internal static class FrameMarkSyncTests
             LibraryFrameListItems.Refresh(items, [Numbered("a", 2, FramePickState.Picked)]) == 1,
             "a fresh snapshot is taken");
         Check(ratingAnnounced == 0, "an unchanged rating is not announced");
+    }
+
+    /// <summary>
+    /// E-6 와 디지털 컬러는 필름 종류가 같습니다. 필름 종류만 견주면 프로세스를 바꿔도 썸네일
+    /// 아래 이름표가 옛 이름으로 남습니다.
+    /// </summary>
+    private static void VerifyDigitalProcessRenamesTheThumbnailLabel()
+    {
+        static LibraryFrameSnapshot With(DevelopmentProcess process)
+        {
+            DevelopRouteSelection route = DevelopRouteSelection.FromProcess(process);
+            LibraryFrameSnapshot frame = Frame(null) with { Id = "a" };
+            return frame with
+            {
+                Route = frame.Route with
+                {
+                    SourceSignalKind = route.SourceSignalKind,
+                    FilmType = route.FilmType,
+                },
+            };
+        }
+
+        (DevelopmentProcess Film, DevelopmentProcess Digital)[] pairs =
+        [
+            (DevelopmentProcess.E6, DevelopmentProcess.DigitalColor),
+            (DevelopmentProcess.BlackAndWhiteReversal, DevelopmentProcess.DigitalBlackAndWhite),
+        ];
+        foreach ((DevelopmentProcess film, DevelopmentProcess digital) in pairs)
+        {
+            IReadOnlyList<LibraryFrameListItem> items = LibraryFrameListItems.From([With(film)]);
+            Check(items[0].Process == film, "a film photo keeps its film process: " + film);
+            int announced = 0;
+            items[0].PropertyChanged += (_, args) =>
+            {
+                if (string.Equals(args.PropertyName, nameof(LibraryFrameListItem.Process), StringComparison.Ordinal))
+                {
+                    ++announced;
+                }
+            };
+            _ = LibraryFrameListItems.Refresh(items, [With(digital)]);
+            Check(
+                announced == 1 && items[0].Process == digital,
+                "switching to a digital process renames the thumbnail label: " + digital);
+        }
     }
 }

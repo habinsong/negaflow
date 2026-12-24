@@ -118,6 +118,10 @@ NF_API nf_status_t NF_CALL nf_sync_display_cache_v1(
     uint64_t resident_bytes,
     uint64_t* budget_bytes);
 
+/* 셸이 큰 관리 버퍼(표시본·결함 마스크)를 잡기 직전에 부릅니다. 이 할당이 자동 상한을 넘기겠으면
+   엔진이 오래된 사진부터 내려놓습니다. 수동 한도에서는 아무 일도 하지 않습니다. */
+NF_API nf_status_t NF_CALL nf_make_room_v1(uint64_t bytes);
+
 NF_API nf_status_t NF_CALL nf_get_gpu_cache_info_v1(nf_gpu_cache_info_v1* output);
 
 #ifdef __cplusplus

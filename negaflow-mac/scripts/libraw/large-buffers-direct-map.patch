@@ -1,0 +1,180 @@
+--- a/libraw/libraw_alloc.h
++++ b/libraw/libraw_alloc.h
+@@ -1,3 +1,4 @@
++// Modifications by the Negaflow project (2026), distributed under CDDL-1.0.
+ /* -*- C++ -*-
+  * File: libraw_alloc.h
+  * Copyright 2008-2026 LibRaw LLC (info@libraw.org)
+@@ -22,10 +23,16 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include "libraw_const.h"
++#ifdef __APPLE__
++#include <sys/mman.h>
++#endif
+ 
+ #ifdef __cplusplus
+ 
+ #define LIBRAW_MSIZE 512
++/* Negaflow: sensor and image buffers of this size come straight from the kernel. macOS keeps
++   freed large malloc blocks mapped and charged to the process until the system runs short. */
++#define LIBRAW_DIRECT_MAP_BYTES (size_t(1) << 20)
+ 
+ class DllDef libraw_memmgr
+ {
+@@ -36,6 +43,9 @@
+     mems = (void **)::malloc(alloc_sz);
+ 	if(mems)
+ 		memset(mems, 0, alloc_sz);
++#ifdef __APPLE__
++    memset(mapped, 0, sizeof(mapped));
++#endif
+   }
+   ~libraw_memmgr()
+   {
+@@ -45,6 +55,10 @@
+   }
+   void *malloc(size_t sz)
+   {
++#ifdef __APPLE__
++    if (void *direct = map_direct(sz + extra_bytes))
++      return direct;
++#endif
+ #ifdef LIBRAW_USE_CALLOC_INSTEAD_OF_MALLOC
+     void *ptr = ::calloc(sz + extra_bytes, 1);
+ #else
+@@ -55,12 +69,29 @@
+   }
+   void *calloc(size_t n, size_t sz)
+   {
++#ifdef __APPLE__
++    size_t bytes;
++    if (!__builtin_mul_overflow(n, sz, &bytes) && bytes <= ~size_t(0) - extra_bytes)
++      if (void *direct = map_direct(bytes + extra_bytes))
++        return direct;
++#endif
+     void *ptr = ::calloc(n + (extra_bytes + sz - 1) / (sz ? sz : 1), sz);
+     mem_ptr(ptr);
+     return ptr;
+   }
+   void *realloc(void *ptr, size_t newsz)
+   {
++#ifdef __APPLE__
++    if (size_t old = mapped_size(ptr))
++    {
++      void *moved = malloc(newsz);
++      if (!moved)
++        return NULL;
++      memcpy(moved, ptr, old < newsz ? old : newsz);
++      free(ptr);
++      return moved;
++    }
++#endif
+     void *ret = ::realloc(ptr, newsz + extra_bytes);
+     forget_ptr(ptr);
+     mem_ptr(ret);
+@@ -68,7 +99,17 @@
+   }
+   void free(void *ptr)
+   {
++#ifdef __APPLE__
++    size_t direct = mapped_size(ptr);
+     forget_ptr(ptr);
++    if (direct)
++    {
++      ::munmap(ptr, direct);
++      return;
++    }
++#else
++    forget_ptr(ptr);
++#endif
+     ::free(ptr);
+   }
+   void cleanup(void)
+@@ -77,17 +118,52 @@
+     for (int i = 0; i < LIBRAW_MSIZE; i++)
+       if (mems[i])
+       {
++#ifdef __APPLE__
++        if (mapped[i])
++          ::munmap(mems[i], mapped[i]);
++        else
++#endif
+         ::free(mems[i]);
+         mems[i] = NULL;
++#ifdef __APPLE__
++        mapped[i] = 0;
++#endif
+       }
+   }
+ 
+ private:
+   void **mems;
+   unsigned extra_bytes;
+-  void mem_ptr(void *ptr)
++#ifdef __APPLE__
++  size_t mapped[LIBRAW_MSIZE]; /* bytes of a direct mapping at mems[i], 0 for a malloc block */
++  void *map_direct(size_t bytes)
+   {
++    if (!mems || bytes < LIBRAW_DIRECT_MAP_BYTES)
++      return NULL;
++    void *ptr = ::mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
++    if (ptr == MAP_FAILED)
++      return NULL;
++    mem_ptr(ptr, bytes);
++    return ptr;
++  }
++  size_t mapped_size(void *ptr)
++  {
++    size_t bytes = 0;
++    if (!mems || !ptr)
++      return 0;
++#if defined(LIBRAW_USE_OPENMP)
++#pragma omp critical
++#endif
++    for (int i = 0; i < LIBRAW_MSIZE; i++)
++      if (mems[i] == ptr)
++        bytes = mapped[i];
++    return bytes;
++  }
++#endif
++  void mem_ptr(void *ptr, size_t mapped_bytes = 0)
++  {
+ 	  if (!mems) return;
++      (void)mapped_bytes;
+ #if defined(LIBRAW_USE_OPENMP)
+       bool ok = false; /* do not return from critical section */
+ #endif
+@@ -102,6 +178,9 @@
+                   if (!mems[i])
+                   {
+                       mems[i] = ptr;
++#ifdef __APPLE__
++                      mapped[i] = mapped_bytes;
++#endif
+ #if defined(LIBRAW_USE_OPENMP)
+ 		      ok = true;
+ 		      break;
+@@ -123,7 +202,12 @@
+       if(!ok)
+       {
+           if (!mems[LIBRAW_MSIZE - 1])
++          {
+               mems[LIBRAW_MSIZE - 1] = ptr;
++#ifdef __APPLE__
++              mapped[LIBRAW_MSIZE - 1] = mapped_bytes;
++#endif
++          }
+           throw LIBRAW_EXCEPTION_MEMPOOL;
+       }
+ #endif
+@@ -140,6 +224,9 @@
+         if (mems[i] == ptr)
+         {
+           mems[i] = NULL;
++#ifdef __APPLE__
++          mapped[i] = 0;
++#endif
+           break;
+         }
+ #if defined(LIBRAW_USE_OPENMP)

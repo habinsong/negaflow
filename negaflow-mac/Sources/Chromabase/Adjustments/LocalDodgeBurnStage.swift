@@ -156,8 +156,10 @@ enum LocalDodgeBurnStage {
     }
 
     private static func ciImage(from context: CGContext, extent: CGRect) -> CIImage? {
+        // 마스크는 색이 아니라 가중치다. 회색 색 공간을 그대로 두면 감마 2.2 로 풀려, 원형·직선 마스크의
+        // 번짐 한가운데가 0.50 이 아니라 0.22 가 된다(2026-12-23 실측). 색 관리를 끈다.
         context.makeImage().map {
-            CIImage(cgImage: $0)
+            CIImage(cgImage: $0, options: [.colorSpace: NSNull()])
                 .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
                 .cropped(to: extent)
         }

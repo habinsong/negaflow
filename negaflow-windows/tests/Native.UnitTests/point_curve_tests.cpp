@@ -151,11 +151,10 @@ void test_sorting_endpoint_extension_and_single_point_composition() {
                 negaflow::core::KernelStatus::ok &&
             unsorted_luts.red == sorted_luts.red,
         "unordered persisted points are sorted deterministically");
-    // 채널 커브가 항등이므로 선형 보간 합성은 끝점 연장값(0.1·0.9)을 그대로 냅니다. 칸으로
-    // 반올림하던 앞 판은 6/63·57/63 이었습니다.
+    // 채널 커브가 항등이므로 선형 보간 합성은 끝점 연장값(0.1·0.9)을 그대로 냅니다.
     expect(nearly_equal(sorted_luts.red.front(), 0.1F) &&
                nearly_equal(sorted_luts.red.back(), 0.9F),
-           "missing endpoints extend values before the macOS 64-sample composition");
+           "missing endpoints extend values before the channel composition");
 
     negaflow::imaging::PointCurves one_point_channel = sorted;
     one_point_channel.red = negaflow::fixtures::make_point_curve(std::array{
@@ -171,6 +170,45 @@ void test_sorting_endpoint_extension_and_single_point_composition() {
                return nearly_equal(value, 0.7F);
            }),
            "single point follows the macOS constant-channel composition");
+}
+
+// 표의 칸 사이를 직선으로 잇는 오차와, 되돌아오는 커브가 제어점을 넘는 폭입니다.
+void test_steep_and_turning_curves() {
+    negaflow::imaging::PointCurves steep{};
+    steep.rgb = negaflow::fixtures::make_point_curve(std::array{
+        negaflow::imaging::CurvePoint{0.0, 0.0},
+        negaflow::imaging::CurvePoint{0.48, 0.40},
+        negaflow::imaging::CurvePoint{0.52, 0.60},
+        negaflow::imaging::CurvePoint{1.0, 1.0},
+    });
+    negaflow::imaging::PointCurveLuts luts{};
+    expect(negaflow::imaging::build_point_curve_luts(steep, luts) ==
+               negaflow::core::KernelStatus::ok,
+           "steep curve builds");
+    const auto at = [&luts](const double encoded) {
+        const double position = encoded * static_cast<double>(luts.red.size() - 1U);
+        const auto lower = static_cast<std::size_t>(position);
+        const std::size_t upper = std::min(lower + 1U, luts.red.size() - 1U);
+        const double fraction = position - static_cast<double>(lower);
+        return luts.red[lower] + ((luts.red[upper] - luts.red[lower]) * fraction);
+    };
+    constexpr double tenth_of_a_code = 0.1 / 255.0;
+    expect(std::abs(at(0.48) - 0.40) < tenth_of_a_code && std::abs(at(0.52) - 0.60) < tenth_of_a_code,
+           "a steep curve passes through its own points");
+
+    negaflow::imaging::PointCurves turning{};
+    turning.rgb = negaflow::fixtures::make_point_curve(std::array{
+        negaflow::imaging::CurvePoint{0.0, 0.0},
+        negaflow::imaging::CurvePoint{0.25, 0.45},
+        negaflow::imaging::CurvePoint{0.5, 0.35},
+        negaflow::imaging::CurvePoint{1.0, 1.0},
+    });
+    expect(negaflow::imaging::build_point_curve_luts(turning, luts) ==
+               negaflow::core::KernelStatus::ok,
+           "turning curve builds");
+    const float peak = *std::max_element(
+        luts.red.begin(), luts.red.begin() + static_cast<std::ptrdiff_t>(luts.red.size() / 2U));
+    expect(peak <= 0.45F + 1.0e-6F, "a curve that turns back does not overshoot its own point");
 }
 
 void test_parameter_and_view_failures() {
@@ -315,6 +353,7 @@ int main() {
     test_fixed_lut_and_pixel_fixture();
     test_identity_is_bit_exact_and_preserves_padding();
     test_sorting_endpoint_extension_and_single_point_composition();
+    test_steep_and_turning_curves();
     test_parameter_and_view_failures();
     test_pipeline_order_and_failure_publication();
 

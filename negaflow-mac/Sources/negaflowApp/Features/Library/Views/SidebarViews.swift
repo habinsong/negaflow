@@ -44,7 +44,7 @@ enum FrameStripPresentationMode: Equatable {
     func subtitle(for frame: ScanFrame, language: AppLanguage) -> String? {
         switch self {
         case .developed:
-            return frame.filmType.displayName(language: language)
+            return frame.filmTypeDisplayName(language: language)
         case .raw:
             return nil
         }

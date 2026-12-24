@@ -25,7 +25,7 @@ public sealed partial class DevelopWorkspaceView
     private bool TryHandleLocalAdjustment(PointerRoutedEventArgs args, LocalPointerPhase phase)
     {
         if (!LocalAdjustmentCard.CanvasInput.IsDrawing ||
-            !PreviewCanvas.TryMapPointer(args, out CropDisplayPoint mapped))
+            !TryMapLocalAdjustmentPointer(args, phase, out CropDisplayPoint mapped))
         {
             return false;
         }
@@ -44,6 +44,19 @@ public sealed partial class DevelopWorkspaceView
         }
         return handled;
     }
+
+    /// <summary>
+    /// 누르는 것은 사진 안에서만 받고, 끄는 동안과 뗄 때는 사진 밖도 가장자리로 붙입니다. macOS
+    /// 제스처 층이 사진 크기이고 <c>basePoint</c> 가 0...1 로 자르는 것과 같습니다.
+    /// </summary>
+    private bool TryMapLocalAdjustmentPointer(
+        PointerRoutedEventArgs args,
+        LocalPointerPhase phase,
+        out CropDisplayPoint point) =>
+        phase == LocalPointerPhase.Pressed
+            ? PreviewCanvas.TryMapPointer(args, out point)
+            : PreviewCanvas.TryMapPointerForCrop(
+                args, double.MaxValue / 4.0, out point, out _, out _, out _);
 
     /// <summary>
     /// macOS <c>toggleDrawing(_:)</c> 이 켤 때 하는 일 — 다른 캔버스 도구를 모두 내립니다.

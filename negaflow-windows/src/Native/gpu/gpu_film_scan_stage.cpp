@@ -1,9 +1,11 @@
 #include "negaflow/gpu/gpu_film_scan_stage.h"
 
 #include <algorithm>
+#include <iterator>
 #include <new>
 #include <vector>
 
+#include "negaflow/core/large_allocation.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_film_scan.h"
 #include "negaflow/gpu/gpu_neighborhood.h"
@@ -14,7 +16,12 @@ namespace {
 
 using negaflow::core::Rgba32F;
 
-// `film_scan_denoise_tile.cpp:32` `make_tile` 과 같은 셈입니다. 숫자는 공개 상수를 씁니다.
+// 숫자는 CPU 판과 같은 공개 상수를 씁니다. 읽는 창은 다릅니다 - CPU 는 사진 끝에서 창을 줄이지만
+// 여기서는 창을 사진 안쪽으로 밀어 **모든 타일을 같은 크기**로 둡니다. core 둘레의 여유(18 화소)가
+// 필터가 읽는 범위(가우시안 4 + 가이드 7 x 2)와 같아 core 의 값은 그대로입니다.
+//
+// 크기가 바뀔 때마다 텍스처 15장을 다시 만들면 D3D11 이 옛 것의 파괴를 제출까지 미뤄, 4.2 MP 한
+// 장에서 private 이 680 MB 늘었습니다(2026-12-23 실측).
 struct TileRect final {
     std::uint32_t source_x{0U};
     std::uint32_t source_y{0U};
@@ -35,15 +42,17 @@ struct TileRect final {
     const std::uint32_t apron = imaging::film_scan_denoise_tile_apron;
     const std::uint32_t core_width = std::min(side, image_width - core_x);
     const std::uint32_t core_height = std::min(side, image_height - core_y);
-    const std::uint32_t source_x = core_x > apron ? core_x - apron : 0U;
-    const std::uint32_t source_y = core_y > apron ? core_y - apron : 0U;
-    const std::uint32_t source_right = std::min(image_width, core_x + core_width + apron);
-    const std::uint32_t source_bottom = std::min(image_height, core_y + core_height + apron);
+    const std::uint32_t width = std::min(side + (2U * apron), image_width);
+    const std::uint32_t height = std::min(side + (2U * apron), image_height);
+    const std::uint32_t source_x =
+        std::min(core_x > apron ? core_x - apron : 0U, image_width - width);
+    const std::uint32_t source_y =
+        std::min(core_y > apron ? core_y - apron : 0U, image_height - height);
     return {
         source_x,
         source_y,
-        source_right - source_x,
-        source_bottom - source_y,
+        width,
+        height,
         core_x - source_x,
         core_y - source_y,
         core_width,
@@ -52,8 +61,8 @@ struct TileRect final {
 
 } // namespace
 
-// 커널 한 벌과 타일 크기의 중간 텍스처들입니다. 타일 크기는 이미지마다 최대 네 가지
-// (안쪽·오른쪽 끝·아래쪽 끝·모서리)뿐이라, 크기가 바뀔 때만 다시 만듭니다.
+// 커널 한 벌과 타일 크기의 중간 텍스처들입니다. 한 사진의 타일은 모두 같은 크기이고, 548 화소보다
+// 작은 사진이 아니면 사진이 바뀌어도 같습니다.
 struct GpuFilmScanDenoiseStage::State final {
     GpuGammaLift lift{};
     GpuGaussianBlur gaussian{};
@@ -86,34 +95,58 @@ struct GpuFilmScanDenoiseStage::State final {
         if (source.is_valid() && width == tile_width && height == tile_height) {
             return true;
         }
+        if (source.is_valid()) {
+            release_scratch();
+            (void)device.flush_released_resources();
+        }
         GpuWorkingImage* const singles[] = {
             &source, &lifted, &fine, &packed, &middle,
             &coarse, &median_three, &median_five, &destination};
+        core::make_room_for(
+            static_cast<std::uint64_t>(tile_width) * tile_height * sizeof(Rgba32F) *
+            (std::size(singles) + std::size(scratch)));
+        bool made = true;
         for (GpuWorkingImage* const image : singles) {
-            if (GpuWorkingImage::create(device, tile_width, tile_height, *image) !=
-                GpuImageStatus::ok) {
-                width = 0U;
-                height = 0U;
-                return false;
-            }
+            made = made && GpuWorkingImage::create(device, tile_width, tile_height, *image) ==
+                GpuImageStatus::ok;
         }
         for (GpuWorkingImage& image : scratch) {
-            if (GpuWorkingImage::create(device, tile_width, tile_height, image) !=
-                GpuImageStatus::ok) {
-                width = 0U;
-                height = 0U;
-                return false;
-            }
+            made = made && GpuWorkingImage::create(device, tile_width, tile_height, image) ==
+                GpuImageStatus::ok;
+        }
+        if (!made) {
+            release_scratch();
+            return false;
         }
         width = tile_width;
         height = tile_height;
         return true;
+    }
+
+    void release_scratch() const noexcept {
+        for (GpuWorkingImage* const image :
+             {&source, &lifted, &fine, &packed, &middle, &coarse, &median_three, &median_five,
+              &destination}) {
+            *image = GpuWorkingImage{};
+        }
+        for (GpuWorkingImage& image : scratch) {
+            image = GpuWorkingImage{};
+        }
+        std::vector<Rgba32F>{}.swap(host_tile);
+        width = 0U;
+        height = 0U;
     }
 };
 
 GpuFilmScanDenoiseStage::~GpuFilmScanDenoiseStage() {
     delete state_;
     state_ = nullptr;
+}
+
+void GpuFilmScanDenoiseStage::release_scratch() noexcept {
+    if (state_ != nullptr) {
+        state_->release_scratch();
+    }
 }
 
 GpuKernelStatus GpuFilmScanDenoiseStage::create(
@@ -304,9 +337,9 @@ GpuFilmScanDenoiseResult GpuFilmScanDenoiseStage::apply(
         const Rgba32F* const source_row =
             output.data() + (static_cast<std::size_t>(y) * image.width);
         for (std::uint32_t x = 0U; x < image.width; ++x) {
-            row[x].red = source_row[x].red;
-            row[x].green = source_row[x].green;
-            row[x].blue = source_row[x].blue;
+            row[x].red = imaging::film_scan_denoise_restored(row[x].red, source_row[x].red);
+            row[x].green = imaging::film_scan_denoise_restored(row[x].green, source_row[x].green);
+            row[x].blue = imaging::film_scan_denoise_restored(row[x].blue, source_row[x].blue);
         }
     }
 

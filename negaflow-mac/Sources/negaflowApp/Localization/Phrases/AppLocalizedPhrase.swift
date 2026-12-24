@@ -118,7 +118,6 @@ enum AppLocalizedPhrase: CaseIterable {
     case scanProgressScanningRGB
     case scanProgressScanningIR
     case scanProgressProcessingNegative
-    case scanProgressRenderingLook
     case scanProgressExporting
     case scanProgressComplete
     case scanProgressScannerBusy
@@ -409,9 +408,6 @@ enum AppLocalizedPhrase: CaseIterable {
     case softProofPaperAndBlack
     case softProofInvalidICC
     case printOutputProfileRequired
-    case developingFramesFormat
-    case generatingPreviewFormat
-    case generatingSettledPreviewFormat
     case defectLayers
     case disableLayer
     case enableLayer
@@ -563,6 +559,8 @@ enum AppLocalizedPhrase: CaseIterable {
     case filmTypeSlide
     case filmTypeBWNegative
     case filmTypeBWPositive
+    case filmTypeDigitalColor
+    case filmTypeDigitalBW
     case filmGroupCinema
     case filmGroupBWSlide
     case filmLookDigitalOnly
@@ -646,6 +644,8 @@ enum AppLocalizedPhrase: CaseIterable {
     case updateDownloadedFormat
     case updateDownloadFailed
     case transform
+    case bwToningSelenium
+    case bwToningSepia
     case transformModeOff
     case transformModeAuto
     case transformModeGuided

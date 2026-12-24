@@ -191,7 +191,7 @@ public final class ChromabaseEngine: @unchecked Sendable {
             measurements.cameraToWorking = NativeCameraRAW.matrix(in: input)
         }
         return developScanner(
-            image: Self.scannerPreviewProxy(input, maxDimension: maxDimension),
+            image: ImageDownscale.lanczos(input, longEdge: maxDimension),
             base: base,
             params: params,
             measurements: &measurements
@@ -210,7 +210,7 @@ public final class ChromabaseEngine: @unchecked Sendable {
         if measurements.cameraToWorking == nil {
             measurements.cameraToWorking = NativeCameraRAW.matrix(in: input)
         }
-        let proxy = Self.scannerPreviewProxy(input, maxDimension: maxDimension)
+        let proxy = ImageDownscale.lanczos(input, longEdge: maxDimension)
         let linear = CGColorSpace(name: CGColorSpace.linearSRGB)!
         if measurements.analysisRegion == nil {
             measurements.analysisRegion = AnalysisRegion(transform: params.imageTransform,
@@ -251,7 +251,7 @@ public final class ChromabaseEngine: @unchecked Sendable {
             measurements.cameraToWorking = NativeCameraRAW.matrix(in: input)
         }
         return developDebugFramesScanner(
-            image: Self.scannerPreviewProxy(input, maxDimension: maxDimension),
+            image: ImageDownscale.lanczos(input, longEdge: maxDimension),
             base: base,
             params: params,
             measurements: measurements
@@ -291,7 +291,7 @@ public final class ChromabaseEngine: @unchecked Sendable {
             )
         }
 
-        img = applyPostPipeline(to: img, params: params, extent: extent)
+        img = applyPostPipeline(to: img, params: params, extent: extent, region: measurements.analysisRegion)
         // PRINT는 완성된 MAIN 뒤의 출력 경계이며 working image에는 별도 룩을 넣지 않는다.
         return img
     }
@@ -326,12 +326,13 @@ public final class ChromabaseEngine: @unchecked Sendable {
             let fixed = NegativeLinearResponse.stats(base: fb, preset: preset, filmType: params.filmType)
             state.inversionStats = fixed
             img = NegativeLinearResponse.invert(img, stats: fixed, filmType: params.filmType)
+        } else if params.developTarget.isScannerEmulation || params.developTarget == .rescue {
+            img = NegativeInversion.applySceneRanged(to: img, base: fb, preset: preset, filmType: params.filmType,
+                                                     measurements: &state)
         } else if let preset {
             img = NegativeInversion.apply(
                 to: img, base: fb, preset: preset, filmType: params.filmType, measurements: &state
             )
-        } else if params.developTarget.isScannerEmulation || params.developTarget == .rescue {
-            img = NegativeInversion.applySceneRanged(to: img, base: fb, filmType: params.filmType, measurements: &state)
         } else {
             img = NegativeInversion.apply(to: img, base: fb, filmType: params.filmType)
         }
@@ -492,24 +493,6 @@ public final class ChromabaseEngine: @unchecked Sendable {
             rawRendering: .forDigitalSource(params.isDigitalSource, filmType: params.filmType),
             inputGamma: params.inputGamma
         )
-    }
-
-    private static func scannerPreviewProxy(_ input: CIImage, maxDimension: CGFloat) -> CIImage {
-        guard maxDimension > 0 else { return input }
-        let extent = input.extent.integral
-        let maxSide = max(extent.width, extent.height)
-        guard maxSide > maxDimension, extent.width > 0, extent.height > 0 else {
-            return input
-        }
-        let scale = maxDimension / maxSide
-        let scaledSize = CGSize(width: extent.width * scale, height: extent.height * scale)
-        let normalized = input.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-        return normalized
-            .applyingFilter("CILanczosScaleTransform", parameters: [
-                "inputScale": scale,
-                "inputAspectRatio": 1.0,
-            ])
-            .cropped(to: CGRect(origin: .zero, size: scaledSize))
     }
 }
 

@@ -73,7 +73,7 @@ Die Entwicklungseinstellungen haben sieben getrennt wählbare Gruppen.
 | Gruppe | Werte |
 |---|---|
 | Eingangsgamma | Deutung der Übertragungskennlinie der Quelle |
-| Basisskalierung | Skalierung der Filmbasis |
+| Basisfaktor | Faktor für die Filmbasis |
 | Basis | Filmart und Prozess, Ziel und Scannerprofil, Filmbasis und Kanalbereichskalibrierung sowie Auto-Abgleich, Auto-Tonwertkorrektur und neutraler Abgleich |
 | Tonwert | Belichtung und Kontrast, Dichte, Lichter und Tiefen sowie Weiß, Schwarz und Tonwertkurven |
 | Farbe | Temperatur und Tönung, Farbtiefe, Dynamik und Sättigung, Mixer und Grading sowie Kalibrierung, Schwarzweißtonung und Filmemulation |

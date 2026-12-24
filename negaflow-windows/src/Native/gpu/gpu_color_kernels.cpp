@@ -26,11 +26,13 @@ struct alignas(16) ColorGradeConstants final {
     float midtone_offset[3]{0.0F, 0.0F, 0.0F};
     float width{0.0F};
     float highlight_offset[3]{0.0F, 0.0F, 0.0F};
-    // 1 이면 sRGB 인코딩 영역(사용자 슬라이더), 0 이면 선형(필름 룩 프리셋)입니다. HLSL `Perceptual`.
+    // 1 이면 사용자 슬라이더, 0 이면 필름 룩 프리셋입니다. HLSL `Perceptual`.
     float perceptual{1.0F};
+    float zone_luminance[3]{0.0F, 0.0F, 0.0F};
+    float padding{0.0F};
 };
 
-static_assert(sizeof(ColorGradeConstants) == 64U, "four constant registers");
+static_assert(sizeof(ColorGradeConstants) == 80U, "five constant registers");
 
 [[nodiscard]] bool finite_offsets(const float (&offset)[3]) noexcept {
     return std::isfinite(offset[0]) && std::isfinite(offset[1]) && std::isfinite(offset[2]);
@@ -38,7 +40,8 @@ static_assert(sizeof(ColorGradeConstants) == 64U, "four constant registers");
 
 [[nodiscard]] bool finite_setup(const GpuColorGradeSetup& setup) noexcept {
     return finite_offsets(setup.shadow_offset) && finite_offsets(setup.midtone_offset) &&
-        finite_offsets(setup.highlight_offset) && std::isfinite(setup.pivot) &&
+        finite_offsets(setup.highlight_offset) && finite_offsets(setup.zone_luminance) &&
+        std::isfinite(setup.pivot) &&
         std::isfinite(setup.width);
 }
 
@@ -326,6 +329,7 @@ GpuKernelStatus GpuColorGrade::dispatch(
         payload.shadow_offset[index] = setup.shadow_offset[index];
         payload.midtone_offset[index] = setup.midtone_offset[index];
         payload.highlight_offset[index] = setup.highlight_offset[index];
+        payload.zone_luminance[index] = setup.zone_luminance[index];
     }
     payload.pivot = setup.pivot;
     payload.width = setup.width;

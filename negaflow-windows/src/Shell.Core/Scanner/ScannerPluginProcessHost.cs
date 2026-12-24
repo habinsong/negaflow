@@ -38,7 +38,7 @@ public sealed record ScannerPluginProcessLimits(
         // 찾는 중" 만 띄우고 사용자가 할 수 있는 일이 없게 만들었을 뿐입니다. 가장 느린 성공의
         // 서른 배를 주고, 그 안에 답이 없으면 물린 것으로 보고 사유를 진단에 남깁니다.
         // 마지막 값은 정상 취소를 청한 뒤 강제로 내리기까지의 유예입니다. 스캔은 플러그인이
-        // scanimage 에 주는 15 초보다 길어야 합니다.
+        // 자기 하위 도구에 주는 15 초보다 길어야 합니다.
         "detect" => new(
             TimeSpan.FromSeconds(15), 4 * 1024 * 1024, 512 * 1024, 256 * 1024, TimeSpan.FromSeconds(3)),
         "capabilities" => new(

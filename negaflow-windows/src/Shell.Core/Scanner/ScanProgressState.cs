@@ -47,7 +47,7 @@ public sealed class ScanProgressState
     /// <summary>이 컷의 진행률입니다.</summary>
     public double Fraction { get; private set; }
 
-    /// <summary>상태줄에 적을 말의 리소스 키입니다. 오류면 원문이 <see cref="ErrorMessage"/> 에 있습니다.</summary>
+    /// <summary>상태줄에 적을 말의 리소스 키입니다. 적을 말이 없으면 비어 있고, 오류면 원문이 <see cref="ErrorMessage"/> 에 있습니다.</summary>
     public string MessageKey { get; private set; } = "scanProgressIdle";
 
     /// <summary>플러그인이 보낸 오류 원문입니다. 없으면 빈 문자열입니다.</summary>
@@ -193,7 +193,9 @@ public sealed class ScanProgressState
     /// <summary>단계 이름의 리소스 키입니다.</summary>
     public static string PhaseKeyFor(ScanPhase phase) => "scanPhase" + phase.ToString();
 
-    private static string MessageKeyFor(ScanPhase phase) => "scanProgress" + phase.ToString();
+    // 미리보기를 만드는 단계는 상태줄에 적지 않습니다.
+    private static string MessageKeyFor(ScanPhase phase) =>
+        phase == ScanPhase.RenderingLook ? string.Empty : "scanProgress" + phase.ToString();
 
     /// <summary>플러그인이 보낸 단계 이름을 옮깁니다. 모르는 이름은 <see langword="null"/> 입니다.</summary>
     public static ScanPhase? Parse(string? phase) => phase switch

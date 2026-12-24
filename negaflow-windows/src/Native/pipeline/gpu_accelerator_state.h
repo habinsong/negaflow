@@ -80,8 +80,6 @@ struct GpuAccelerator::State final {
     // 사슬 밖에서 부르는 자리를 위해 그대로 둡니다.
     gpu::GpuFilmLookStage film_look{};
     bool film_look_ready{false};
-    // 크로스플랫폼 Vibrance 3D 룩업 테이블은 **한 벌만** 올립니다 — 두 커널이 나눠 씁니다.
-    gpu::GpuVibranceTable vibrance_table{};
     gpu::GpuMutedSceneVibrance muted_vibrance{};
     gpu::GpuColorModel color_model{};
     bool vibrance_ready{false};
@@ -115,6 +113,14 @@ struct GpuAccelerator::State final {
     // 24MP 에서 264 MB 텍스처를 호출마다 할당·해제하고, 실측으로 그 할당이
     // 다운로드 시간의 큰 몫이었습니다. 필름 룩 오케스트레이터도 이 묶음을 받습니다.
     gpu::GpuImagePool pool{};
+    // 작업 텍스처를 모두 놓습니다. 상주 화상이 없을 때만 부릅니다.
+    void release_textures() noexcept {
+        pool.clear();
+        tone.release_scratch();
+        local_contrast.release_scratch();
+        denoise.release_scratch();
+        mip_levels = {};
+    }
     gpu::GpuFiniteCheck finite{};
     // 타깃 그레이드 장면 기준값의 점 표본. 처음 쓸 때 만듭니다.
     gpu::GpuPointSampleGrid point_samples{};

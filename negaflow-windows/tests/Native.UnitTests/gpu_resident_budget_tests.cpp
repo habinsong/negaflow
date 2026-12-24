@@ -121,7 +121,7 @@ int main() {
     const std::uint64_t automatic =
         negaflow::gpu::GpuCacheBudget::effective_bytes(accelerator.device());
     expect(
-        automatic == 0U || negaflow::gpu::gpu_pool_resident_bytes() <= automatic,
+        automatic == 0U || negaflow::gpu::gpu_texture_resident_bytes() <= automatic,
         "the pool stays within the automatic GPU cache limit");
 
     // ② 반전용 두 장만. 풀은 RGBA32F 이므로 한 장이 width*height*16 바이트입니다.
@@ -130,7 +130,7 @@ int main() {
     std::vector<std::uint8_t> partial{};
     expect(render(source, partial), "a limit that fits only the inversion still renders");
     expect(
-        negaflow::gpu::gpu_pool_resident_bytes() <= two_images,
+        negaflow::gpu::gpu_texture_resident_bytes() <= two_images,
         "lowering the manual GPU cache limit shrinks the pool to it");
     const double partial_difference = mean_difference(gpu_chain, partial);
     expect(
@@ -142,7 +142,7 @@ int main() {
     std::vector<std::uint8_t> cpu_chain{};
     expect(render(source, cpu_chain), "a limit that fits nothing renders on the CPU");
     expect(
-        negaflow::gpu::gpu_pool_resident_bytes() <= 1U,
+        negaflow::gpu::gpu_texture_resident_bytes() <= 1U,
         "a near-zero manual limit leaves no pool texture resident");
     const double cpu_difference = mean_difference(gpu_chain, cpu_chain);
     expect(cpu_difference < 3.0, "the CPU chain matches the GPU chain within rounding");

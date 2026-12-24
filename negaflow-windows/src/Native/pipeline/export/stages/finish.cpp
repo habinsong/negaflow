@@ -55,8 +55,6 @@ std::optional<DevelopExportOutcome> apply_finish_stages(
     }
     // 프리뷰에서만, 그리고 **뒤에 아무 단계도 없을 때만** 기하 변환을 발행으로 미룹니다.
     // 샤픈이나 긴 변 캡이 걸려 있으면 순서가 달라져 다른 사진이 됩니다.
-    // 기울이기는 원근 뒤에 한 번 더 읽는 이중선형이라 `plan_image_transform_gather` 가 거부합니다.
-    // 원근만 있으면 미룹니다 — 예전에는 원근 하나로 상주 화상을 통째로 내려 CPU 로 와프·발행했습니다.
     negaflow::imaging::ImageTransformParameters preview_transform = request.image_transform;
     preview_transform.uncovered_fill = negaflow::imaging::UncoveredFill::white_without_coverage;
     const bool sharpen_identity =
@@ -228,7 +226,8 @@ std::optional<DevelopExportOutcome> apply_finish_stages(
     tracker.begin(DevelopExportStage::texture, cost_of(texture_cost, true));
     auto texture = negaflow::imaging::apply_texture_stage(
         std::move(local_dodge_burn.image),
-        texture_parameters);
+        texture_parameters,
+        invert.analysis_region);
     if (texture.status != negaflow::imaging::TextureStageStatus::ok) {
         if (texture.status ==
             negaflow::imaging::TextureStageStatus::kernel_failed) {

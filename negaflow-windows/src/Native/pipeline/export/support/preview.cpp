@@ -53,41 +53,6 @@ void preview_fit_size(
     }
 }
 
-namespace {
-
-// `deferred` 가 이미 정수 경계로 풀어 둔 자르기입니다. 정규화 사각형을 다시 풀면 식이
-// 두 벌이 되므로 그 경계를 그대로 씁니다. 실패하면 폭 0 을 돌려줍니다.
-[[nodiscard]] negaflow::imaging::WorkingImage crop_working_image(
-    const negaflow::imaging::WorkingImage& source,
-    const std::uint32_t left,
-    const std::uint32_t top,
-    const std::uint32_t width,
-    const std::uint32_t height) noexcept {
-    negaflow::imaging::WorkingImage output{};
-    if (width == 0U || height == 0U || left + width > source.width ||
-        top + height > source.height) {
-        return output;
-    }
-    try {
-        output.width = width;
-        output.height = height;
-        output.stride_pixels = width;
-        output.pixels.resize(static_cast<std::size_t>(width) * height);
-    } catch (...) {
-        return negaflow::imaging::WorkingImage{};
-    }
-    for (std::uint32_t y = 0U; y < height; ++y) {
-        const negaflow::core::Rgba32F* const row =
-            source.pixels.data() +
-            (static_cast<std::size_t>(y + top) * source.stride_pixels) + left;
-        std::copy_n(
-            row, width, output.pixels.data() + (static_cast<std::size_t>(y) * width));
-    }
-    return output;
-}
-
-} // namespace
-
 DevelopExportOutcome write_preview(
     const negaflow::imaging::WorkingImage& image,
     const PreviewTarget& target,
@@ -161,32 +126,13 @@ DevelopExportOutcome write_preview(
     // 나옵니다 — 안 걸면 자르기가 통째로 사라집니다. 드문 갈래이므로 사본 한 장을
     // 감수합니다.
     if (deferred != nullptr) {
-        negaflow::imaging::ImageTransformParameters parameters{};
-        parameters.rotation = deferred->rotation;
-        parameters.flip_horizontal = deferred->flip_horizontal;
-        parameters.flip_vertical = deferred->flip_vertical;
-        parameters.has_crop = false;
-        // 원근도 미뤘으면 같은 매핑으로 겁니다 — 자르기 자리는 원근 출력 위에서 잡혀 있습니다.
-        if (deferred->perspective) {
-            parameters.perspective = deferred->perspective_parameters;
-            parameters.uncovered_fill = deferred->uncovered_fill;
-        }
-        auto transformed = negaflow::imaging::apply_image_transform(image, parameters);
+        const auto transformed = negaflow::imaging::apply_image_transform_gather(image, *deferred);
         if (transformed.status != negaflow::imaging::ImageTransformStatus::ok) {
             return fail(
                 DevelopExportStage::output,
                 negaflow::imaging::image_transform_status_name(transformed.status));
         }
-        negaflow::imaging::WorkingImage cropped = crop_working_image(
-            transformed.image,
-            deferred->crop_left,
-            deferred->crop_top,
-            deferred->output_width,
-            deferred->output_height);
-        if (cropped.width == 0U) {
-            return fail(DevelopExportStage::output, "empty_preview_source");
-        }
-        return write_preview(cropped, target, outcome, nullptr);
+        return write_preview(transformed.image, target, outcome, nullptr);
     }
 
     // Converted straight from the working image rather than through a full-resolution

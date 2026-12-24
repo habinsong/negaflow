@@ -13,7 +13,8 @@ namespace Negaflow.Shell.Views.Develop.Inspector;
 /// 누를 때마다 꼭짓점을 찍었다가 세 개가 모이면 완료할 수 있습니다.
 /// </para>
 /// <para>
-/// 좌표는 캔버스가 이미 원본 기준 0...1 로 내주므로(<c>CropDisplayPoint</c>) 그대로 씁니다.
+/// 캔버스가 주는 좌표는 화면에 보이는 사진 기준입니다. 끄는 동안에는 그대로 들고 있다가 마스크를
+/// 만들 때(다각형은 꼭짓점을 찍을 때) <see cref="LocalAdjustmentPointMapper"/> 로 원본 기준이 됩니다.
 /// </para>
 /// </remarks>
 internal sealed class DevelopLocalAdjustmentCanvasInput
@@ -44,8 +45,12 @@ internal sealed class DevelopLocalAdjustmentCanvasInput
         if (view.Session.MaskKind == LocalDodgeBurnMaskKind.Polygon)
         {
             // macOS 는 다각형만 끌지 않고 누를 때마다 꼭짓점을 찍습니다.
-            view.Session.AddPolygonPoint(point);
-            view.NotifyPromptChanged();
+            if (view.Frame is { } frame &&
+                LocalAdjustmentPointMapper.ToSource(frame, point) is { } corner)
+            {
+                view.Session.AddPolygonPoint(corner);
+                view.NotifyPromptChanged();
+            }
             args.Handled = true;
             return true;
         }
@@ -85,7 +90,12 @@ internal sealed class DevelopLocalAdjustmentCanvasInput
             return false;
         }
         hasLastBrushPoint = false;
-        Commit(draft.End(view.Session.MaskKind, point), view.Session.MaskKind);
+        IReadOnlyList<LocalDodgeBurnPoint> points = draft.End(view.Session.MaskKind, point);
+        if (view.Frame is { } frame &&
+            LocalAdjustmentPointMapper.ToSource(frame, points) is { } mapped)
+        {
+            Commit(mapped, view.Session.MaskKind);
+        }
         args.Handled = true;
         return true;
     }

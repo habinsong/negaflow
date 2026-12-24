@@ -28,6 +28,7 @@ enum ChromabaseMetalKernels {
 
     static var allKernelSources: [MetalKernelSource] {
         toneKernelSources + filterKernelSources + digitalKernelSources + detailKernelSources + analysisKernelSources
+            + geometryKernelSources
     }
 
     static func colorKernel(named name: String) -> CIColorKernel? {

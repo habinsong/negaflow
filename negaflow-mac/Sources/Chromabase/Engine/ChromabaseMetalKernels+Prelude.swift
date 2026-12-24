@@ -7,6 +7,47 @@ extension ChromabaseMetalKernels {
     #include <CoreImage/CoreImage.h>
     using namespace metal;
 
+    // ── 그레인 난수장 ──
+    // 화소가 아니라 필름면에 붙은 난수장이다. `cell` 은 입자 한 칸의 화소 수(긴 변 / 6000 × 크기)이고
+    // `pixel` 은 왼쪽 위에서 센 화소 번호다. 칸 값은 좌표 해시라 다시 그려도, 타일로 나눠도 같고
+    // 윈도우 엔진(`grain_field.h`)과 화소까지 같다.
+    inline uint grainHash(uint x, uint y, uint channel) {
+        uint value = x * 0x9e3779b9u ^ y * 0x85ebca6bu ^ channel * 0xc2b2ae35u ^ 0x27d4eb2fu;
+        value ^= value >> 16u;
+        value *= 0x7feb352du;
+        value ^= value >> 15u;
+        value *= 0x846ca68bu;
+        value ^= value >> 16u;
+        return value;
+    }
+    inline float grainNode(uint x, uint y, uint channel) {
+        return float(grainHash(x, y, channel) >> 8u) / 16777215.0 - 0.5;
+    }
+    // 칸 사이는 2차 B-스플라인으로 잇는다. 쌍선형은 칸 한가운데에서 분산이 4분의 1로 떨어져 바둑판
+    // 무늬가 남는다. 한 칸이 1화소보다 작으면 여러 입자의 평균이 되므로 진폭이 칸 크기만큼 준다 —
+    // 화면용 축소본과 내보낸 파일을 같은 크기로 볼 때 거칠기가 같다.
+    inline float grainField(float2 pixel, float cell, uint channel) {
+        float2 u = pixel / max(cell, 1.0) + 0.5;
+        float2 base = floor(u);
+        float2 t = u - base;
+        float2 near = 0.5 * (1.0 - t) * (1.0 - t);
+        float2 far = 0.5 * t * t;
+        float2 middle = 1.0 - near - far;
+        uint x = uint(base.x);
+        uint y = uint(base.y);
+        float top = near.x * grainNode(x, y, channel)
+            + middle.x * grainNode(x + 1u, y, channel) + far.x * grainNode(x + 2u, y, channel);
+        float center = near.x * grainNode(x, y + 1u, channel)
+            + middle.x * grainNode(x + 1u, y + 1u, channel) + far.x * grainNode(x + 2u, y + 1u, channel);
+        float bottom = near.x * grainNode(x, y + 2u, channel)
+            + middle.x * grainNode(x + 1u, y + 2u, channel) + far.x * grainNode(x + 2u, y + 2u, channel);
+        return (near.y * top + middle.y * center + far.y * bottom) * min(cell, 1.0);
+    }
+    // 왼쪽 위에서 센 화소 번호. frame = (minX, maxY).
+    inline float2 grainPixel(float2 position, float2 frame) {
+        return floor(float2(position.x - frame.x, frame.y - position.y));
+    }
+
     // ── HSL 헬퍼 (Color Mixer / Calibration 공용) ──
     inline float3 rgb2hsl(float3 c) {
         float maxc = max(c.r, max(c.g, c.b));
@@ -94,6 +135,16 @@ extension ChromabaseMetalKernels {
         return float3(newY) + chroma * t;
     }
 
+    // 톤 커브가 목표 휘도를 실은 결과. 톤은 toneSafeUnitRGB 로 [0,1] 에 접은 색 `safe` 위에서 정하고,
+    // 접으면서 덜어 낸 chroma 는 뒤에 되돌린다 — 되돌리지 않으면 슬라이더를 조금만 움직여도 sRGB 밖
+    // 색(Display P3·Adobe RGB 로 내보낼 색)이 통째로 사라진다. 어둡게 할 때는 withLuma 처럼 그 몫도
+    // 휘도비로 줄인다. 휘도가 1 을 넘는 몫은 되돌리지 않는다(톤이 정한 흰색을 지킨다).
+    inline float3 applyToneLuma(float3 rgb, float3 safe, float y, float newY) {
+        float3 folded = (rgb - dot(rgb, float3(0.2126, 0.7152, 0.0722))) - (safe - y);
+        float scale = newY < y ? newY / max(y, 1e-6) : 1.0;
+        return clamp(withLuma(safe, y, newY), 0.0, 1.0) + folded * scale;
+    }
+
     // ── 디지털 소스 전용 필름 시뮬레이션 ──
     //
     // 아래 커널들은 isDigitalSource 경로에서만 호출된다. 필름 스캔은 이미 이 물리를 픽셀에
@@ -121,6 +172,90 @@ extension ChromabaseMetalKernels {
         float3 lo = c / 12.92;
         float3 hi = pow(max((c + 0.055) / 1.055, float3(0.0)), float3(2.4));
         return select(hi, lo, c <= float3(0.04045));
+    }
+
+    // ── 사용자 색 슬라이더 공용 (Color Mixer / Calibration / Color Grading) ──
+
+    // Oklab (Björn Ottosson, 2020). 밝기 L 과 색(a, b)을 나눠, 색조만 돌리고 밝기는 남긴다.
+    inline float3 linearToOklab(float3 c) {
+        float3 lms = float3(
+            dot(c, float3(0.4122214708, 0.5363325363, 0.0514459929)),
+            dot(c, float3(0.2119034982, 0.6806995451, 0.1073969566)),
+            dot(c, float3(0.0883024619, 0.2817188376, 0.6299787005)));
+        lms = pow(max(lms, float3(1e-12)), float3(1.0 / 3.0));
+        return float3(
+            dot(lms, float3(0.2104542553, 0.7936177850, -0.0040720468)),
+            dot(lms, float3(1.9779984951, -2.4285922050, 0.4505937099)),
+            dot(lms, float3(0.0259040371, 0.7827717662, -0.8086757660)));
+    }
+
+    inline float3 oklabToLinear(float3 lab) {
+        float3 lms = float3(
+            lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
+            lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
+            lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z);
+        lms = lms * lms * lms;
+        return float3(
+            dot(lms, float3(4.0767416621, -3.3077115913, 0.2309699292)),
+            dot(lms, float3(-1.2684380046, 2.6097574011, -0.3413193965)),
+            dot(lms, float3(-0.0041960863, -0.7034186147, 1.7076147010)));
+    }
+
+    // 색조만 `target` 의 것으로 바꾸고 밝기(Oklab L)와 채도(C)는 `rgb` 의 것을 지킨다. HSL 에서 색조를
+    // 돌리면 순노랑이 주황이 되며 L* 가 97 → 75 로 떨어진다. 그 색조에서 낼 수 없는 채도면 회색 축의
+    // 한 점을 향해 줄인다. RGB 입방체는 볼록해서 안쪽 점에서 쏜 선은 경계를 한 번만 지난다 — 화소가
+    // 조금 바뀌면 결과도 조금 바뀐다. 회색 점은 밝기를 지키는 쪽과 채도를 지키는 쪽 사이다
+    // (Ottosson "Gamut clipping", adaptive L0, α = 0.5). 입력은 [0,1] 안이다.
+    inline float3 rotateHueKeepingLightness(float3 rgb, float3 target) {
+        float3 lab = linearToOklab(rgb);
+        float2 aim = linearToOklab(target).yz;
+        float chroma = length(lab.yz);
+        float3 wanted = oklabToLinear(float3(lab.x, aim / max(length(aim), 1e-6) * chroma));
+        float distance = lab.x - 0.5;
+        float edge = 0.5 + abs(distance) + 0.5 * chroma;
+        float fold = edge - sqrt(max(edge * edge - 2.0 * abs(distance), 0.0));
+        float anchor = 0.5 * (1.0 + (distance < 0.0 ? -fold : fold));
+        float gray = clamp(anchor * anchor * anchor, 0.0, 1.0);
+        float3 ray = wanted - gray;
+        float reach = 1.0;
+        for (int i = 0; i < 3; i++) {
+            if (ray[i] > 1e-7) { reach = min(reach, (1.0 - gray) / ray[i]); }
+            else if (ray[i] < -1e-7) { reach = min(reach, -gray / ray[i]); }
+        }
+        return clamp(gray + ray * reach, 0.0, 1.0);
+    }
+
+    // 휘도 y 를 지키며 chroma 를 키울 때의 실제 배율. 어느 채널이 0 또는 1 에 닿는 배율에 점근한다
+    // (chromaScaleBounded 커널의 설명 참고). 줄이는 쪽은 그대로다.
+    inline float boundedChromaFactor(float y, float3 chroma, float factor, float kneeFraction) {
+        if (factor <= 1.0) { return factor; }
+        float limit = max(chromaScaleHeadroom(y, chroma), 1.0);
+        float knee = 1.0 + kneeFraction * (limit - 1.0);
+        if (factor <= knee) { return factor; }
+        float room = limit - knee;
+        return room > 1e-6 ? knee + room * (1.0 - exp(-(factor - knee) / room)) : knee;
+    }
+
+    // 색조를 믿을 수 있는 정도. sRGB 인코딩 채널 차이로 잰다 — HSL 채도로 재면 순백·순흑 근처에서
+    // 분모가 0 에 가까워져 코드값 4 짜리 차이도 "채도 높음" 이 된다.
+    inline float hueConfidence(float3 encoded) {
+        float spread = max(encoded.r, max(encoded.g, encoded.b)) - min(encoded.r, min(encoded.g, encoded.b));
+        return smoothstep(0.02, 0.12, spread);
+    }
+
+    // 세 원색(0/120/240°) 슬라이더를 한 색조에서 섞은 값. x = 색조, y = 채도.
+    inline float2 calibrationShift(float hue, float3 hueAdjust, float3 satAdjust) {
+        float centers[3] = {0.0, 0.333333, 0.666667};
+        float total = 0.0;
+        float2 shift = float2(0.0);
+        for (int i = 0; i < 3; i++) {
+            float distance = abs(hue - centers[i]);
+            distance = min(distance, 1.0 - distance);
+            float w = max(0.0, 1.0 - distance / 0.22);
+            total += w;
+            shift += w * float2(hueAdjust[i], satAdjust[i]);
+        }
+        return total > 1e-4 ? shift / total : shift;
     }
 
     inline float digitalHueDegrees(float3 c) {

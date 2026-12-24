@@ -78,9 +78,15 @@ extension AppModel {
                 return
             }
             // 기록을 읽는 동안 먼저 풀어 둔 원본. 같은 파일·같은 해석일 때만 쓴다.
-            let early = await earlyOriginal?.value.flatMap {
-                $0.source == original && $0.identity == sourceIdentity ? $0.image : nil
+            let early = await withTaskCancellationHandler {
+                await earlyOriginal?.value.flatMap {
+                    $0.source == original && $0.identity == sourceIdentity ? $0 : nil
+                }
+            } onCancel: {
+                earlyOriginal?.cancel()
             }
+            // 함께 계산해 둔 패치는 그 기록이 지금 기록과 같을 때만 쓴다.
+            let earlyPatches = early?.recipeSHA256 == recipeSnapshot.identity.recipeSHA256 ? early?.patches ?? [:] : [:]
             // 풀해상도 디코딩·중간 비트맵은 autoreleasepool 안에서 처리해 산출물 외에는 즉시 해제한다.
             let built: (cleaned: CGImage, patches: [UUID: [DefectPatch]], canvas: CleanedRawCanvas?)? = autoreleasepool {
                 let inputCG: CGImage?
@@ -99,49 +105,26 @@ extension AppModel {
                     // (편집 0개에서의 원본, revision 일치)은 호출측이 보장한다.
                     inputCG = preloadedOriginal
                 } else {
-                    inputCG = early ?? original.decode()            // 전체: 원본 raw 디코드
+                    inputCG = early?.image ?? original.decode()     // 전체: 원본 raw 디코드
                 }
                 guard let inputCG, !Task.isCancelled else { return nil }
                 // 레이어를 순서대로 합성한다. 패치 계산은 CIImage 체인에서 필요한 국소 창만
                 // 렌더하고(레이어별 풀 flatten 없음), 최종 픽셀은 캔버스에 패치 rect 만 블릿한
                 // CoW 스냅샷으로 만든다 — 편집 비용이 이미지 면적이 아니라 결함 크기에 비례한다.
-                var working = CIImage(cgImage: inputCG, options: [.colorSpace: linearColorSpace])
-                var dirty = false
-                var computed: [UUID: [DefectPatch]] = [:]
-                var applied: [(patch: DefectPatch, strength: Double)] = []
-                for item in editsToApply {
-                    if Task.isCancelled { return nil }
-                    guard item.enabled, item.strength > 1e-3 else { continue }
-                    let patches: [DefectPatch]
-                    if let cached = item.cachedPatches {
-                        patches = cached
-                    } else {
-                        guard let fresh = computeDefectPatches(item.edit, base: working,
-                                                               pixelWidth: inputCG.width,
-                                                               pixelHeight: inputCG.height,
-                                                               shouldCancel: { Task.isCancelled })
-                        else { return nil }
-                        patches = fresh
-                        if item.id == cachedPatchEditID { computed[item.id] = fresh }
-                    }
-                    for p in patches {
-                        working = p.composited(over: working, strength: item.strength,
-                                               colorSpace: linearColorSpace)
-                        applied.append((p, item.strength))
-                        dirty = true
-                    }
-                }
-                if Task.isCancelled { return nil }
-                guard dirty else { return (inputCG, computed, nil) }
+                guard let stack = DefectLayerStack(
+                    editsToApply, over: inputCG, prepared: inputCG === early?.image ? earlyPatches : [:]
+                ) else { return nil }
+                let computed = stack.patches.filter { $0.key == cachedPatchEditID }
+                guard !stack.applied.isEmpty else { return (inputCG, computed, nil) }
                 let canvas = (existingCanvas?.width == inputCG.width
                               && existingCanvas?.height == inputCG.height)
                     ? existingCanvas
                     : CleanedRawCanvas(width: inputCG.width, height: inputCG.height)
-                if let canvas, let composed = canvas.composite(base: inputCG, patches: applied) {
+                if let canvas, let composed = canvas.composite(base: inputCG, patches: stack.applied) {
                     return (composed, computed, canvas)
                 }
                 // 폴백: 캔버스 생성/합성 실패 시 기존 CI 풀 flatten (결과 동일).
-                guard let flat = solidLinearRaw(working) else { return nil }
+                guard let flat = solidLinearRaw(stack.image) else { return nil }
                 return (flat, computed, nil)
             }
             guard !Task.isCancelled,

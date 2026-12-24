@@ -20,11 +20,18 @@ public sealed record ScannerPluginManifest(
 
     public int ResolvedProtocolVersion => ProtocolVersion ?? LegacyProtocolVersion;
 
-    public bool IsSupported =>
+    public const string ScannerKind = "scanner";
+    public const string AgentKind = "agent";
+
+    public string ResolvedKind => Kind ?? ScannerKind;
+
+    public bool IsSupported => IsSupportedAs(ScannerKind);
+
+    public bool IsSupportedAs(string kind) =>
         SchemaVersion == SupportedSchemaVersion &&
         ResolvedProtocolVersion is >= LegacyProtocolVersion and <= StreamProtocolVersion &&
         IsValidPluginId(Id) &&
-        string.Equals(Kind ?? "scanner", "scanner", StringComparison.Ordinal) &&
+        string.Equals(ResolvedKind, kind, StringComparison.Ordinal) &&
         !string.IsNullOrWhiteSpace(Name) &&
         !string.IsNullOrWhiteSpace(Executable);
 
@@ -69,12 +76,21 @@ public static class ScannerPluginDiscovery
         PropertyNameCaseInsensitive = false,
     };
 
-    public static string DefaultPluginDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Negaflow",
-        "Plugins");
+    /// <summary>
+    /// 플러그인 폴더입니다. macOS 와 같이 <c>NEGAFLOW_PLUGINS_DIR</c> 이 절대 경로면 그 폴더만 씁니다.
+    /// </summary>
+    public static string DefaultPluginDirectory =>
+        Environment.GetEnvironmentVariable("NEGAFLOW_PLUGINS_DIR") is { Length: > 0 } chosen &&
+        Path.IsPathFullyQualified(chosen)
+            ? chosen
+            : Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Negaflow",
+                "Plugins");
 
-    public static IReadOnlyList<InstalledScannerPlugin> Discover(string? pluginDirectory = null)
+    public static IReadOnlyList<InstalledScannerPlugin> Discover(
+        string? pluginDirectory = null,
+        string kind = ScannerPluginManifest.ScannerKind)
     {
         string root = Path.GetFullPath(pluginDirectory ?? DefaultPluginDirectory);
         if (!Directory.Exists(root) || IsReparsePoint(root))
@@ -88,7 +104,7 @@ public static class ScannerPluginDiscovery
                      .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal))
         {
             if (IsReparsePoint(directory) ||
-                !TryReadManifest(directory, out ScannerPluginManifest? manifest, out string manifestPath) ||
+                !TryReadManifest(directory, kind, out ScannerPluginManifest? manifest, out string manifestPath) ||
                 !TryResolveExecutable(directory, manifest!.Executable, out string executablePath) ||
                 !TryHashFile(manifestPath, out string manifestHash) ||
                 !TryHashFile(executablePath, out string executableHash) ||
@@ -133,6 +149,7 @@ public static class ScannerPluginDiscovery
         ArgumentNullException.ThrowIfNull(plugin);
         if (!TryReadManifest(
                 Path.GetDirectoryName(plugin.ManifestPath)!,
+                plugin.Manifest.ResolvedKind,
                 out ScannerPluginManifest? manifest,
                 out string manifestPath) ||
             manifest != plugin.Manifest ||
@@ -155,6 +172,7 @@ public static class ScannerPluginDiscovery
 
     private static bool TryReadManifest(
         string pluginDirectory,
+        string kind,
         out ScannerPluginManifest? manifest,
         out string manifestPath)
     {
@@ -172,7 +190,7 @@ public static class ScannerPluginDiscovery
 
             using FileStream stream = new(manifestPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             manifest = JsonSerializer.Deserialize<ScannerPluginManifest>(stream, ManifestJson);
-            return manifest?.IsSupported == true;
+            return manifest?.IsSupportedAs(kind) == true;
         }
         catch (IOException)
         {

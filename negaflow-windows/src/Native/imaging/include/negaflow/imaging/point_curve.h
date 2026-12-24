@@ -8,8 +8,10 @@
 namespace negaflow::imaging {
 
 inline constexpr char point_curve_algorithm_version[] =
-    "chromabase-point-curve-v1";
-inline constexpr std::size_t point_curve_lut_size = 64U;
+    "chromabase-point-curve-v2";
+// 64칸이던 앞 판은 칸 사이를 직선으로 이어, 두 점을 0.04 간격으로 붙인 가파른 커브에서 2.1 코드(8비트),
+// 임의 커브 400개에서 최대 15.7 코드가 어긋났습니다. 1024칸은 같은 커브들에서 최대 0.1 코드입니다.
+inline constexpr std::size_t point_curve_lut_size = 1024U;
 inline constexpr std::size_t point_curve_max_points = 64U;
 
 struct CurvePoint final {

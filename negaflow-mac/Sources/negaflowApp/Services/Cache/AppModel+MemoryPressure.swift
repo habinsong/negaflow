@@ -50,6 +50,73 @@ extension AppModel {
             pressure == .normal ? frameCacheManager.maxResidentDeveloped : 1)
     }
 
+    /// 지금 보는 사진과 넘기던 방향의 다음 사진. 바이트 한도 때문에 내려놓지 않는다.
+    var frameCacheProtectedIDs: Set<UUID> {
+        Set([selectedFrameID, neighborCameraRAWPrefetchFrameID].compactMap { $0 })
+    }
+
+    /// 두 캐시의 실제 크기를 설정한 메모리 캐시 한도 안으로 맞춘다.
+    func trimFrameCachesToByteLimits() {
+        releaseIdleDefectRecipes()
+        let frames = libraryFramesByIDCache
+        let cleanedRawBytes = { (id: UUID) in frames[id].map(FrameResidentBytes.cleanedRaw) ?? 0 }
+        let developedBytes = { (id: UUID) in frames[id].map(FrameResidentBytes.developed) ?? 0 }
+        let noteCacheBytes = { [self] in
+            processMemoryOverhead.noteCacheBytes(
+                residentCleanedRawIDs.reduce(0) { $0 + cleanedRawBytes($1) }
+                    + residentDevelopedIDs.reduce(0) { $0 + developedBytes($1) })
+        }
+        noteCacheBytes()
+        processMemoryOverhead.sampleWhileWorking()
+        let limits = FrameCacheBudget.byteLimits(
+            frameCacheResidencyStore.effectiveLimits,
+            isAutomatic: frameCacheResidencyStore.mode == .automatic,
+            overheadBytes: max(
+                processMemoryOverhead.bytes,
+                FrameCacheBudget.expectedOverheadBytes(decodesCameraRAW: frameCacheProtectedIDs.contains {
+                    frames[$0].map { ImageLoader.kind(of: $0.rawScanURL) == .rawDng } ?? false
+                })),
+            physicalMemoryBytes: frameCacheResidencyStore.physicalMemoryBytes
+        )
+        frameCacheManager.trimCleanedRaw(
+            toBytes: limits.cleanedRaw,
+            protecting: frameCacheProtectedIDs,
+            bytes: cleanedRawBytes,
+            slim: { [weak self] id in frames[id].map { self?.releaseDefectWorkingMemory($0) } },
+            evict: { [weak self] id in frames[id].map { self?.evictCleanedRawBuffers($0) } }
+        )
+        frameCacheManager.trimDeveloped(
+            toBytes: limits.developed,
+            protecting: frameCacheProtectedIDs,
+            bytes: developedBytes,
+            evict: { [weak self] id in frames[id].map { self?.evictDevelopBuffers($0) } }
+        )
+        noteCacheBytes()
+    }
+
+    /// 보고 있지 않은 사진의 증분 합성 캔버스를 내려놓는다. 캔버스와 그 원본 사본은 제거본의 두 배
+    /// 크기인데 쓰는 때는 그 사진을 다시 편집할 때뿐이고, 그때 제거본에서 바로 다시 만든다.
+    func releaseIdleDefectCanvases() {
+        let protected = frameCacheProtectedIDs
+        for id in residentCleanedRawIDs where !protected.contains(id) {
+            guard let frame = libraryFramesByIDCache[id], frame.cleanRawTask == nil else { continue }
+            frame.cleanedRawCanvas = nil
+        }
+    }
+
+    /// 제거본은 두고, 원본과 기록에서 다시 만들 수 있는 것만 내려놓는다.
+    private func releaseDefectWorkingMemory(_ frame: ScanFrame) {
+        guard frame.cleanRawTask == nil else { return }
+        frame.cleanedRawCanvas = nil
+        frame.cleanedRawPreviousImage = nil
+        frame.cleanedRawPreviousEditCount = -1
+        frame.cleanedRawPreviousIdentity = nil
+        frame.defectSessionRaw = nil
+        frame.defectSessionRawRevision = -1
+        frame.stripDefectPatchCaches()
+        unloadCommittedDefectEditsIfIdle(frame)
+    }
+
     func evictCleanedRawBuffers(_ frame: ScanFrame) {
         // 디스크 백킹은 지금처럼 메모리에서 내려놓을 때만 만든다.
         persistCleanedRawBeforeEviction(frame)

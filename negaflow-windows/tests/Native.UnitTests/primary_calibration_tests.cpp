@@ -157,7 +157,8 @@ void test_primary_controls_gray_gate_and_active_domain() {
             {&shifted_red, 1U, 1U, 1U, 1U},
             {&shifted_red, 1U, 1U, 1U, 1U},
             red_hue) == negaflow::core::KernelStatus::ok &&
-            shifted_red.green > source_red.green + 0.1F,
+            shifted_red.green > source_red.green + 0.03F &&
+            shifted_red.blue < source_red.blue - 0.05F,
         "positive red primary hue rotates a red patch toward yellow");
 
     negaflow::core::Rgba32F gray{0.5F, 0.5F, 0.5F, 0.6F};

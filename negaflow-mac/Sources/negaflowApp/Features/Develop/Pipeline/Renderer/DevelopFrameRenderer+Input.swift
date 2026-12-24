@@ -111,7 +111,7 @@ extension DevelopFrameRenderer {
                 return RenderInput(image: image, generatedPreviewRaw: nil)
             }
             let proxy = materializedPreviewRaw(image, usesLinearSRGB: true,
-                sourceBitsPerComponent: 16, context: linearRawProxyContext)
+                sourceBitsPerComponent: 16, context: rawProxyContext(usesLinearSRGB: true))
             return RenderInput(image: proxy.map(ciImage(from:)) ?? image, generatedPreviewRaw: proxy)
         }
         // 활성 프레임의 메모리 결함 제거 raw(cleanedRawImage)는 항상 최신이다 — 커밋 시 동기 갱신되는 반면
@@ -322,8 +322,13 @@ extension DevelopFrameRenderer {
         return CIImage(cgImage: preview.image)
     }
 
-    private static func rawProxyContext(usesLinearSRGB: Bool) -> CIContext {
-        usesLinearSRGB ? linearRawProxyContext : srgbRawProxyContext
+    /// 원본을 축소본으로 굳히는 렌더는 한 번 쓰고 끝난다. 그런데 살아 있는 컨텍스트는 원본 크기의 중간
+    /// 결과를 몇 장 뒤까지 붙잡는다(12MP DNG 를 넘길 때 반정밀도 RGBA 92MB 가 열 장 넘게 쌓여 약 3.5GB).
+    /// 렌더마다 만들어 놓아 주면 곧바로 돌아온다. `clearCaches` 는 바로 비우지 않는다(macOS 27 실측).
+    static func rawProxyContext(usesLinearSRGB: Bool) -> CIContext {
+        let space = CGColorSpace(name: usesLinearSRGB ? CGColorSpace.linearSRGB : CGColorSpace.sRGB)!
+        let options: [CIContextOption: Any] = [.workingColorSpace: space, .outputColorSpace: space]
+        return metalQueue.map { CIContext(mtlCommandQueue: $0, options: options) } ?? CIContext(options: options)
     }
 
     /// 디코딩한 프리뷰 입력을 프레임에 굳혀 둘지.

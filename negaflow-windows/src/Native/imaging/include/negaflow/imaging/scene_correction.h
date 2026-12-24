@@ -43,8 +43,7 @@ struct SceneCorrectionInfo final {
 // 왜 공개하는가 — GPU 경로(`pipeline/gpu_accelerator_scene.cpp`)는 표본을 컴퓨트 셰이더로
 // 모으고 적용도 셰이더로 합니다. 그때 **판정까지 따로 쓰면 규칙이 두 벌이 됩니다.**
 // 임계값 하나가 어긋나면 프리뷰와 내보내기가 다른 사진이 됩니다. 그래서 판정은 여기
-// 한 벌만 두고 두 경로가 같은 함수를 부릅니다 —
-// `gpu_vibrance.cpp` 가 `select_vibrance_planes` 를 그대로 부르는 것과 같은 이유입니다.
+// 한 벌만 두고 두 경로가 같은 함수를 부릅니다.
 
 // 면적 평균 표본 격자입니다. 세 채널 모두 목표 격자의 행 우선 순서로 채웁니다.
 struct SceneSampleGrid final {

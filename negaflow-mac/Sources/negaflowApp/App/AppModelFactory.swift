@@ -60,13 +60,11 @@ enum AppModelFactory {
         )
     }
 
-    private static func isolatedDefaults(for root: URL) -> UserDefaults {
-        let identifier = root.path.data(using: .utf8)?.base64EncodedString() ?? UUID().uuidString
-        let safeIdentifier = identifier
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: "+", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        return UserDefaults(suiteName: "com.negaflow.ui-tests.\(safeIdentifier)")!
+    /// 시험 설정은 시험 폴더 안의 파일에 둔다. 이름으로 만들면 `~/Library/Preferences` 에 파일이 생기고
+    /// 도메인을 지워도 빈 파일이 남아, 시험을 돌릴 때마다 쌓인다.
+    static func isolatedDefaults(for root: URL) -> UserDefaults {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return UserDefaults(suiteName: root.appendingPathComponent("Preferences").path)!
     }
 
     private static func demoSampleDirectory(

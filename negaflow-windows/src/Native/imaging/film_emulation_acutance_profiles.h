@@ -7,7 +7,6 @@ namespace negaflow::imaging::detail {
 struct FilmEmulationAcutanceProfileData final {
     double radius;
     double intensity;
-    double gaussian_sigma;
 };
 
 [[nodiscard]] const FilmEmulationAcutanceProfileData*

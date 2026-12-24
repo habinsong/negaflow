@@ -30,8 +30,8 @@
               `Initialize` 가 하고, 그 `Initialize` 는 창을 띄운 뒤에 돕니다.  -->
         <Grid Grid.Row="2">
             <views:LibraryWorkspaceView x:Name="LibraryWorkspace" x:FieldModifier="internal" Visibility="Collapsed" />
-            <views:DevelopWorkspaceView x:Name="DevelopWorkspace" />
-            <views:PrintWorkspaceView x:Name="PrintWorkspace" Visibility="Collapsed" />
+            <views:DevelopWorkspaceView x:Name="DevelopWorkspace" x:FieldModifier="internal" />
+            <views:PrintWorkspaceView x:Name="PrintWorkspace" x:FieldModifier="internal" Visibility="Collapsed" />
         </Grid>
     </Grid>
 </UserControl>

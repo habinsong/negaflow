@@ -52,7 +52,8 @@ bool valid_texture_stage_parameters(
 
 TextureStageResult apply_texture_stage(
     WorkingImage image,
-    const TextureStageParameters& parameters) noexcept {
+    const TextureStageParameters& parameters,
+    const std::optional<AnalysisRegion>& region) noexcept {
     TextureStageResult result{};
     result.image = std::move(image);
     if (!valid_texture_stage_parameters(parameters)) {
@@ -99,7 +100,7 @@ TextureStageResult apply_texture_stage(
         }
         if (std::abs(parameters.vignette) >
             texture_stage_identity_threshold) {
-            apply_vignette(result.image, parameters.vignette);
+            apply_vignette(result.image, parameters.vignette, region);
             result.info.vignette_applied = true;
         }
         result.info.applied =

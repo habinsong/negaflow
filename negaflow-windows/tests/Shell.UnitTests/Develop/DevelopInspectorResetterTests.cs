@@ -237,6 +237,18 @@ internal static class DevelopInspectorResetterTests
                 () => panel.BaseScale.ToString());
         }
 
+        // 자동에서 수동으로 넘어가면 보고 있던 base, 곧 배율까지 곱한 값이 들어갑니다. 배율은 남아 있어
+        // 자동으로 돌아가면 그대로 살아납니다.
+        Check(panel.ClearManualBase() == LibraryFrameError.None, "scale_clear_manual_before_switch");
+        panel.RememberAppliedBase(0.9F, 0.5F, 0.25F, new DevelopReferenceBase(0.8F, 0.4F, 0.2F));
+        Check(panel.SetBaseMode(BaseEstimationMode.Manual) == LibraryFrameError.None, "scale_switch_to_manual");
+        Check(panel.ManualBase is { } seeded && Math.Abs(seeded.Red - 1.0) < 1e-6 &&
+            Math.Abs(seeded.Green - 0.5) < 1e-6 && Math.Abs(seeded.Blue - 0.25) < 1e-6,
+            "scale_is_carried_into_manual_base", () => panel.ManualBase?.ToString() ?? "null");
+        Check(panel.BaseScale == 1.25, "scale_survives_manual_switch", () => panel.BaseScale.ToString());
+        Check(panel.SetBaseMode(BaseEstimationMode.Auto) == LibraryFrameError.None &&
+            panel.ClearManualBase() == LibraryFrameError.None, "scale_back_to_auto");
+
         // 잰 base 는 배율 편집으로 사라지지 않습니다.
         Check(panel.SetPickedBase(0.31, 0.42, 0.53) == LibraryFrameError.None, "scale_pick_base");
         Check(panel.SelectedFrame!.Base.Mode == BaseEstimationMode.Manual, "scale_pick_switches_to_manual");

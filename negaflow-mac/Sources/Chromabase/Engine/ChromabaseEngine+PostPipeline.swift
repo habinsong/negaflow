@@ -6,7 +6,8 @@ extension ChromabaseEngine {
     func applyPostPipeline(
         to input: CIImage,
         params: DevelopParameters,
-        extent: CGRect
+        extent: CGRect,
+        region: AnalysisRegion? = nil
     ) -> CIImage {
         var img = input
 
@@ -70,7 +71,7 @@ extension ChromabaseEngine {
         //    디지털 소스에서 필름을 고르면 그레인과 헐레이션은 유제 물성으로 이미 얹혔다.
         //    같은 효과를 여기서 한 번 더 더하면 이중이 되므로 그 두 축만 비운다
         //    (선예도/명료도/비네팅은 사용자 조정이라 그대로 간다).
-        img = TextureStage.apply(to: img, params: textureParameters(from: params))
+        img = TextureStage.apply(to: img, params: textureParameters(from: params), region: region)
 
         // 10. B&W 필름은 모든 컬러 그레이딩/그레인 이후 최종적으로 중립 그레이스케일로 변환한다.
         //     (그레인/텍스처가 채널별로 색 얼룩을 더하므로 반드시 마지막 단계에서 적용.)

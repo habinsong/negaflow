@@ -42,7 +42,7 @@ struct ColorGradingSection: View {
 
             Divider().opacity(0.4)
 
-            labeledSlider(model.text(AppLocalizedPhrase.blending), blendingBinding, range: 0...1)
+            labeledSlider(model.text(AppLocalizedPhrase.blending), blendingBinding, range: 0...1, resetValue: ColorGrading().blending)
             labeledSlider(model.text(AppLocalizedPhrase.balance), balanceBinding, range: -1...1)
         }
     }
@@ -76,7 +76,9 @@ struct ColorGradingSection: View {
         Binding(get: { grading.balance }, set: { grading.balance = $0; onChange() })
     }
 
-    private func labeledSlider(_ title: String, _ value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+    private func labeledSlider(
+        _ title: String, _ value: Binding<Double>, range: ClosedRange<Double>, resetValue: Double = 0
+    ) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text(title).font(.caption)
@@ -88,7 +90,7 @@ struct ColorGradingSection: View {
                     onCommit: { value.wrappedValue = $0 }
                 )
             }
-            ResettableSlider(value: value, in: range, resetValue: 0)
+            ResettableSlider(value: value, in: range, resetValue: resetValue)
                 .accessibilityLabel(title)
         }
     }

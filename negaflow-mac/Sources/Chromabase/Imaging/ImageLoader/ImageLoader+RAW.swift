@@ -41,6 +41,7 @@ extension ImageLoader {
         rendering: RAWRendering = .sceneLinear
     ) -> DecodedImage? {
         if rendering == .cameraNativeNegative { return NativeCameraRAW.decode(url, scaleFactor: scaleFactor) }
+        AppleRAWSupport.prepare(for: url)
         guard rawImageSourceType(of: url) != nil else { return nil }
         guard let filter = CIRAWFilter(imageURL: url) else { return nil }
         configureRAW(filter, rendering: rendering)

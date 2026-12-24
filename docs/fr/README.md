@@ -31,6 +31,7 @@ Classée par sujet pour ouvrir directement celle qu'il vous faut.
 | [Architecture produit](architecture/PRODUCT_ARCHITECTURE.md) | Flux de données entre application, moteur, stockage et export |
 | [Stockage du catalogue](architecture/CATALOG_STORAGE.md) | Catalogue SQLite, import de l'ancien catalogue JSON, mesures |
 | [Architecture des plugins scanner](architecture/SCANNER_PLUGINS.md) | Processus externe, approbation, publication des fichiers de numérisation |
+| [Architecture du module agent](architecture/AGENT_PLUGIN.md) | Approbation du module d'IA, canal de contrôle, autorisations |
 | [Archive de bibliothèque](architecture/LIBRARY_ARCHIVE.md) | Originaux et historique des retouches stockés ensemble |
 
 ## Référence

@@ -133,6 +133,9 @@ public sealed partial class DevelopLocalAdjustmentSection : UserControl
 
     internal string? FrameId => panel?.SelectedFrame?.Id;
 
+    /// <summary>화면 좌표를 원본 좌표로 되돌릴 때 이 사진의 변형을 씁니다.</summary>
+    internal LibraryFrameSnapshot? Frame => panel?.SelectedFrame;
+
     /// <summary>
     /// 방사형 반지름을 사진 기준으로 재려면 원본 크기가 필요합니다. 모르면 0 을 내고
     /// <see cref="LocalAdjustmentMaskFactory"/> 가 정규화 거리를 그대로 씁니다.

@@ -18,9 +18,11 @@ namespace {
     return value <= 0.0031308 ? value * 12.92 : (1.055 * std::pow(value, 1.0 / 2.4)) - 0.055;
 }
 
-// `with_luma` 의 최대 채널: 어둡히면 채널비, 밝히면 같은 값을 더하고 1 에서 멈춥니다.
+// 톤 뒤 화면의 최대 채널: 어둡히면 채널비, 밝히면 같은 값을 더하고 1 에서 멈춥니다. 1 을 넘어 들어온 몫은
+// 톤이 되돌려 놓으므로(`apply_tone_luma`) 어둡힐 때는 자르지 않은 값에 비를 겁니다.
 [[nodiscard]] double final_peak(const double peak, const double luma, const double toned) noexcept {
-    return toned < luma && luma > 1.0e-6 ? peak * toned / luma : std::min(peak + toned - luma, 1.0);
+    return toned < luma && luma > 1.0e-6 ? std::min(peak * toned / luma, 1.0)
+                                         : std::min(std::min(peak, 1.0) + toned - luma, 1.0);
 }
 
 // 올라서 여유를 둔 클리핑 기준을 넘었는가.
@@ -54,7 +56,7 @@ struct PeakAfter final {
     t = model::whites(t, tone.whites);
     t = model::blacks(t, tone.blacks);
     const double toned = srgb_decode(std::clamp(t, 0.0, 1.0));
-    return {final_peak(std::min(peak, 1.0), luma, toned), toned};
+    return {final_peak(peak, luma, toned), toned};
 }
 
 [[nodiscard]] double peak_after(
@@ -204,7 +206,7 @@ double additional_clipping(
         if (!(s.peak < clip_level)) { continue; }
         const double luma = std::min(s.luminance * gain, 1.0);
         const double toned = srgb_decode(std::clamp(model::whites(srgb_encode(luma), whites), 0.0, 1.0));
-        if (toned < diffuse_white && pushed_past(s.peak, final_peak(std::min(s.peak * gain, 1.0), luma, toned))) {
+        if (toned < diffuse_white && pushed_past(s.peak, final_peak(s.peak * gain, luma, toned))) {
             ++count;
         }
     }

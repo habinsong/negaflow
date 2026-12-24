@@ -6,7 +6,9 @@
 #include <cstring>
 #include <utility>
 
+#include "negaflow/core/large_allocation.h"
 #include "negaflow/core/parallel_rows.h"
+#include "negaflow/gpu/gpu_cache_budget.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "gpu_shared_staging.h"
 
@@ -25,6 +27,11 @@ void note_upload(const std::uint32_t width, const std::uint32_t height) noexcept
     g_uploaded_pixels.fetch_add(
         static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height),
         std::memory_order_relaxed);
+}
+
+[[nodiscard]] std::uint64_t working_bytes(
+    const std::uint32_t width, const std::uint32_t height) noexcept {
+    return static_cast<std::uint64_t>(width) * height * sizeof(core::Rgba32F);
 }
 
 void note_download(const std::uint32_t width, const std::uint32_t height) noexcept {
@@ -178,7 +185,8 @@ GpuWorkingImage::GpuWorkingImage(GpuWorkingImage&& other) noexcept
       srv_(other.srv_),
       uav_(other.uav_),
       width_(other.width_),
-      height_(other.height_) {
+      height_(other.height_),
+      system_memory_(other.system_memory_) {
     other.texture_ = nullptr;
     other.srv_ = nullptr;
     other.uav_ = nullptr;
@@ -194,6 +202,7 @@ GpuWorkingImage& GpuWorkingImage::operator=(GpuWorkingImage&& other) noexcept {
         uav_ = other.uav_;
         width_ = other.width_;
         height_ = other.height_;
+        system_memory_ = other.system_memory_;
         other.texture_ = nullptr;
         other.srv_ = nullptr;
         other.uav_ = nullptr;
@@ -215,6 +224,7 @@ void GpuWorkingImage::reset() noexcept {
     if (texture_ != nullptr) {
         texture_->Release();
         texture_ = nullptr;
+        remove_gpu_texture_bytes(working_bytes(width_, height_), system_memory_);
     }
     width_ = 0U;
     height_ = 0U;
@@ -243,6 +253,17 @@ GpuImageStatus GpuWorkingImage::create(
     description.Usage = D3D11_USAGE_DEFAULT;
     description.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
 
+    // 설정 창이 정한 GPU 캐시 상한은 여기 한 자리에서 지킵니다. 풀만 보면 풀 밖에서 텍스처를 잡는
+    // 단계(톤·노이즈 감소·부분 대비)가 상한에서 빠집니다. 거부하면 호출부가 CPU 로 갑니다.
+    const std::uint64_t bytes = working_bytes(width, height);
+    const std::uint64_t limit = GpuCacheBudget::effective_bytes(device);
+    if (limit > 0ULL && gpu_texture_resident_bytes() + bytes > limit) {
+        return GpuImageStatus::allocation_failed;
+    }
+
+    // 외장 그래픽이어도 텍스처 크기만큼 이 프로세스의 private 바이트가 늡니다. 카탈로그 388장을 넘긴
+    // 표본에서 풀 1 MB 가 private 1.0 MB 였습니다(2026-12-23).
+    negaflow::core::make_room_for(bytes);
     ID3D11Texture2D* texture = nullptr;
     if (FAILED(device.device()->CreateTexture2D(&description, nullptr, &texture))) {
         return GpuImageStatus::allocation_failed;
@@ -266,6 +287,8 @@ GpuImageStatus GpuWorkingImage::create(
     created.uav_ = uav;
     created.width_ = width;
     created.height_ = height;
+    created.system_memory_ = device.capability().adapter.is_integrated;
+    add_gpu_texture_bytes(bytes, created.system_memory_);
     image = std::move(created);
     return GpuImageStatus::ok;
 }

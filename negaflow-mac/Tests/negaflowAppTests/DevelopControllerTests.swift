@@ -92,29 +92,24 @@ final class DevelopControllerTests: XCTestCase {
         let controller = DevelopController()
 
         controller.developBegan()
-        controller.updateProcessingDetail(interactive: true, proxyPixels: 2816, isScanning: false, language: .korean)
 
         XCTAssertTrue(controller.processingActive)
-        XCTAssertEqual(controller.processingDetail, "프리뷰 생성 중 (2816px)")
 
         controller.developEnded()
 
         XCTAssertFalse(controller.processingActive)
-        XCTAssertEqual(controller.processingDetail, "")
     }
 
-    func testConcurrentProcessingDetailUsesFrameCount() {
+    func testProcessingStaysActiveUntilEveryFrameEnds() {
         let controller = DevelopController()
 
         controller.developBegan()
         controller.developBegan()
-        controller.updateProcessingDetail(interactive: false, proxyPixels: 3600, isScanning: false, language: .korean)
-
+        controller.developEnded()
         XCTAssertTrue(controller.processingActive)
-        XCTAssertEqual(controller.processingDetail, "현상 중 2장")
 
         controller.developEnded()
-        controller.developEnded()
+        XCTAssertFalse(controller.processingActive)
     }
 
     func testCancelPendingDevelopRequestCancelsRunningSelectionWork() async throws {

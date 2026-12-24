@@ -252,9 +252,25 @@ void test_monochrome_profile_and_tile_boundary() {
            "the overlap apron does not introduce a 512-pixel tile seam");
 }
 
+// 노이즈 감소를 켜도 [0,1] 밖의 값(광색역 색·1.0 을 넘는 명부)이 잘리지 않습니다.
+void test_out_of_range_values_survive() {
+    auto source = make_noisy_image(48U, 32U);
+    for (auto& pixel : source.pixels) {
+        pixel = {1.3F, 0.9F, -0.05F, 1.0F};
+    }
+    negaflow::imaging::FilmScanDenoiseParameters parameters{};
+    parameters.strength = 0.7F;
+    const auto result = negaflow::imaging::apply_film_scan_denoise(std::move(source), parameters);
+    const auto value = result.image.pixels[16U * result.image.stride_pixels + 24U];
+    expect(std::abs(value.red - 1.3F) < 1.0e-4F && std::abs(value.green - 0.9F) < 1.0e-4F &&
+               std::abs(value.blue + 0.05F) < 1.0e-4F,
+           "FilmScanDenoise keeps values outside the unit range");
+}
+
 }  // namespace
 
 int main() {
+    test_out_of_range_values_survive();
     test_identity_and_invalid_inputs();
     test_color_noise_reduction_preserves_edge_and_alpha();
     test_monochrome_profile_and_tile_boundary();

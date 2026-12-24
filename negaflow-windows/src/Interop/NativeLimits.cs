@@ -38,4 +38,8 @@ internal static partial class NativeLimits
     internal static partial uint nf_sync_display_cache_v1(
         ulong residentBytes,
         ref ulong budgetBytes);
+
+    [LibraryImport(LibraryName, EntryPoint = "nf_make_room_v1")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint nf_make_room_v1(ulong bytes);
 }

@@ -71,9 +71,11 @@ extension AppModel {
     /// FIFO 한도 초과 시 픽셀 버퍼와 패치 캐시만 내려놓는다. cache TIFF와 recipe sidecar가
     /// 남아 있어 export와 재선택 결과는 변하지 않는다.
     func cleanedRawResidentInsert(_ frame: ScanFrame) {
+        if !frame.defectEdits.isEmpty { loadedDefectRecipeIDs.insert(frame.id) }
         frameCacheManager.markCleanedRawResident(frame, frames: frames) { evicted in
             evictCleanedRawBuffers(evicted)
         }
+        trimFrameCachesToByteLimits()
     }
 
     /// 발색 결과 FIFO에 프레임을 (재)등록하고, 한도를 넘으면 가장 오래된 비선택 프레임의 풀해상도
@@ -86,6 +88,7 @@ extension AppModel {
         ) { evicted in
             evictDevelopBuffers(evicted)
         }
+        trimFrameCachesToByteLimits()
     }
 
     /// 비활성 프레임의 풀해상도 발색 버퍼를 해제한다(썸네일/현상완료 플래그/base는 유지).
@@ -120,6 +123,22 @@ extension AppModel {
         frame.clearPreviewRawCaches()
         if !frame.debugPreviewImages.isEmpty { frame.debugPreviewImages = [:] }
         if !frame.debugMetrics.isEmpty { frame.debugMetrics = [:] }
+        compactThumbnail(frame)
+    }
+
+    /// 방금 현상한 썸네일은 압축하지 않은 화상이라 화면용 사본까지 장당 0.7MB 를 차지하고, 사진을 넘긴
+    /// 만큼 쌓인다. 사진을 내려놓을 때 디스크에 적어 둔 JPEG(0.16MB)로 바꾼다.
+    @discardableResult
+    func compactThumbnail(_ frame: ScanFrame) -> Task<Void, Never>? {
+        guard libraryPersistenceEnabled, !frame.isPreviewScan,
+              let image = frame.thumbnailImage, let recipeID = frame.thumbnailRecipeID,
+              !image.representations.contains(where: { $0 is NSBitmapImageRep }) else { return nil }
+        let url = thumbnailFileURL(for: frame)
+        return Task { [weak frame, thumbnailDiskCache] in
+            let stored = await thumbnailDiskCache.loadStored(at: url, matchingRecipe: recipeID)
+            guard let frame, let stored, frame.thumbnailImage === image else { return }
+            frame.thumbnailImage = stored
+        }
     }
 
     /// cleaned raw generation이 바뀌면 Raw/Neutral 비교와 렌더 입력 캐시는 이전 recipe 픽셀을

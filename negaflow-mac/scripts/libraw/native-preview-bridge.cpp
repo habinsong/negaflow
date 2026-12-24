@@ -8,6 +8,7 @@
 #include <cstring>
 #include <vector>
 #include <omp.h>
+#include <sys/mman.h>
 
 extern "C" int negaflow_libraw_preview_size(libraw_data_t* data, int* width, int* height) {
     if (!data || !data->parent_class || !data->image || !width || !height ||
@@ -26,6 +27,11 @@ extern "C" int negaflow_libraw_preview_size(libraw_data_t* data, int* width, int
 // Read canonical linear camera RGB directly. The upstream output curve is identity for
 // gamma=1, bright=1 and no_auto_bright=1. Match the Swift area reducer's accumulation
 // order, with FP contraction disabled by the build. The source stays owned by LibRaw.
+// The bitmap (about 70 MB) is mapped directly: a freed malloc block of that size stays charged to
+// the process on macOS. Release it with negaflow_libraw_free_preview, not libraw_dcraw_clear_mem.
+extern "C" void negaflow_libraw_free_preview(libraw_processed_image_t* bitmap) {
+    if (bitmap) munmap(bitmap, sizeof(*bitmap) + bitmap->data_size);
+}
 extern "C" libraw_processed_image_t* negaflow_libraw_make_preview(
     libraw_data_t* data, int target_width, int target_height) {
     int width, height;
@@ -33,9 +39,10 @@ extern "C" libraw_processed_image_t* negaflow_libraw_make_preview(
         target_width > width || target_height > height ||
         static_cast<size_t>(target_width) * target_height > 128ULL * 1024 * 1024) return nullptr;
     const size_t bytes = static_cast<size_t>(target_width) * target_height * 8;
-    auto* bitmap = static_cast<libraw_processed_image_t*>(std::malloc(sizeof(libraw_processed_image_t) + bytes));
-    if (!bitmap) return nullptr;
-    std::memset(bitmap, 0, sizeof(*bitmap));
+    void* mapping = mmap(nullptr, sizeof(libraw_processed_image_t) + bytes, PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (mapping == MAP_FAILED) return nullptr;
+    auto* bitmap = static_cast<libraw_processed_image_t*>(mapping);
     bitmap->type = LIBRAW_IMAGE_BITMAP;
     bitmap->width = target_width; bitmap->height = target_height;
     bitmap->colors = 4; bitmap->bits = 16; bitmap->data_size = static_cast<unsigned>(bytes);
@@ -91,7 +98,7 @@ extern "C" libraw_processed_image_t* negaflow_libraw_make_preview(
         }
         return bitmap;
     } catch (...) {
-        std::free(bitmap);
+        negaflow_libraw_free_preview(bitmap);
         return nullptr;
     }
 }

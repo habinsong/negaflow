@@ -236,6 +236,14 @@ Load a scanner from Library to scan film.</value>
     <value>B&amp;W Positive</value>
     <comment>AppLocalizedText.filmTypeBlackAndWhitePositive</comment>
   </data>
+  <data name="filmTypeDigitalColor.Text" xml:space="preserve">
+    <value>Digital Color</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalColor</comment>
+  </data>
+  <data name="filmTypeDigitalBlackAndWhite.Text" xml:space="preserve">
+    <value>Digital B&amp;W</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalBW</comment>
+  </data>
   <data name="importImages.Text" xml:space="preserve">
     <value>Import Photos</value>
     <comment>AppLocalizedText.importImages</comment>
@@ -1578,7 +1586,6 @@ Load a scanner from Library to scan film.</value>
   <data name="scanProgressScanningRGB.Text" xml:space="preserve"><value>Scanning film</value><comment>AppLocalizedPhrase.scanProgressScanningRGB</comment></data>
   <data name="scanProgressScanningIR.Text" xml:space="preserve"><value>Scanning IR channel</value><comment>AppLocalizedPhrase.scanProgressScanningIR</comment></data>
   <data name="scanProgressProcessingNegative.Text" xml:space="preserve"><value>Processing scan data</value><comment>AppLocalizedPhrase.scanProgressProcessingNegative</comment></data>
-  <data name="scanProgressRenderingLook.Text" xml:space="preserve"><value>Rendering preview develop</value><comment>AppLocalizedPhrase.scanProgressRenderingLook</comment></data>
   <data name="scanProgressExporting.Text" xml:space="preserve"><value>Exporting</value><comment>AppLocalizedPhrase.scanProgressExporting</comment></data>
   <data name="scanProgressComplete.Text" xml:space="preserve"><value>Scan complete</value><comment>AppLocalizedPhrase.scanProgressComplete</comment></data>
   <data name="scanProgressScannerBusy.Text" xml:space="preserve"><value>Scanner busy</value><comment>AppLocalizedPhrase.scanProgressScannerBusy</comment></data>

@@ -18,7 +18,7 @@ public sealed class DevelopDefectRegionEdit
 
     public uint MaskStrideBytes { get; init; }
 
-    public ReadOnlyMemory<byte> Mask { get; init; }
+    public DevelopDefectPlane Mask { get; init; }
 
     public double Strength { get; init; } = 1.0;
 
@@ -37,11 +37,11 @@ public sealed class DevelopDefectInfraredCluster
 
     public uint CoreMaskStrideBytes { get; init; }
 
-    public ReadOnlyMemory<byte> CoreMask { get; init; }
+    public DevelopDefectPlane CoreMask { get; init; }
 
     public uint AttenuationStrideBytes { get; init; }
 
-    public ReadOnlyMemory<byte>? AttenuationR16 { get; init; }
+    public DevelopDefectPlane? AttenuationR16 { get; init; }
 
 }
 

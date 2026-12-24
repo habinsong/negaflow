@@ -202,16 +202,16 @@ final class ChannelHeadroomTests: XCTestCase {
     }
 
     /// 같은 고정 통계에서 맥과 윈도우(`test_channel_guard_matches_macos`)가 같은 값을 낸다. 채널 한도가 노출을
-    /// 0.638 → 0.335 로 줄이고 농도·흰색·검정을 그 노출로 다시 푸는 경로다.
+    /// 0.638 → 0.186 로 줄이고 농도·흰색·검정을 그 노출로 다시 푸는 경로다.
     func testChannelGuardParityFixture() {
         let t = AutoAdjust.autoTone(Self.parityFixture(), filmType: .colorNegative)
-        XCTAssertEqual(t.exposure, 0.335171208, accuracy: 1e-6)
+        XCTAssertEqual(t.exposure, 0.185652453, accuracy: 1e-6)
         XCTAssertEqual(t.contrast, -0.15, accuracy: 1e-6)
         XCTAssertEqual(t.density, -0.4, accuracy: 1e-6)
         XCTAssertEqual(t.highlight, 0, accuracy: 1e-6)
         XCTAssertEqual(t.shadow, 0, accuracy: 1e-6)
-        XCTAssertEqual(t.whites, -0.045220701, accuracy: 1e-6)
-        XCTAssertEqual(t.blacks, -0.588419083, accuracy: 1e-6)
+        XCTAssertEqual(t.whites, 0.003652520, accuracy: 1e-6)
+        XCTAssertEqual(t.blacks, -0.481834698, accuracy: 1e-6)
     }
 
     /// 폐루프의 더 밝히는 몫: 중립 현상본이 없으면 잰 클리핑(원본에서 날아간 1%)을 모두 이미 쓴 몫으로 봐 새 클리핑을

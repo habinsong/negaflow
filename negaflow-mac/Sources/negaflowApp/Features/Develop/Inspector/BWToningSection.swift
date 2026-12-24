@@ -11,7 +11,7 @@ struct BWToningSection: View {
             InspectorRow(model.text(AppLocalizedPhrase.mode)) {
                 Picker(model.text(AppLocalizedPhrase.mode), selection: modeBinding) {
                     ForEach(BWToningMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
+                        Text(mode.displayName(language: model.appLanguage)).tag(mode)
                     }
                 }
                 .labelsHidden()
@@ -20,8 +20,8 @@ struct BWToningSection: View {
 
             if toning.mode != .none {
                 InspectorSlider(model.text(AppLocalizedPhrase.strength), value: strengthBinding, range: 0...1)
-                hueSlider(model.text(AppLocalizedPhrase.shadowHue), value: shadowHueBinding)
-                hueSlider(model.text(AppLocalizedPhrase.highlightHue), value: highlightHueBinding)
+                hueSlider(model.text(AppLocalizedPhrase.shadowHue), value: shadowHueBinding, resetValue: toning.mode.defaultShadowHue)
+                hueSlider(model.text(AppLocalizedPhrase.highlightHue), value: highlightHueBinding, resetValue: toning.mode.defaultHighlightHue)
             }
         }
     }
@@ -71,7 +71,7 @@ struct BWToningSection: View {
         )
     }
 
-    private func hueSlider(_ title: String, value: Binding<Double>) -> some View {
+    private func hueSlider(_ title: String, value: Binding<Double>, resetValue: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)
@@ -86,7 +86,7 @@ struct BWToningSection: View {
                     onCommit: { value.wrappedValue = $0 }
                 )
             }
-            ResettableSlider(value: value, in: 0...360, resetValue: 0)
+            ResettableSlider(value: value, in: 0...360, resetValue: resetValue)
                 .accessibilityLabel(title)
         }
     }

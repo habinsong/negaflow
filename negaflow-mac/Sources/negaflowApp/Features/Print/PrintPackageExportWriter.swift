@@ -417,9 +417,11 @@ enum PrintPackageExportWriter {
         ) else {
             throw ChromabaseError.writeFailed("invalid print package raster dimensions")
         }
+        // 노이즈 감소는 화소 크기에 맞춘 필터라 칸 크기로 줄인 뒤 걸면 질감까지 지운다. 화면과 같은 크기에서 건다.
+        let smallest = source.snapshot.params.noiseReduction > 1e-3 ? DevelopFrameRenderer.fullMaxDimension : 0
         let prepared = try ExportDevelopedFrameRenderer.prepareForPrintComposite(
             source.snapshot,
-            proxyLongEdge: proxyLongEdge
+            proxyLongEdge: max(proxyLongEdge, smallest)
         )
         guard aspectMatches(prepared.developedImage.extent.size, source.layoutSize) else {
             throw ChromabaseError.writeFailed("print package source geometry changed")

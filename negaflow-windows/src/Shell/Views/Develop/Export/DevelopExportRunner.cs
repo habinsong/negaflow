@@ -14,6 +14,10 @@ internal sealed class DevelopExportRunner
     private readonly OutputTaskGroup outputTasks = new();
     internal Task DrainAsync() => outputTasks.DrainAsync();
     internal bool IsRunning => outputTasks.IsRunning;
+
+    /// <summary>마지막 내보내기에서 나간 사진 파일입니다.</summary>
+    internal IReadOnlyList<string> LastFiles { get; private set; } = [];
+
     internal Task RunExportAsync() => RunTrackedAsync(RunExportCoreAsync);
     internal Task RunQuickExportAsync() => RunTrackedAsync(RunQuickExportCoreAsync);
     private async Task RunTrackedAsync(Func<Task> operation)
@@ -318,6 +322,7 @@ internal sealed class DevelopExportRunner
             FrameProgress = plans.Count == 1 ? ReportSingleFrameProgress(report) : null,
         };
         int finished = 0;
+        LastFiles = [];
         report(new ExportProgress(0, plans.Count));
         coordinator.ItemChanged += (_, item) =>
         {
@@ -353,6 +358,7 @@ internal sealed class DevelopExportRunner
                 $"  batch start files={plans.Count} slots={DevelopExportCoordinator.MaximumConcurrentExports}");
             using IDisposable _batch = ExportTrace.Measure("  batch");
             ExportBatchSummary summary = await coordinator.RunAsync(plans, encodingFor);
+            LastFiles = [.. completed.Select(item => item.Plan.DestinationPath)];
             int artifactFailures = 0;
             foreach (ExportBatchItem item in completed)
             {

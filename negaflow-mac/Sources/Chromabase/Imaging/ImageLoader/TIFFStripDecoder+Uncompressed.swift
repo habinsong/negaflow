@@ -9,14 +9,14 @@ extension TIFFStripDecoder {
     ///
     /// 파일을 메모리에 붙이지 않고 `pread` 로 읽는다. 읽는 동안 파일이 짧아져도 실패로 끝난다.
     static func readUncompressed(
-        _ url: URL, header: Header, rowBytes: Int, into output: UnsafeMutablePointer<UInt8>
+        _ url: URL, header: Header, strips: [Int], rowBytes: Int, into output: UnsafeMutablePointer<UInt8>
     ) -> Bool {
         let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { return false }
         defer { close(descriptor) }
         let rowsPerPiece = max(1, uncompressedPieceBytes / rowBytes)
         var pieces: [(offset: Int, firstRow: Int, rows: Int)] = []
-        for strip in header.stripOffsets.indices {
+        for strip in strips {
             let firstRow = strip * header.rowsPerStrip
             let rows = min(header.rowsPerStrip, header.height - firstRow)
             guard header.stripByteCounts[strip] >= rows * rowBytes else { return false }

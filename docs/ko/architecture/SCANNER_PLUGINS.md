@@ -45,7 +45,7 @@ Windows에서는 셸이 외부 플러그인용 `ScannerPluginGateway`나 데모 
 | `id` | 고유한 플러그인 ID |
 | `name` | 화면에 보이는 이름 |
 | `pluginVersion` | 선택 플러그인 버전 문자열 |
-| `kind` | 생략하면 기본값 `"scanner"`, 다른 문자열은 거부 |
+| `kind` | 생략하면 기본값 `"scanner"`. `"agent"`는 [에이전트 플러그인](AGENT_PLUGIN.md)이며 다른 문자열은 거부 |
 | `license` | 배포 라이선스 |
 | `homepage` | 프로젝트 주소 |
 | `executable` | 플러그인 폴더 안의 상대 경로(`.`, `..`, 선행 `/`, 심볼릭 링크, 리파스 포인트 불가) |

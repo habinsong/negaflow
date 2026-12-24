@@ -105,6 +105,7 @@ extension LibraryWorkspaceView {
                 )
             }
             Spacer(minLength: 0)
+            AgentRailButton()
         }
         .padding(.top, 10)
         .padding(.horizontal, 7)

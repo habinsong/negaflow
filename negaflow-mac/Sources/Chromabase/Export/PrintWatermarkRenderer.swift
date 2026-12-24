@@ -102,14 +102,7 @@ public enum PrintWatermarkRenderer {
             return CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1)).cropped(to: frameRect)
         case .blur:
             // 해상도와 무관하게 같은 모양이 되도록 정해진 긴 변까지 줄여 흐린 뒤 띠 전체를 채운다.
-            let extent = photo.extent
-            let scale = min(1, PrintWatermarkMetrics.blurWorkingLongEdge / max(extent.width, extent.height))
-            let small = scale < 1
-                ? photo.applyingFilter(
-                    "CILanczosScaleTransform",
-                    parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1]
-                )
-                : photo
+            let small = ImageDownscale.lanczos(photo, longEdge: PrintWatermarkMetrics.blurWorkingLongEdge)
             let blurred = small.clampedToExtent()
                 .applyingGaussianBlur(sigma: PrintWatermarkMetrics.blurSigma)
                 .cropped(to: small.extent)

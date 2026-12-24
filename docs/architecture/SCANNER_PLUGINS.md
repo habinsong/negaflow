@@ -45,7 +45,7 @@ The default manifest path is `~/Library/Application Support/negaflow/Plugins/<id
 | `id` | Unique plugin ID |
 | `name` | Name shown on screen |
 | `pluginVersion` | Optional plugin version string |
-| `kind` | Defaults to `"scanner"` if omitted; other values are refused |
+| `kind` | Defaults to `"scanner"` if omitted. `"agent"` is the [agent plugin](AGENT_PLUGIN.md); other values are refused |
 | `license` | Distribution license |
 | `homepage` | Project address |
 | `executable` | Relative path inside the plugin directory (no `.`, `..`, leading `/`, symlinks or reparse points) |

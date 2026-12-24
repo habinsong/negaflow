@@ -51,12 +51,17 @@ public:
         const GpuDevice& device,
         GpuToneStage& stage) noexcept;
 
-    // `image` 를 제자리에서 바꿉니다. `handled` 가 거짓이면 손대지 않았습니다.
+    // `image` 를 제자리에서 바꿉니다. `handled` 가 거짓이면 손대지 않았습니다. 같은 크기의 빈
+    // 텍스처 두 장(`pool`)을 넘기면 그것을 쓰고, 없으면 자기 것을 잡습니다.
     [[nodiscard]] GpuToneStageResult apply(
         const GpuDevice& device,
         imaging::WorkingImage& image,
         const imaging::WorkingToneAdjustParameters& parameters,
-        const imaging::ToneCurveMeasurementLimits& measurement_limits) const noexcept;
+        const imaging::ToneCurveMeasurementLimits& measurement_limits,
+        GpuWorkingImage* pool = nullptr) const noexcept;
+
+    // 자기 텍스처를 놓습니다. 다음 `apply` 가 다시 만듭니다.
+    void release_scratch() noexcept;
 
     // 이미 GPU 에 있는 텍스처에서 돌립니다. 올리지 않습니다.
     // `download` 가 참이면 마지막 결과를 `image` 로 내립니다.

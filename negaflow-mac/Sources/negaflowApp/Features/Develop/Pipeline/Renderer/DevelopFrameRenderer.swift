@@ -49,16 +49,4 @@ enum DevelopFrameRenderer {
             .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any,
         ])
     }()
-    static let linearRawProxyContext = CIContext(options: [
-        .useSoftwareRenderer: false,
-        .workingColorSpace: CGColorSpace(name: CGColorSpace.linearSRGB) as Any,
-        .outputColorSpace: CGColorSpace(name: CGColorSpace.linearSRGB) as Any,
-    ])
-    static let srgbRawProxyContext = CIContext(options: [
-        .useSoftwareRenderer: false,
-        .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any,
-        .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any,
-    ])
-
-
 }

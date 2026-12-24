@@ -101,6 +101,6 @@ public sealed partial class ScanProgressOverlay : UserControl
         Bar.Value = Math.Clamp(fraction, 0.0, 1.0);
         MessageText.Text = state.Phase == ScanPhase.Error && state.ErrorMessage.Length != 0
             ? state.ErrorMessage
-            : AppResources.Get(state.MessageKey, "Text");
+            : state.MessageKey.Length == 0 ? string.Empty : AppResources.Get(state.MessageKey, "Text");
     }
 }

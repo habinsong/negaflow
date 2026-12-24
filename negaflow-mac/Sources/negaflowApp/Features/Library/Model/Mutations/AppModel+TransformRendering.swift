@@ -225,9 +225,8 @@ extension AppModel {
             image = DevelopFrameRenderer.displayProxy(image, maxDimension: maxDimension)
         }
         guard !Task.isCancelled else { return nil }
-        return transformCIContext.createCGImage(
-            image, from: image.extent, format: .RGBA8,
-            colorSpace: colorSpace
+        return DisplayRaster.makeCGImage(
+            image, from: image.extent, context: transformCIContext, colorSpace: colorSpace
         )
     }
 }

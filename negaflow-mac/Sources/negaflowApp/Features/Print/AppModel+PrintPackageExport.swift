@@ -384,6 +384,7 @@ extension AppModel {
                     isOwnedByModel: ownsFrame(plan.frame)
                 )
             }
+            lastPrintPackageOutputURLs = result.outputURLs
             statusMessage = text(
                 AppLocalizedPhrase.exportCompleteFormat,
                 result.outputURLs.count == 1

@@ -47,6 +47,7 @@
                     <FontIcon x:Name="ExportRailIcon" FontSize="15" Glyph="&#xE72D;" />
                 </Button>
             </StackPanel>
+            <controls:AgentRailButton x:Name="AgentButton" x:FieldModifier="internal" Grid.Column="0" />
 
             <Border Grid.Column="1" Background="{ThemeResource NegaflowDividerBrush}" />
 

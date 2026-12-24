@@ -13,12 +13,6 @@ final class UITestDiskFixturePreparerTests: XCTestCase {
             isDirectory: true
         )
         defer {
-            isolatedDefaults(for: firstRoot).removePersistentDomain(
-                forName: isolatedDefaultsSuiteName(for: firstRoot)
-            )
-            isolatedDefaults(for: secondRoot).removePersistentDomain(
-                forName: isolatedDefaultsSuiteName(for: secondRoot)
-            )
             try? FileManager.default.removeItem(at: firstRoot)
             try? FileManager.default.removeItem(at: secondRoot)
         }
@@ -32,6 +26,10 @@ final class UITestDiskFixturePreparerTests: XCTestCase {
         let restored = AppModelFactory.make(configuration: firstConfiguration)
         XCTAssertEqual(restored.printWorkspaceSettingsStore.layoutMode, .contactSheet)
         XCTAssertEqual(restored.printWorkspaceSettingsStore.sheetColor, .gray)
+
+        // 설정은 시험 폴더 안에만 남는다.
+        AppModelFactory.isolatedDefaults(for: firstRoot).synchronize()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstRoot.appendingPathComponent("Preferences.plist").path))
 
         let independent = AppModelFactory.make(configuration: secondConfiguration)
         XCTAssertEqual(independent.printWorkspaceSettingsStore.layoutMode, .singleImage)
@@ -82,19 +80,5 @@ final class UITestDiskFixturePreparerTests: XCTestCase {
             developsImportsAutomatically: false,
             selectsAllFrames: false
         )
-    }
-
-    private func isolatedDefaults(for root: URL) -> UserDefaults {
-        UserDefaults(suiteName: isolatedDefaultsSuiteName(for: root))!
-    }
-
-    private func isolatedDefaultsSuiteName(for root: URL) -> String {
-        let identifier = root.path.data(using: .utf8)?.base64EncodedString()
-            ?? UUID().uuidString
-        let safeIdentifier = identifier
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: "+", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        return "com.negaflow.ui-tests.\(safeIdentifier)"
     }
 }

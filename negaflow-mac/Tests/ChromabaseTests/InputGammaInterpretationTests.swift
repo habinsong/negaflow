@@ -85,9 +85,7 @@ final class InputGammaInterpretationTests: XCTestCase {
             highResolutionThreshold: 0, inputGamma: gamma))
         XCTAssertTrue(preview.usesLinearSRGB)
         XCTAssertEqual(preview.image.extent.width, 4)
-        let reduced = full.image.applyingFilter("CILanczosScaleTransform", parameters: [
-            kCIInputScaleKey: 0.5, kCIInputAspectRatioKey: 1
-        ])
+        let reduced = ImageDownscale.lanczos(full.image, longEdge: 4)
         assertClose(samples(preview.image), samples(reduced), tolerance: 0.001)
         let automatic = try ImageLoader.loadImportedDecoded(url, inputGamma: .automatic)
         let legacy = try XCTUnwrap(ImageLoader.loadImportedDecoded(url))

@@ -78,7 +78,7 @@ public final class InputGammaPreviewSource: @unchecked Sendable {
         let image: CIImage
         if let power = resolved.value {
             let powered = encoded.applyingFilter("CIGammaAdjust", parameters: ["inputPower": power])
-            let proxy = Self.proxy(powered, maxDimension: maxDimension)
+            let proxy = ImageDownscale.lanczos(powered, longEdge: maxDimension)
             if let queue = Self.queue,
                Self.fitsTexture(width: Int(proxy.extent.width), height: Int(proxy.extent.height)),
                let buffer = queue.makeCommandBuffer() {
@@ -107,7 +107,7 @@ public final class InputGammaPreviewSource: @unchecked Sendable {
                 }
                 image = try InputGammaDecoder.decode(fallback, sourceICC: profile, gamma: resolved, maxDimension: maxDimension)
             }
-        } else { image = Self.proxy(automatic, maxDimension: maxDimension) }
+        } else { image = ImageDownscale.lanczos(automatic, longEdge: maxDimension) }
         return applyOrientation && orientation != 1 ? image.oriented(forExifOrientation: orientation) : image
     }
 
@@ -140,16 +140,5 @@ public final class InputGammaPreviewSource: @unchecked Sendable {
     private static func fitsTexture(width: Int, height: Int) -> Bool {
         width > 0 && height > 0
             && width <= maximumTextureDimension && height <= maximumTextureDimension
-    }
-
-    private static func proxy(_ source: CIImage, maxDimension: CGFloat) -> CIImage {
-        guard maxDimension.isFinite, maxDimension > 0 else { return source }
-        let ratio = min(1, maxDimension / max(source.extent.width, source.extent.height))
-        guard ratio < 1 else { return source }
-        let scaled = source.applyingFilter("CILanczosScaleTransform", parameters: [
-            kCIInputScaleKey: ratio, kCIInputAspectRatioKey: 1
-        ])
-        return scaled.cropped(to: CGRect(x: 0, y: 0,
-            width: scaled.extent.width.rounded(.down), height: scaled.extent.height.rounded(.down)))
     }
 }

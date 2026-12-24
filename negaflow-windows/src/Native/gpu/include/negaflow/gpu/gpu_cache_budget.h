@@ -64,8 +64,9 @@ void set_gpu_cache_limit_bytes(std::uint64_t bytes) noexcept;
 
 [[nodiscard]] std::uint64_t gpu_cache_limit_bytes() noexcept;
 
-/// 지금 풀이 실제로 들고 있는 텍스처 바이트입니다. 시험과 설정 화면이 보는 자리입니다.
-[[nodiscard]] std::uint64_t gpu_pool_resident_bytes() noexcept;
+/// 지금 살아 있는 작업 텍스처(<c>GpuWorkingImage</c>)의 바이트입니다. 풀 안팎을 가리지 않습니다.
+/// 시험과 설정 화면이 보는 자리입니다.
+[[nodiscard]] std::uint64_t gpu_texture_resident_bytes() noexcept;
 
 /// <summary>
 /// 그중 <b>시스템 RAM</b> 에 있는 몫입니다.
@@ -78,11 +79,9 @@ void set_gpu_cache_limit_bytes(std::uint64_t bytes) noexcept;
 /// </remarks>
 [[nodiscard]] std::uint64_t gpu_pool_system_memory_bytes() noexcept;
 
-/// 풀이 잡거나 놓을 때마다 부릅니다. 음수 변화는 `released` 로 넘깁니다.
-void add_gpu_pool_resident_bytes(std::uint64_t bytes) noexcept;
-void remove_gpu_pool_resident_bytes(std::uint64_t bytes) noexcept;
-
-/// 텍스처의 시스템 RAM 몫을 알립니다. 스테이징은 조회 시 따로 합산합니다.
-void set_gpu_pool_system_memory_bytes(std::uint64_t bytes) noexcept;
+/// 텍스처를 잡거나 놓을 때마다 <c>GpuWorkingImage</c> 가 부릅니다. <c>system_memory</c> 는 화소가
+/// 시스템 RAM 에 있는 장치(내장 그래픽·WARP)인지입니다.
+void add_gpu_texture_bytes(std::uint64_t bytes, bool system_memory) noexcept;
+void remove_gpu_texture_bytes(std::uint64_t bytes, bool system_memory) noexcept;
 
 }  // namespace negaflow::gpu

@@ -15,11 +15,11 @@ namespace {
 // 값 하나뿐이라 잠금까지는 필요 없고, 조금 늦게 반영돼도 다음 `ensure` 에서 맞습니다.
 std::atomic<std::uint64_t> g_manual_limit_bytes{0ULL};
 
-// 지금 풀이 들고 있는 텍스처 바이트입니다.
-std::atomic<std::uint64_t> g_pool_resident_bytes{0ULL};
+// 지금 살아 있는 작업 텍스처 바이트입니다. 만든 만큼만 빼므로 0 아래로 내려가지 않습니다.
+std::atomic<std::uint64_t> g_texture_bytes{0ULL};
 
 // 그중 시스템 RAM 에 있는 몫입니다. 외장 그래픽에서는 0 입니다.
-std::atomic<std::uint64_t> g_pool_system_memory_bytes{0ULL};
+std::atomic<std::uint64_t> g_texture_system_memory_bytes{0ULL};
 
 [[nodiscard]] std::uint64_t installed_memory_bytes() noexcept {
     MEMORYSTATUSEX status{};
@@ -99,33 +99,27 @@ std::uint64_t gpu_cache_limit_bytes() noexcept {
     return g_manual_limit_bytes.load(std::memory_order_relaxed);
 }
 
-std::uint64_t gpu_pool_resident_bytes() noexcept {
-    return g_pool_resident_bytes.load(std::memory_order_relaxed);
+std::uint64_t gpu_texture_resident_bytes() noexcept {
+    return g_texture_bytes.load(std::memory_order_relaxed);
 }
 
-void add_gpu_pool_resident_bytes(const std::uint64_t bytes) noexcept {
-    g_pool_resident_bytes.fetch_add(bytes, std::memory_order_relaxed);
+void add_gpu_texture_bytes(const std::uint64_t bytes, const bool system_memory) noexcept {
+    g_texture_bytes.fetch_add(bytes, std::memory_order_relaxed);
+    if (system_memory) {
+        g_texture_system_memory_bytes.fetch_add(bytes, std::memory_order_relaxed);
+    }
 }
 
-void remove_gpu_pool_resident_bytes(const std::uint64_t bytes) noexcept {
-    // 뺄셈이 0 아래로 내려가면 감싸 돌아 거대한 수가 됩니다. 그러면 그 뒤 모든 `ensure` 가
-    // 예산 초과로 거부되어 GPU 가 통째로 꺼집니다 — 잘못 세는 것보다 훨씬 큰 사고입니다.
-    std::uint64_t current = g_pool_resident_bytes.load(std::memory_order_relaxed);
-    while (true) {
-        const std::uint64_t next = current > bytes ? current - bytes : 0ULL;
-        if (g_pool_resident_bytes.compare_exchange_weak(
-                current, next, std::memory_order_relaxed)) {
-            return;
-        }
+void remove_gpu_texture_bytes(const std::uint64_t bytes, const bool system_memory) noexcept {
+    g_texture_bytes.fetch_sub(bytes, std::memory_order_relaxed);
+    if (system_memory) {
+        g_texture_system_memory_bytes.fetch_sub(bytes, std::memory_order_relaxed);
     }
 }
 
 std::uint64_t gpu_pool_system_memory_bytes() noexcept {
-    return g_pool_system_memory_bytes.load(std::memory_order_relaxed) + gpu_staging_system_memory_bytes();
-}
-
-void set_gpu_pool_system_memory_bytes(const std::uint64_t bytes) noexcept {
-    g_pool_system_memory_bytes.store(bytes, std::memory_order_relaxed);
+    return g_texture_system_memory_bytes.load(std::memory_order_relaxed) +
+        gpu_staging_system_memory_bytes();
 }
 
 }  // namespace negaflow::gpu

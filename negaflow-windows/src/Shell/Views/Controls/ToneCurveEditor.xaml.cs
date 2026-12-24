@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Negaflow.Shell.Develop;
 using Negaflow.Shell.Localization;
 using Negaflow.Catalog;
 using Windows.Foundation;
@@ -18,6 +19,7 @@ public sealed partial class ToneCurveEditor : UserControl
 {
     private const double HandleRadius = 4.0;
     private const double PointerHitRadius = 18.0;
+    private const int CurveSampleCount = 96;
 
     private readonly ToneCurveEditing editing = new();
     private bool dragging;
@@ -132,15 +134,15 @@ public sealed partial class ToneCurveEditor : UserControl
             Stroke = new SolidColorBrush(ChannelColor(editing.Channel)),
             StrokeThickness = 2.0,
         };
-        foreach (PointCurvePoint point in display)
+        foreach (PointCurvePoint point in PointCurveShape.Sample(display, CurveSampleCount))
         {
             curve.Points.Add(ToCanvasPoint(point, width, height));
         }
         CurveCanvas.Children.Add(curve);
 
-        for (int index = 0; index < stored.Count; index++)
+        for (int index = 0; index < display.Count; index++)
         {
-            Point point = ToCanvasPoint(stored[index], width, height);
+            Point point = ToCanvasPoint(display[index], width, height);
             bool selected = index == editing.SelectedIndex;
             Ellipse handle = new()
             {

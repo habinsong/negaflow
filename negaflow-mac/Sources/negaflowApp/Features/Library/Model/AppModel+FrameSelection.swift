@@ -235,7 +235,6 @@ extension AppModel {
     var maxResidentCleanedRaw: Int { frameCacheManager.maxResidentCleanedRaw }
     var maxResidentDeveloped: Int { frameCacheManager.maxResidentDeveloped }
     var processingActive: Bool { developController.processingActive }
-    var processingDetail: String { developController.processingDetail }
 
     func handleSelectedFrameChange(from oldValue: UUID?) {
         noteSelectionStep(from: oldValue)
@@ -251,6 +250,7 @@ extension AppModel {
         }
         prepareSelectedFrameDefects(frame)
         warmNeighborDefectRecords(around: frame)
+        releaseIdleDefectCanvases()
         markDevelopedResident(frame)
         // 이 사진의 편집 되돌리기 기준점. 없으면 첫 조정이 기준점 세우기로 소모돼 되돌릴 수 없다.
         if frameEditBaselines[frame.id] == nil { noteFrameEditBaseline(frame) }

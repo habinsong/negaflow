@@ -45,7 +45,7 @@ Windows では、シェルは外部プラグイン向けの `ScannerPluginGatewa
 | `id` | 一意のプラグイン ID |
 | `name` | 画面に表示する名前 |
 | `pluginVersion` | 任意のプラグインバージョン文字列 |
-| `kind` | 省略時は既定の `"scanner"`。それ以外の値は拒否 |
+| `kind` | 省略時は既定の `"scanner"`。`"agent"` は[エージェントプラグイン](AGENT_PLUGIN.md)、それ以外の値は拒否 |
 | `license` | 配布ライセンス |
 | `homepage` | プロジェクトのアドレス |
 | `executable` | プラグインフォルダー内の相対パス（`.`、`..`、先頭の `/`、シンボリックリンク、リパースポイントは不可） |

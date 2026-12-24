@@ -126,8 +126,6 @@ GpuAccelerator::GpuAccelerator() noexcept {
             gpu::GpuKernelStatus::ok;
         gpu_init_step("vibrance_ready begin");
         state->vibrance_ready =
-            gpu::GpuVibranceTable::create(state->device, state->vibrance_table) ==
-                gpu::GpuKernelStatus::ok &&
             gpu::GpuMutedSceneVibrance::create(state->device, state->muted_vibrance) ==
                 gpu::GpuKernelStatus::ok &&
             gpu::GpuColorModel::create(state->device, state->color_model) ==
@@ -271,7 +269,13 @@ GpuToneOutcome GpuAccelerator::apply_working_tone_adjustments(
                 image.pixels.data(), image.width, image.height, image.stride_pixels, slot);
         }
     } else {
-        result = state_->tone.apply(state_->device, image, parameters, measurement_limits);
+        // 풀에 상주 화상이 없으면 풀의 두 장을 씁니다. 자기 것을 따로 잡으면 같은 크기의 텍스처가
+        // 두 벌 남습니다.
+        const bool pooled = state_->resident.host == nullptr &&
+            state_->pool.ensure(state_->device, image.width, image.height, 2);
+        result = state_->tone.apply(
+            state_->device, image, parameters, measurement_limits,
+            pooled ? state_->pool.images() : nullptr);
     }
     if (!result.handled || result.status != imaging::WorkingToneAdjustStatus::ok) {
         return outcome;

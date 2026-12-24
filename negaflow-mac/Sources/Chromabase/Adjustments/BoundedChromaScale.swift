@@ -44,4 +44,18 @@ enum BoundedChromaScale {
             "inputBrightness": 0.0,
         ])
     }
+
+    /// 비브런스. 시스템 `CIVibrance` 는 채도를 R·G·B 산술 평균 기준으로 바꿔 밝기까지 움직였다
+    /// (25³ 격자 실측: 세기 −0.8 에서 L* 최대 24.7). 세기는 그 필터의 응답에 맞추고 휘도만 지킨다.
+    static func applyVibrance(to image: CIImage, amount: Double) -> CIImage {
+        guard amount.isFinite else { return image }
+        if let kernel = ChromabaseMetalKernels.colorKernel(named: "vibranceKeepingLuma"),
+           let output = kernel.apply(
+               extent: image.extent,
+               arguments: [image, Float(amount), kneeFraction]
+           ) {
+            return output.cropped(to: image.extent)
+        }
+        return apply(to: image, factor: 1.0 + amount * 0.25)
+    }
 }

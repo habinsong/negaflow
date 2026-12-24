@@ -536,11 +536,11 @@ void deferred_transform_preview_matches_cpu() {
     }
 }
 
-// 변환(원근)도 발행 커널이 함께 처리합니다(`SampleDestination`). CPU `perspective_warp` 와 같은
-// 역호모그래피·같은 이중선형이지만 셈이 float 라 한두 단계 차이는 허용합니다. 빈 곳은 흰색에
+// 변환(원근)도 발행 커널이 함께 처리합니다(`SampleDestination`). CPU `apply_image_transform_gather` 와 같은
+// 역호모그래피·같은 바이큐빅이지만 셈이 float 라 한두 단계 차이는 허용합니다. 빈 곳은 흰색에
 // 커버리지 0 이어야 하고, 그 자리가 CPU 와 어긋나면 안 됩니다(경계 화소 몇 개는 예외). 예전에는
 // 원근 하나로 상주 화상을 통째로 내려 CPU 로 와프·발행했습니다 — 내려받기가 BGRA 한 번이어야 합니다.
-void deferred_perspective_preview_stays_on_the_gpu() {
+void deferred_perspective_preview_stays_on_the_gpu(const double straighten) {
     if (!GpuAccelerator::shared().available()) {
         return;
     }
@@ -553,12 +553,13 @@ void deferred_perspective_preview_stays_on_the_gpu() {
     parameters.perspective.active = true;
     parameters.perspective.vertical = 30.0;
     parameters.perspective.horizontal = -12.0;
+    parameters.straighten_angle = straighten;
     parameters.uncovered_fill = negaflow::imaging::UncoveredFill::white_without_coverage;
     negaflow::imaging::ImageTransformGather gather{};
     expect(
         negaflow::imaging::plan_image_transform_gather(parameters, width, height, gather) &&
-            gather.perspective,
-        "a perspective without straighten must plan a gather");
+            gather.resample,
+        "a perspective must plan a gather");
 
     // CPU 기준: 반전 → 톤 → 변환 → 발행(커버리지).
     WorkingImage source = make_image();
@@ -643,7 +644,9 @@ void deferred_perspective_preview_stays_on_the_gpu() {
         }
     }
     const std::size_t pixels = cpu_bgra.size() / 4U;
-    expect(uncovered > pixels / 50U, "the fixture perspective must leave an uncovered area");
+    // 수평 보정을 함께 쓰면 내접 사각형이 빈 곳을 거의 다 잘라 냅니다.
+    expect(uncovered > (straighten == 0.0 ? pixels / 50U : 0U),
+           "the fixture perspective must leave an uncovered area");
     if (worst > 2 || coverage_mismatch > pixels / 1000U + 2U) {
         std::cerr << "FAIL: deferred perspective BGRA max code delta " << worst
                   << " coverage mismatches " << coverage_mismatch << " downloads=" << stats.downloads
@@ -856,7 +859,8 @@ int main() {
     scene_corrections_match_on_hardware_and_warp();
     scene_neutral_balance_runs_on_gpu();
     deferred_transform_preview_matches_cpu();
-    deferred_perspective_preview_stays_on_the_gpu();
+    deferred_perspective_preview_stays_on_the_gpu(0.0);
+    deferred_perspective_preview_stays_on_the_gpu(-3.2);
 
     if (failures != 0) {
         std::cerr << failures << " gpu accelerator check(s) failed\n";

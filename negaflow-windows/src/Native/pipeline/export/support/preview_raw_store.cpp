@@ -227,6 +227,33 @@ void preview_raw_update_base(
 void preview_raw_store_reset() noexcept {
     const std::lock_guard<std::mutex> guard{g_mutex};
     g_entries.clear();
+    report_cache_resident_bytes(FrameCacheKind::preview_proxy, 0ULL);
+}
+
+std::uint64_t preview_raw_store_release(const std::uint64_t wanted) noexcept {
+    const std::unique_lock<std::mutex> guard{g_mutex, std::try_to_lock};
+    if (!guard.owns_lock()) {
+        return 0ULL;
+    }
+    const auto idle = [](const PreviewRawSlot& slot) noexcept {
+        return slot.image == nullptr || slot.image.use_count() == 1;
+    };
+    std::uint64_t released = 0ULL;
+    for (std::size_t index = 0U; released < wanted && index + 1U < g_entries.size();) {
+        const PreviewRawEntry& entry = g_entries[index];
+        if (!idle(entry.settled) || !idle(entry.interactive)) {
+            ++index;
+            continue;
+        }
+        released += entry_bytes(entry);
+        g_entries.erase(g_entries.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+    std::uint64_t resident = 0ULL;
+    for (const PreviewRawEntry& entry : g_entries) {
+        resident += entry_bytes(entry);
+    }
+    report_cache_resident_bytes(FrameCacheKind::preview_proxy, resident);
+    return released;
 }
 
 std::uint64_t preview_raw_store_resident_bytes() noexcept {

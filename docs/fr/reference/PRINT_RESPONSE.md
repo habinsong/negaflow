@@ -16,7 +16,7 @@ Les mesures de scène sont mises en cache pendant que les curseurs manuels bouge
 
 ## Autres cibles et RAW
 
-Les cibles de scanner explicites gardent l'analyse de scène et la primitive fixe `shoulder-print-response-v4`. L'analyse de scène n'a pas de plafond de 1,8D universel. Un préréglage de film applique des facteurs relatifs fixes et ne normalise pas discrètement chaque vue.
+Les cibles de scanner explicites gardent l'analyse de scène et la primitive fixe `shoulder-print-response-v4`. L'analyse de scène n'a pas de plafond de 1,8D universel. Avec un préréglage de film, la plage reste mesurée dans chaque vue, puis multipliée par les facteurs relatifs du film pour chaque canal.
 
 Les deux plateformes décodent le RAW d'un négatif avec LibRaw `output_color=0`, transfert linéaire et multiplicateurs de canal unitaires. La mesure de la base et l'inversion se font sur le RVB d'appareil dématricé, puis `rgb_cam` fait passer le positif en sRGB linéaire. La balance des blancs de prise de vue, la luminosité automatique et l'ajustement du maximum selon la scène sont désactivés. L'aperçu, les caches de défauts et l'export gardent la matrice différée. Le rendu des photos numériques est séparé. Une sortie native non prise en charge échoue, au lieu de se rabattre en silence sur un négatif traité par matrice. Cet ordre ne remplace pas un étalonnage mesuré de l'appareil, de la lumière et du film. Les TIFF bruts et les TIFF à source figée sont des images RVB de travail non inversées : leur matrice de couleur est appliquée à cette frontière de sortie.
 

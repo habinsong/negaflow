@@ -338,7 +338,9 @@ int main() {
     const auto& acutance_golden =
         negaflow::fixtures::film_emulation_acutance_golden_cases
             [acutance_golden_case_index];
-    constexpr std::uint32_t acutance_width = 33U;
+    // 선예도 반경은 긴 변 6000 화소 기준입니다. 기준값은 폭 33 의 그림에서 뽑았습니다.
+    constexpr std::uint32_t acutance_width = 6000U;
+    constexpr std::uint32_t acutance_golden_center_x = 16U;
     constexpr std::uint32_t acutance_height = 9U;
     constexpr std::uint32_t acutance_center_x = acutance_width / 2U;
     constexpr std::uint32_t acutance_center_y = acutance_height / 2U;
@@ -371,6 +373,7 @@ int main() {
              sample < acutance_golden.expected_center_samples.size();
              ++sample) {
             const std::uint32_t column =
+                acutance_center_x - acutance_golden_center_x +
                 negaflow::fixtures::film_emulation_acutance_sample_x_begin +
                 static_cast<std::uint32_t>(sample);
             actual_samples.push_back(

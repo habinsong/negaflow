@@ -61,12 +61,14 @@ public struct ParametricToneCurve: Sendable, Equatable {
         return k
     }
 
+    /// 매듭 기울기(Fritsch–Carlson). 기울기의 부호가 바뀌는 매듭은 극값이라 평평하게 두어 곡선이 매듭 값을 넘지
+    /// 않는다. 포인트 커브(`CurveLUT`)도 쓰므로 내려가는 구간도 받는다.
     static func monotoneTangents(_ xs: [Double], _ ys: [Double]) -> [Double] {
         let n = xs.count
         var d = [Double](repeating: 0, count: n - 1)
         for k in 0..<(n - 1) {
             let rise: Double = ys[k + 1] - ys[k]
-            let run: Double = xs[k + 1] - xs[k]
+            let run: Double = max(xs[k + 1] - xs[k], 1e-9)
             d[k] = rise / run
         }
         var m = [Double](repeating: 0, count: n)
@@ -78,7 +80,7 @@ public struct ParametricToneCurve: Sendable, Equatable {
         }
         for i in 0..<(n - 1) {
             let slope: Double = d[i]
-            guard slope > 0 else { m[i] = 0; m[i + 1] = 0; continue }
+            guard abs(slope) > 1e-12 else { m[i] = 0; m[i + 1] = 0; continue }
             let a: Double = m[i] / slope
             let b: Double = m[i + 1] / slope
             let s: Double = a * a + b * b

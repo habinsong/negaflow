@@ -37,8 +37,7 @@ enum SoftwareDefectDetector {
 
         let source = image.cropped(to: extent)
         let scaled = scale < 1.0
-            ? source.applyingFilter("CILanczosScaleTransform", parameters: [
-                kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1.0])
+            ? ImageDownscale.lanczos(source, longEdge: CGFloat(maxDetectDim))
             : source
         let rgba = renderRGBAf(scaled, width: dW, height: dH, context: context)
 

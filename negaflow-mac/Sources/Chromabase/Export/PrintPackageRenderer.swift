@@ -135,18 +135,11 @@ public enum PrintPackageRenderer {
             height: unitCrop.height * extent.height
         ).intersection(extent)
         guard validRect(cropRect) else { return nil }
-        image = normalize(image.cropped(to: cropRect))
 
         let destination = scaled(item.destinationRectPoints, by: pixelsPerPoint)
         guard validRect(destination) else { return nil }
-        let scaleX = destination.width / image.extent.width
-        let scaleY = destination.height / image.extent.height
-        image = image.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
-        image = image.transformed(by: CGAffineTransform(
-            translationX: destination.minX - image.extent.minX,
-            y: destination.minY - image.extent.minY
-        ))
-        return image.cropped(to: scaled(item.cellRectPoints, by: pixelsPerPoint))
+        return ImageDownscale.placed(image, from: cropRect, in: destination)
+            .cropped(to: scaled(item.cellRectPoints, by: pixelsPerPoint))
     }
 
     private static func textImage(

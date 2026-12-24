@@ -74,7 +74,14 @@ internal sealed class DevelopBaseEditor
             //     params.manualBaseRGB = frame.baseRGB ?? SIMD3(0.90, 0.65, 0.45)
             // **자동으로 잰 base 가 먼저입니다.** 앞 판은 그 절반을 빠뜨리고 늘 0.90/0.65/0.45
             // 를 넣어, 자동에서 수동으로 옮기는 순간 방금까지 보고 있던 그림이 딴 것이 됐습니다.
-            manualBase = ManualBaseOrMeasured(null, measuredBase);
+            // 잰 값은 배율을 곱하기 전이라, 자동에서 넘어올 때는 배율까지 곱해 넣습니다. macOS 도 같습니다.
+            double scale = frame.Base.Mode == BaseEstimationMode.Auto ? frame.Base.Scale : 1.0;
+            manualBase = ManualBaseOrMeasured(null, measuredBase is { } measured
+                ? new(
+                    Math.Clamp(measured.Red * scale, 0.0, 1.0),
+                    Math.Clamp(measured.Green * scale, 0.0, 1.0),
+                    Math.Clamp(measured.Blue * scale, 0.0, 1.0))
+                : null);
         }
         return Edit(
             frame,

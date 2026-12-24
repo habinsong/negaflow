@@ -4,23 +4,16 @@
 #include <windows.h>
 
 #include <cmath>
-#include <cstddef>
-#include <vector>
+#include <cstdint>
 
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_working_image.h"
 #include "negaflow/gpu/shaders/color_model_ColorModelMain.h"
 #include "negaflow/gpu/shaders/muted_scene_vibrance_MutedSceneVibranceMain.h"
-#include "negaflow/imaging/muted_scene_vibrance.h"
-#include "negaflow/imaging/muted_scene_vibrance_table.h"
 #include "negaflow/imaging/white_balance.h"
 
 namespace negaflow::gpu {
 namespace {
-
-using negaflow::imaging::detail::vibrance_table_entry_count;
-using negaflow::imaging::detail::vibrance_table_g;
-using negaflow::imaging::detail::vibrance_table_quantum;
 
 // CPU 판의 `identity_threshold`(`color_model.cpp:16`)와 같은 값이어야 합니다.
 constexpr float identity_threshold = 1.0e-3F;
@@ -29,9 +22,7 @@ constexpr float identity_threshold = 1.0e-3F;
 struct alignas(16) MutedSceneVibranceConstants final {
     GpuPointwiseExtent extent{};
     float amount{0.0F};
-    float blend{0.0F};
-    float quantum{0.0F};
-    std::uint32_t low{0U};
+    float padding[3]{0.0F, 0.0F, 0.0F};
 };
 
 static_assert(sizeof(MutedSceneVibranceConstants) == 32U, "two constant registers");
@@ -49,43 +40,12 @@ struct alignas(16) ColorModelConstants final {
     float green_primary{0.0F};
     float blue_primary{0.0F};
     std::uint32_t gates{0U};
-    std::uint32_t vibrance_low{0U};
-    float vibrance_blend{0.0F};
-    float vibrance_quantum{0.0F};
-    float vibrance_amount{0.0F};
     float padding[2]{0.0F, 0.0F};
 };
 
-static_assert(sizeof(ColorModelConstants) == 80U, "five constant registers");
+static_assert(sizeof(ColorModelConstants) == 64U, "four constant registers");
 
 } // namespace
-
-GpuKernelStatus GpuVibranceTable::create(
-    const GpuDevice& device,
-    GpuVibranceTable& table) noexcept {
-    if (GpuLookupTable::create(
-            device, vibrance_table_entry_count, sizeof(float), table.table_) !=
-        GpuKernelStatus::ok) {
-        return GpuKernelStatus::resource_creation_failed;
-    }
-    // 표는 `uint16` 이고 CPU 는 읽을 때마다 `static_cast<float>` 합니다. 셰이더에서
-    // 언패킹하면 화소마다 비트 연산이 붙으므로 **한 번 펴서** 올립니다. 값은 같습니다 —
-    // `uint16` 은 float 로 정확히 표현됩니다.
-    std::vector<float> flattened;
-    try {
-        flattened.resize(vibrance_table_entry_count);
-    } catch (...) {
-        return GpuKernelStatus::resource_creation_failed;
-    }
-    for (std::size_t index = 0U; index < vibrance_table_entry_count; ++index) {
-        flattened[index] = static_cast<float>(vibrance_table_g[index]);
-    }
-    if (table.table_.upload(device, flattened.data(), vibrance_table_entry_count) !=
-        GpuKernelStatus::ok) {
-        return GpuKernelStatus::resource_creation_failed;
-    }
-    return GpuKernelStatus::ok;
-}
 
 GpuKernelStatus GpuMutedSceneVibrance::create(
     const GpuDevice& device,
@@ -100,27 +60,15 @@ GpuKernelStatus GpuMutedSceneVibrance::create(
 
 GpuKernelStatus GpuMutedSceneVibrance::dispatch(
     const GpuDevice& device,
-    const GpuVibranceTable& table,
     const GpuWorkingImage& source,
     GpuWorkingImage& destination,
     const float amount) const noexcept {
-    if (!table.is_valid()) {
-        return GpuKernelStatus::device_unavailable;
-    }
     if (!std::isfinite(amount)) {
         return GpuKernelStatus::non_finite_parameter;
     }
-    // 판 선택은 **CPU 의 공개 함수**를 그대로 부릅니다. 여기서 다시 고르면 두 벌입니다.
-    const imaging::VibrancePlaneSelection selection =
-        imaging::select_vibrance_planes(amount);
-
     MutedSceneVibranceConstants payload{};
     payload.amount = amount;
-    payload.blend = selection.blend;
-    payload.quantum = vibrance_table_quantum;
-    payload.low = selection.low;
-    return kernel_.dispatch_with_extra(
-        device, source, table.lookup().srv(), destination, &payload, sizeof(payload));
+    return kernel_.dispatch(device, source, destination, &payload, sizeof(payload));
 }
 
 GpuKernelStatus GpuColorModel::create(
@@ -136,13 +84,9 @@ GpuKernelStatus GpuColorModel::create(
 
 GpuKernelStatus GpuColorModel::dispatch(
     const GpuDevice& device,
-    const GpuVibranceTable& table,
     const GpuWorkingImage& source,
     GpuWorkingImage& destination,
     const imaging::ColorModelParameters& parameters) const noexcept {
-    if (!table.is_valid()) {
-        return GpuKernelStatus::device_unavailable;
-    }
     if (!imaging::valid_color_model_parameters(parameters)) {
         return GpuKernelStatus::non_finite_parameter;
     }
@@ -155,7 +99,8 @@ GpuKernelStatus GpuColorModel::dispatch(
     payload.white_balance_green = white_balance.green;
     payload.white_balance_blue = white_balance.blue;
     payload.color_depth = parameters.color_depth;
-    payload.vibrance = parameters.vibrance;
+    // `color_model.cpp` 와 같이 슬라이더의 0.8배가 비브런스 식의 amount 입니다.
+    payload.vibrance = parameters.vibrance * 0.8F;
     payload.saturation = parameters.saturation;
     payload.red_primary = parameters.red_primary;
     payload.green_primary = parameters.green_primary;
@@ -175,17 +120,7 @@ GpuKernelStatus GpuColorModel::dispatch(
     }
     payload.gates = gates;
 
-    // `color_model.cpp:81` — 슬라이더의 0.8배가 표의 amount 입니다.
-    const float vibrance_amount = parameters.vibrance * 0.8F;
-    const imaging::VibrancePlaneSelection selection =
-        imaging::select_vibrance_planes(vibrance_amount);
-    payload.vibrance_amount = vibrance_amount;
-    payload.vibrance_low = selection.low;
-    payload.vibrance_blend = selection.blend;
-    payload.vibrance_quantum = vibrance_table_quantum;
-
-    return kernel_.dispatch_with_extra(
-        device, source, table.lookup().srv(), destination, &payload, sizeof(payload));
+    return kernel_.dispatch(device, source, destination, &payload, sizeof(payload));
 }
 
 } // namespace negaflow::gpu

@@ -53,6 +53,8 @@ struct DevelopAdjustmentSections: View, Equatable {
         lhs.displayState == rhs.displayState
     }
 
+    private static let defaults = DevelopParameters()
+
     private var expandedPanel: InspectorPanel? { displayState.expandedPanel }
     private var isBWToningAvailable: Bool { displayState.isBWToningAvailable }
     private var debugMetricsText: String? { displayState.debugMetricsText }
@@ -214,11 +216,11 @@ struct DevelopAdjustmentSections: View, Equatable {
             }
             if showNoiseReductionStrength {
                 InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionStrength), value: toneBinding(\.noiseReduction), range: 0.05...1, focusID: .noiseReduction, focusedSlider: focusedSlider)
-                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionLuminance), value: toneBinding(\.noiseReductionLuma), range: 0...1, focusID: .noiseReductionLuma, focusedSlider: focusedSlider)
-                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionColor), value: toneBinding(\.noiseReductionChroma), range: 0...1, focusID: .noiseReductionChroma, focusedSlider: focusedSlider)
-                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionDarkTones), value: toneBinding(\.noiseReductionDarkTone), range: 0...1, focusID: .noiseReductionDarkTone, focusedSlider: focusedSlider)
-                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionDetail), value: toneBinding(\.noiseReductionDetail), range: 0...1, focusID: .noiseReductionDetail, focusedSlider: focusedSlider)
-                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionGrainProtect), value: toneBinding(\.noiseReductionGrainProtect), range: 0...1, focusID: .noiseReductionGrainProtect, focusedSlider: focusedSlider)
+                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionLuminance), value: toneBinding(\.noiseReductionLuma), range: 0...1, focusID: .noiseReductionLuma, focusedSlider: focusedSlider, doubleClickResetValue: Self.defaults.noiseReductionLuma)
+                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionColor), value: toneBinding(\.noiseReductionChroma), range: 0...1, focusID: .noiseReductionChroma, focusedSlider: focusedSlider, doubleClickResetValue: Self.defaults.noiseReductionChroma)
+                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionDarkTones), value: toneBinding(\.noiseReductionDarkTone), range: 0...1, focusID: .noiseReductionDarkTone, focusedSlider: focusedSlider, doubleClickResetValue: Self.defaults.noiseReductionDarkTone)
+                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionDetail), value: toneBinding(\.noiseReductionDetail), range: 0...1, focusID: .noiseReductionDetail, focusedSlider: focusedSlider, doubleClickResetValue: Self.defaults.noiseReductionDetail)
+                InspectorSlider(model.text(AppLocalizedPhrase.noiseReductionGrainProtect), value: toneBinding(\.noiseReductionGrainProtect), range: 0...1, focusID: .noiseReductionGrainProtect, focusedSlider: focusedSlider, doubleClickResetValue: Self.defaults.noiseReductionGrainProtect)
             }
             InspectorSlider(model.text(AppLocalizedPhrase.grain), value: toneBinding(\.grain), range: 0...1, focusID: .grain, focusedSlider: focusedSlider)
             InspectorSlider(model.text(AppLocalizedPhrase.sharpness), value: toneBinding(\.sharpness), range: 0...1, focusID: .sharpness, focusedSlider: focusedSlider)

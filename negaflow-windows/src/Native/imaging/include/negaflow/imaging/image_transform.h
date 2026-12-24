@@ -9,7 +9,7 @@
 namespace negaflow::imaging {
 
 inline constexpr char image_transform_algorithm_version[] =
-    "chromabase-image-transform-cpu-v1";
+    "chromabase-image-transform-cpu-v2";
 
 enum class ImageRotation : std::uint8_t {
     degrees_0 = 0,
@@ -65,38 +65,37 @@ struct ImageTransformResult final {
     WorkingImage image{};
 };
 
-// 기울이기가 없는 변환은 **정수 자리 옮김뿐**입니다 — 회전·뒤집기는 좌표 치환이고
-// 자르기는 부분 사각형입니다. 그래서 화소를 옮겨 담는 대신 "목표 화소가 원본의 어디를
-// 읽는가" 만 적어 두면, 읽는 쪽(프리뷰 발행)이 그 자리에서 바로 가져갈 수 있습니다.
+// 변환 전체를 "목표 화소가 원본의 어디를 읽는가" 로 적은 계획입니다. 회전·뒤집기·자르기는 정수
+// 자리 옮김이고, 원근·수평 보정은 두 식을 합친 3×3 행렬 하나로 **한 번만** 읽습니다. CPU
+// `apply_image_transform_gather` 와 발행 커널(`preview_display_encode.hlsl`)이 같은 계획을 쓰므로
+// 변환이 있는 프리뷰도 화상이 GPU 에 머뭅니다.
 //
-// 왜 필요한가 — 프리뷰 사슬은 GPU 에 머무는데 `apply_image_transform` 은 호스트 버퍼를
-// 새로 만듭니다. 그 한 자리 때문에 사슬이 끊기고 발행이 CPU 로 떨어졌습니다
-// (`docs/performance-optimization/04-adjustment-latency.md`). 이 계획을 발행 커널에
-// 넘기면 자르기가 있는 사진도 사슬이 GPU 에 머뭅니다.
-//
-// 기울이기(`straighten_angle`)는 CPU 가 원근 다음에 한 번 더 이중선형으로 읽으므로 여기 담지
-// 않습니다. 그때는 `false` 를 돌려주고 호출부가 CPU `apply_image_transform` 을 그대로 씁니다.
-// 원근만 있으면 담습니다(위 `perspective`).
+// 두 보정을 차례로 그리면 그림을 두 번 보간해 그만큼 흐려집니다. 보간은 바이큐빅(Catmull-Rom)이고
+// 링잉은 가장 가까운 네 화소의 범위로 눌러 막습니다. 1.64° 회전에서 잰 값(0.3 cycle/px 응답, 균일
+// 잡음의 자리별 표준편차): 이중선형 0.74·0.51~0.81, 이 식 0.88·0.66~0.94. macOS
+// `ImageTransformResample`·`geometryResample` 과 같은 식입니다.
 struct ImageTransformGather final {
     std::uint32_t output_width{0};
     std::uint32_t output_height{0};
-    // 방위를 적용한 좌표계에서의 자르기 시작점입니다. 원근이 있으면 원근 출력 위의 자리입니다.
+    // 자르기 전 그림에서의 자르기 시작점입니다.
     std::uint32_t crop_left{0};
     std::uint32_t crop_top{0};
     ImageRotation rotation{ImageRotation::degrees_0};
     bool flip_horizontal{false};
     bool flip_vertical{false};
-    // 원근(변환). 수평 보정이 없을 때만 담습니다. 출력(원근 출력 사각형) 화소 중심을
-    // 역호모그래피로 방위 적용 좌표에 되돌려 이중선형으로 **한 번** 읽습니다 — CPU
-    // `perspective_warp` 와 같은 식입니다. 자리 옮김만 하는 방위·자르기는 그 앞뒤에서
-    // 정확히 같은 화소를 고르므로, 두 단계로 나눈 CPU 결과와 같은 그림이 됩니다(셈은 float).
-    bool perspective{false};
-    PerspectiveParameters perspective_parameters{};
-    std::array<double, 9> perspective_inverse{};
-    double perspective_left{0.0};
-    double perspective_top{0.0};
     std::uint32_t oriented_width{0};
     std::uint32_t oriented_height{0};
+    // 원근이나 수평 보정이 있으면 true 입니다. 아래 값은 그때만 씁니다.
+    bool resample{false};
+    // 자르기 전 출력 크기입니다.
+    std::uint32_t base_width{0};
+    std::uint32_t base_height{0};
+    // 출력 좌표(중심 원점) → 방위를 적용한 원본 좌표(중심 원점). 화소, y 아래, 행 우선입니다.
+    std::array<double, 9> matrix{};
+    // 원본이 닿지 않는 자리가 남는가. 아니면 가장자리 화소를 그대로 늘려 읽습니다.
+    bool leaves_uncovered{false};
+    // 출력 화소 한 변을 나누어 읽는 수입니다. 줄어드는 자리의 앨리어싱을 막습니다.
+    std::uint32_t subsamples{1};
     UncoveredFill uncovered_fill{UncoveredFill::opaque_white};
 };
 
@@ -114,6 +113,11 @@ struct ImageTransformGather final {
 [[nodiscard]] ImageTransformResult apply_image_transform(
     WorkingImage image,
     const ImageTransformParameters& parameters) noexcept;
+
+// 이미 세운 계획을 CPU 로 겁니다. 계획은 `image` 의 크기로 세운 것이어야 합니다.
+[[nodiscard]] ImageTransformResult apply_image_transform_gather(
+    const WorkingImage& image,
+    const ImageTransformGather& gather) noexcept;
 
 [[nodiscard]] const char* image_transform_status_name(
     ImageTransformStatus status) noexcept;

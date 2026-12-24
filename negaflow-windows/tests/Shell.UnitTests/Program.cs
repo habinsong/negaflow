@@ -30,6 +30,11 @@ internal static class Program
             FrameCacheEngineLimitsTests.Run();
             return Report("memory_regression_tests");
         }
+        if (args is ["--agent-only"])
+        {
+            Negaflow.Shell.UnitTests.Agent.AgentControlTests.Run();
+            return Report("agent_tests");
+        }
         if (args is ["--custom-targets-only"])
         {
             CustomTargetTests.Run();
@@ -88,6 +93,7 @@ internal static class Program
         }
         DevelopRouteRestoreTests.Run();
         ThumbnailLifecycleTests.Run();
+        BackgroundThreadPriorityTests.Run();
         ThumbnailCacheRegressionTests.Run();
         PreviewRouteDeliveryTests.Run();
         PreviewSettleTests.Run();
@@ -137,6 +143,7 @@ internal static class Program
         ForegroundRenderGateTests.Run();
         RemovedDefectSidecarTests.Run();
         Negaflow.Shell.UnitTests.Defects.ColdExportDefectCoverageTests.Run();
+        Negaflow.Shell.UnitTests.Defects.DefectProjectionMemoryTests.Run();
         Negaflow.Shell.UnitTests.Develop.CropAspectExactnessTests.Run();
         GrainMendDetectionSessionTests.Run();
         GrainMendPreviewBuildStateTests.Run();
@@ -211,6 +218,7 @@ internal static class Program
         LibraryCatalogAutoRecoveryTests.Run();
         PrintLayoutTemplateTests.Run();
         PrintWatermarkTests.Run();
+        Negaflow.Shell.UnitTests.Agent.AgentControlTests.Run();
 
         return Report("shell_unit_tests");
     }

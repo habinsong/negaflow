@@ -63,6 +63,8 @@ public sealed partial class DevelopWorkspaceView
         /// 지금 이웃을 끝내고 멈춥니다. 미리 읽던 바로 그 사진을 사용자가 골랐을 때 섭니다.
         /// </summary>
         public volatile bool StopAfterCurrent;
+
+        public BackgroundThreadPriority Priority { get; } = new();
     }
 
     private void WarmNeighborSettledPreviews(LibraryFrameSnapshot current)
@@ -118,23 +120,13 @@ public sealed partial class DevelopWorkspaceView
             {
                 // 앞 예열이 어떻게 끝났든 이번 예열은 그대로 갑니다.
             }
-            ThreadPriority previousPriority = Thread.CurrentThread.Priority;
-            bool priorityChanged = false;
+            pass.Priority.Enter();
             try
             {
-                try
-                {
-                    Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
-                    priorityChanged = true;
-                }
-                catch (Exception error) when (error is ThreadStateException or
-                    System.Security.SecurityException)
-                {
-                }
                 int pixelBytes = checked((int)((ulong)edge * edge * 4UL));
                 byte[] pixels = neighborWarmPixels is { } kept && kept.Length == pixelBytes
                     ? kept
-                    : neighborWarmPixels = GC.AllocateUninitializedArray<byte>(pixelBytes);
+                    : neighborWarmPixels = LargeManagedBuffers.Allocate(pixelBytes);
                 foreach (LibraryFrameSnapshot neighbor in warmOrder)
                 {
                     if (run.IsCancelRequested || pass.StopAfterCurrent)
@@ -155,17 +147,7 @@ public sealed partial class DevelopWorkspaceView
             finally
             {
                 _ = System.Threading.Interlocked.CompareExchange(ref neighborWarmPass, null, pass);
-                if (priorityChanged)
-                {
-                    try
-                    {
-                        Thread.CurrentThread.Priority = previousPriority;
-                    }
-                    catch (Exception error) when (error is ThreadStateException or
-                        System.Security.SecurityException)
-                    {
-                    }
-                }
+                pass.Priority.Leave();
                 _ = System.Threading.Interlocked.CompareExchange(
                     ref neighborWarmRun, null, run);
                 run.Dispose();
@@ -187,6 +169,7 @@ public sealed partial class DevelopWorkspaceView
             string.Equals(pass.WarmingFrameId, keepingFrameId, StringComparison.Ordinal))
         {
             pass.StopAfterCurrent = true;
+            pass.Priority.Raise();
             PreviewTrace.Write("warm preview keep " + keepingFrameId);
             return;
         }

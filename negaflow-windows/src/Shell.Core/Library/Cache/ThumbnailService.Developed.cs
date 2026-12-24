@@ -74,7 +74,7 @@ public sealed partial class ThumbnailService
         }
         int bytes = (int)required;
         var ticket = work.Observe(frameId);
-        var preview = new DevelopedPreview(bgra[..bytes].ToArray(), width, height, settled);
+        var preview = new DevelopedPreview(CopyPixels(bgra[..bytes]), width, height, settled);
         work.Publish(ticket, () => RememberResident(frameId, preview, null));
     }
 
@@ -98,7 +98,7 @@ public sealed partial class ThumbnailService
         if (work.Knows(frame.Id) && work.Observe(frame.Id).Identity is { } desired && desired != identity) { return; }
         ObserveFrame(frame);
         var ticket = work.Observe(frame.Id);
-        var preview = new DevelopedPreview(bgra[..bytes].ToArray(), width, height, settled);
+        var preview = new DevelopedPreview(CopyPixels(bgra[..bytes]), width, height, settled);
         if (renderedIdentity is not null &&
             (!DevelopedPreviewCacheIdentityFactory.TryCreate(frame, out var current) || !renderedIdentity.Matches(current))) { return; }
         work.Publish(ticket, () => RememberResident(frame.Id, preview, renderedIdentity));
@@ -260,13 +260,30 @@ public sealed partial class ThumbnailService
         });
     }
 
-    private void EvictDeveloped(string frameId) => developed.TryRemove(frameId, out _);
+    private void EvictDeveloped(string frameId)
+    {
+        if (developed.TryRemove(frameId, out DevelopedPreview evicted))
+        {
+            LargeManagedBuffers.Retire(evicted.Pixels.LongLength);
+        }
+    }
+
+    private static byte[] CopyPixels(ReadOnlySpan<byte> bgra)
+    {
+        byte[] copy = LargeManagedBuffers.Allocate(bgra.Length);
+        bgra.CopyTo(copy);
+        return copy;
+    }
 
     private void RememberResident(string frameId, DevelopedPreview preview, DevelopedPreviewCacheIdentity? identity)
     {
         var recipeIdentity = work.Observe(frameId).Identity;
         lock (cachePolicyGate)
         {
+            if (developed.TryGetValue(frameId, out DevelopedPreview replaced))
+            {
+                LargeManagedBuffers.Retire(replaced.Pixels.LongLength);
+            }
             developed[frameId] = preview with { Identity = identity, RecipeIdentity = recipeIdentity };
             SyncDisplayCacheBudget();
             developedResidency.MarkResident(frameId, preview.Pixels.LongLength, EvictDeveloped);
@@ -377,7 +394,7 @@ public sealed partial class ThumbnailService
             }
 
             uint edge = DevelopPreviewProxy.BufferEdge(maxDimension);
-            byte[] pixels = new byte[(long)edge * edge * 4];
+            byte[] pixels = LargeManagedBuffers.Allocate((long)edge * edge * 4);
             DevelopedPreviewCacheIdentity? identity =
                 DevelopedPreviewCacheIdentityFactory.TryCreate(frame, out var created)
                     ? created
@@ -406,8 +423,9 @@ public sealed partial class ThumbnailService
 
             if (ticket.Identity != ThumbnailCacheIdentity.Create(frame)) { return; }
             int count = checked((int)(result.ImageWidth * result.ImageHeight * 4));
-            var preview = new DevelopedPreview(pixels.AsSpan(0, count).ToArray(),
+            var preview = new DevelopedPreview(CopyPixels(pixels.AsSpan(0, count)),
                 (int)result.ImageWidth, (int)result.ImageHeight, false) { Proof = proof };
+            LargeManagedBuffers.Retire(pixels.LongLength);
             bool stored = false;
             work.Publish(ticket, () =>
             {

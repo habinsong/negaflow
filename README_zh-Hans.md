@@ -84,6 +84,8 @@ Windows 安装程序装进用户文件夹，不要求管理员权限。它没有
 
 连接扫描仪需要另外的插件。SANE 扫描仪用 [`negaflow-scanner-sane`](https://github.com/habinsong/negaflow-scanner-sane)，macOS 和 Windows 都能用。
 
+要与 GPT、Claude、Gemini 对话来使用 negaflow，请安装 [`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp) 插件。
+
 ## 功能
 
 > 把模拟胶片变成成品照片所需的功能。

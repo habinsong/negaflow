@@ -57,8 +57,46 @@ internal static class ThumbnailLifecycleTests
             try { await pending; } catch (ObjectDisposedException) { disposeRace = true; }
             await disposed;
             Check(!disposeRace, "thumbnail_dispose_never_releases_disposed_semaphore");
+            await VerifyEditWaitsForSettledPreviewAsync(root);
         }
         finally { if (Directory.Exists(root)) { Directory.Delete(root, true); } }
+    }
+
+    /// <summary>
+    /// 보고 있는 사진을 고치면 화면의 정착본이 썸네일이 됩니다. 정착본이 도는 동안 같은 그림을 따로
+    /// 현상하면 그 렌더가 다음 편집과 겹칩니다. 정착본이 오지 않는 사진은 그 뒤에 현상해야 합니다.
+    /// </summary>
+    private static async Task VerifyEditWaitsForSettledPreviewAsync(string root)
+    {
+        var frame = Frame(null, sourcePath: Path.Combine(root, "edited.tif"));
+        int renders = 0;
+        var exporter = new PixelExporter((_, pixels) => { pixels[0] = 3; Interlocked.Increment(ref renders); });
+        await using var service = new ThumbnailService(exporter, new PixelCodec(), new FakeDispatcher(true), root);
+        service.Request(frame);
+        await service.WaitUntilIdleAsync();
+        Check(renders == 1, "thumbnail_first_request_renders_once");
+
+        var edited = frame with { DevelopTarget = DevelopTarget.Hr };
+        IDisposable settling = Negaflow.Shell.Develop.ForegroundRenderGate.Enter();
+        service.RefreshRecipes([edited]);
+        await Task.Delay(200);
+        Check(renders == 1, "thumbnail_edit_never_renders_while_preview_is_settling");
+        // 렌더가 끝난 뒤 정착본이 화면 스레드에 닿기까지 틈이 있습니다. 그 틈에 시작하면 같은 그림을
+        // 두 번 현상합니다. 기계가 밀려 틈이 기다리는 시간(120 ms)보다 길어졌으면 판정하지 않습니다.
+        var handoff = System.Diagnostics.Stopwatch.StartNew();
+        settling.Dispose();
+        await Task.Delay(30);
+        service.Publish(frame.Id, new byte[] { 9, 0, 0, 255 }, 1, 1);
+        bool onTime = handoff.ElapsedMilliseconds < 110;
+        await service.WaitUntilIdleAsync();
+        Check(renders == 1 || !onTime, "thumbnail_edit_reuses_settled_preview");
+        int settledRenders = renders;
+        Check(service.TryGet(frame.Id)?[0] == 9, "thumbnail_edit_shows_settled_preview");
+
+        service.RefreshRecipes([edited with { DevelopTarget = DevelopTarget.Main }]);
+        await service.WaitUntilIdleAsync();
+        Check(renders == settledRenders + 1, "thumbnail_edit_without_settled_preview_renders");
+        Check(service.TryGet(frame.Id)?[0] == 3, "thumbnail_edit_without_settled_preview_shows_new_render");
     }
 
     internal sealed class PixelCodec(Action? before = null) : IThumbnailCodec

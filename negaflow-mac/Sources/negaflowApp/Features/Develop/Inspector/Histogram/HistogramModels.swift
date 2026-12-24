@@ -46,8 +46,8 @@ struct HistogramBins {
     let g: [Int]
     let b: [Int]
     let totalPixels: Int
-    private let shadowClipCounts: (red: Int, green: Int, blue: Int)
-    private let highlightClipCounts: (red: Int, green: Int, blue: Int)
+    let shadowClipCounts: (red: Int, green: Int, blue: Int)
+    let highlightClipCounts: (red: Int, green: Int, blue: Int)
 
     init(
         luma: [Int],

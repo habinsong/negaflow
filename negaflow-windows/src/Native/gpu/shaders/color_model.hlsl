@@ -20,6 +20,7 @@ cbuffer ColorModelConstants : register(b0) {
     float WhiteBalanceGreen;
     float WhiteBalanceBlue;
     float ColorDepth;
+    // 비브런스 식의 amount 입니다(슬라이더의 0.8배).
     float Vibrance;
     float Saturation;
     float RedPrimary;
@@ -28,16 +29,10 @@ cbuffer ColorModelConstants : register(b0) {
     // 호스트가 판정한 게이트. 비트 하나씩 씁니다:
     // 1=white balance(온도·틴트) 4=colorDepth 8=vibrance 16=saturation 32=primaries
     uint Gates;
-    uint VibranceLow;
-    float VibranceBlend;
-    float VibranceQuantum;
-    // vibrance 커널이 받는 amount 는 슬라이더의 0.8배입니다(`color_model.cpp:81`).
-    float VibranceAmount;
     float2 Padding1;
 };
 
 // `apply_saturation` 과 같습니다 — 앵커가 **Rec.709 휘도**입니다.
-// (vibrance 의 앵커는 산술 평균이라 다릅니다. 섞지 마십시오.)
 // 키우는 쪽은 채널이 0 또는 1 에 닿기 전에 접습니다(`BoundedChromaScale`, tone_shared.hlsli).
 float3 ApplySaturation(float3 color, float factor) {
     float y = dot(color, LumaCoefficients);
@@ -61,8 +56,7 @@ void ColorModelMain(uint3 id : SV_DispatchThreadID) {
         color = ApplySaturation(color, 1.0 + (ColorDepth * 0.35));
     }
     if ((Gates & 8u) != 0u) {
-        color = ApplyMeasuredVibrance(
-            color, VibranceAmount, VibranceLow, VibranceBlend, VibranceQuantum);
+        color = ApplyVibrance(color, Vibrance);
     }
     if ((Gates & 16u) != 0u) {
         color = ApplySaturation(color, 1.0 + (Saturation * 0.6));

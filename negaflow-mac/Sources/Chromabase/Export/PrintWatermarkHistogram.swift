@@ -17,17 +17,10 @@ public enum PrintWatermarkHistogram {
         guard count > 0,
               extent.width.isFinite, extent.height.isFinite,
               extent.width >= 1, extent.height >= 1 else { return nil }
-        let scale = min(1, sampleLongEdge / max(extent.width, extent.height))
-        let normalized = image.transformed(by: CGAffineTransform(
-            translationX: -extent.minX,
-            y: -extent.minY
-        ))
-        let sample = scale < 1
-            ? normalized.applyingFilter(
-                "CILanczosScaleTransform",
-                parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1]
-            )
-            : normalized
+        let sample = ImageDownscale.lanczos(
+            image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)),
+            longEdge: sampleLongEdge
+        )
         let width = max(1, Int(sample.extent.width.rounded(.down)))
         let height = max(1, Int(sample.extent.height.rounded(.down)))
         guard let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }

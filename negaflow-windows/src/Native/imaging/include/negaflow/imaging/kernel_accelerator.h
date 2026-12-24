@@ -177,7 +177,7 @@ using DigitalBwFilmLookFunction = bool (*)(
 // 흐린 장면 vibrance 입니다. `amount` 는 CPU 가 축소본에서 장면 평균 채도를 재서
 // 정한 값입니다 — 여기서 다시 재지 않습니다(축소기가 얽혀 있고 화소마다 같은 값입니다).
 //
-// **근사한 것입니다**(33³ 표의 삼선형 + 곱셈).
+// GPU 의 부동소수점 결과는 CPU 와 끝자리가 다릅니다.
 using MutedSceneVibranceFunction = bool (*)(
     float* pixels,
     std::uint32_t width,

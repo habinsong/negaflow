@@ -235,10 +235,12 @@ internal static class DevelopDefectCoordinateMapper
         double theta = angle * Math.PI / 180.0;
         double cosine = Math.Abs(Math.Cos(theta));
         double sine = Math.Abs(Math.Sin(theta));
-        resultHeight = Math.Min(
+        double kept = Math.Min(
             width * height / ((width * cosine) + (height * sine)),
             height * height / ((width * sine) + (height * cosine)));
-        resultWidth = (width / height) * resultHeight;
+        // 실제로 나오는 그림이 정수 화소로 내린 크기입니다(macOS `straightenedSize`, 네이티브 straighten).
+        resultWidth = Math.Max(1.0, Math.Floor(width / height * kept));
+        resultHeight = Math.Max(1.0, Math.Floor(kept));
     }
 
     private static void Dimensions(

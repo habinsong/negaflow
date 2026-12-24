@@ -73,7 +73,7 @@ Les réglages de développement comptent sept groupes sélectionnables séparém
 | Groupe | Valeurs |
 |---|---|
 | Gamma d'entrée | Interprétation du transfert de la source |
-| Échelle de base | Échelle de la base du film |
+| Échelle de la base | Échelle de la base du film |
 | Base | Type de film et procédé, cible, profil de scanner, base du film, étalonnage de plage par canal, Équilibre auto, Niveaux auto et équilibre neutre |
 | Tonalité | Exposition et contraste, densité, hautes lumières et ombres, ainsi que blancs, noirs et courbes de tonalité |
 | Couleur | Température et teinte, profondeur de couleur, vibrance et saturation, mélangeur et étalonnage, ainsi que calibrage, virage noir et blanc et émulation de film |

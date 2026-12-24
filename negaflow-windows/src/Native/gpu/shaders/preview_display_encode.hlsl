@@ -25,19 +25,20 @@ cbuffer PreviewDisplayEncodeConstants : register(b0) {
     uint Rotation;
     uint Flips;
     uint2 Padding3;
-    // ── 원근(변환) ────────────────────────────────────────────────────────────
-    // CPU `perspective_warp`: 원근 출력 화소 중심 → 역호모그래피 → 방위 적용 좌표에서
-    // 이중선형(반 화소 이동, 가장자리 고정). 원본 밖은 흰색에 `UncoveredAlpha`.
-    float4 InverseRow0;
-    float4 InverseRow1;
-    float4 InverseRow2;
-    float2 PerspectiveOrigin;
+    // ── 원근·수평 보정 ────────────────────────────────────────────────────────
+    // CPU `apply_image_transform_gather` 와 같은 식입니다. 행렬은 중심 원점 좌표끼리 잇습니다.
+    float4 MatrixRow0;
+    float4 MatrixRow1;
+    float4 MatrixRow2;
+    uint2 BaseExtent;
     uint2 OrientedExtent;
-    uint PerspectiveEnabled;
+    uint Resample;
     float UncoveredAlpha;
     // 1 이면 알파에 커버리지를 씁니다(`PreviewTarget.coverage_alpha`). 0 이면 언제나 1.
     uint CoverageAlpha;
-    uint Padding4;
+    uint Subsamples;
+    uint LeavesUncovered;
+    uint3 Padding4;
 };
 
 // 방위를 적용한 좌표의 한 화소가 원본의 어느 화소인가. CPU `orient` 은 **출력에서 원본으로**
@@ -72,34 +73,69 @@ float4 ReadOriented(uint2 oriented) {
     return Source[OrientedToSource(oriented)];
 }
 
-// 목표 화소의 값. 원근이 없으면 자리 옮김뿐이고, 있으면 CPU `perspective_warp` 와 같은 식으로
-// 이중선형으로 읽습니다.
-float4 SampleDestination(uint2 destination) {
-    float4 result = float4(1.0, 1.0, 1.0, UncoveredAlpha);
-    if (PerspectiveEnabled == 0u) {
-        result = Source[SourceCoordinate(destination)];
-    } else {
-        float3 canvas = float3(PerspectiveOrigin + float2(destination + CropOrigin) + 0.5, 1.0);
-        float z = dot(InverseRow2.xyz, canvas);
-        float2 extent = float2(OrientedExtent);
-        float2 mapped = float2(-1.0, -1.0);
-        if (abs(z) > 1e-12) {
-            mapped = float2(dot(InverseRow0.xyz, canvas), dot(InverseRow1.xyz, canvas)) / z;
+// Catmull-Rom 으로 읽고 가장 가까운 네 화소의 범위로 누릅니다. `p` 는 방위를 적용한 원본 화소 좌표입니다.
+float4 ReadBicubic(float2 p) {
+    float2 q = p - 0.5;
+    float2 base = floor(q);
+    float2 t = q - base;
+    float2 t2 = t * t;
+    float2 t3 = t2 * t;
+    float2 w[4];
+    w[0] = (-0.5 * t3) + t2 - (0.5 * t);
+    w[1] = (1.5 * t3) - (2.5 * t2) + 1.0;
+    w[2] = (-1.5 * t3) + (2.0 * t2) + (0.5 * t);
+    w[3] = (0.5 * t3) - (0.5 * t2);
+    float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+    float4 low = float4(1e30, 1e30, 1e30, 1e30);
+    float4 high = -low;
+    [unroll] for (int j = 0; j < 4; ++j) {
+        [unroll] for (int i = 0; i < 4; ++i) {
+            float2 c = clamp(base + float2(i - 1, j - 1), float2(0.0, 0.0), float2(OrientedExtent) - 1.0);
+            float4 s = ReadOriented(uint2(c));
+            sum += s * (w[i].x * w[j].y);
+            if ((i == 1 || i == 2) && (j == 1 || j == 2)) {
+                low = min(low, s);
+                high = max(high, s);
+            }
         }
-        bool inside = !any(isnan(mapped)) && !any(isinf(mapped)) &&
-            mapped.x >= 0.0 && mapped.y >= 0.0 && mapped.x <= extent.x && mapped.y <= extent.y;
-        if (inside) {
-            float2 c = clamp(mapped - 0.5, float2(0.0, 0.0), extent - 1.0);
-            uint2 p0 = uint2(floor(c));
-            uint2 p1 = min(p0 + 1u, OrientedExtent - 1u);
-            float2 t = c - float2(p0);
-            float4 a = ReadOriented(p0);
-            float4 b = ReadOriented(uint2(p1.x, p0.y));
-            float4 d0 = ReadOriented(uint2(p0.x, p1.y));
-            float4 d1 = ReadOriented(p1);
-            float4 top = a + (b - a) * t.x;
-            float4 bottom = d0 + (d1 - d0) * t.x;
-            result = top + (bottom - top) * t.y;
+    }
+    return clamp(sum, low, high);
+}
+
+// 목표 화소의 값. 보정이 없으면 자리 옮김뿐입니다.
+float4 SampleDestination(uint2 destination) {
+    float4 empty = float4(1.0, 1.0, 1.0, UncoveredAlpha);
+    float4 result = empty;
+    float3 o = float3((float2(destination + CropOrigin) + 0.5) - (0.5 * float2(BaseExtent)), 1.0);
+    float z = dot(MatrixRow2.xyz, o);
+    if (Resample == 0u) {
+        result = Source[SourceCoordinate(destination)];
+    } else if (z > 1e-9) {
+        float2 size = float2(OrientedExtent);
+        float2 u = float2(dot(MatrixRow0.xyz, o), dot(MatrixRow1.xyz, o)) / z;
+        // 출력 한 화소를 옮겼을 때 원본에서 움직이는 거리
+        float2 dx = (float2(MatrixRow0.x, MatrixRow1.x) - (u * MatrixRow2.x)) / z;
+        float2 dy = (float2(MatrixRow0.y, MatrixRow1.y) - (u * MatrixRow2.y)) / z;
+        float2 p = u + (0.5 * size);
+        float coverage = 1.0;
+        if (LeavesUncovered != 0u) {
+            float2 slope = max(float2(length(float2(dx.x, dy.x)), length(float2(dx.y, dy.y))), 1e-9);
+            float2 inside = saturate(0.5 + (min(p, size - p) / slope));
+            coverage = inside.x * inside.y;
+        }
+        if (coverage > 0.0) {
+            // 줄어드는 자리는 원본 화소가 이미 적분한 폭을 뺀 만큼만 더 적분합니다.
+            float2 scale = float2(length(dx), length(dy));
+            float2 width = sqrt(max(1.0 - (1.0 / max(scale * scale, 1.0)), 0.0));
+            float4 color = float4(0.0, 0.0, 0.0, 0.0);
+            [loop] for (uint j = 0u; j < Subsamples; ++j) {
+                [loop] for (uint i = 0u; i < Subsamples; ++i) {
+                    float2 offset = (((float2(i, j) + 0.5) / float(Subsamples)) - 0.5) * width;
+                    color += ReadBicubic(p + (dx * offset.x) + (dy * offset.y));
+                }
+            }
+            color /= float(Subsamples * Subsamples);
+            result = lerp(empty, color, coverage);
         }
     }
     return result;

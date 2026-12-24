@@ -84,6 +84,8 @@ Der Windows-Installer legt die App in Ihrem Benutzerordner ab und verlangt keine
 
 Für einen Scanner brauchen Sie ein separates Plug-in. Für SANE-Scanner ist das [`negaflow-scanner-sane`](https://github.com/habinsong/negaflow-scanner-sane), das unter macOS und Windows läuft.
 
+Um negaflow im Gespräch mit GPT, Claude oder Gemini zu bedienen, installieren Sie das Plug-in [`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp).
+
 ## Funktionen
 
 > Die Funktionen, die aus analogem Film ein fertiges Foto machen.

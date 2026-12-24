@@ -98,7 +98,8 @@ DigitalBwFilmLookResult apply_digital_bw_film_look(
             const FilmEmulationAcutanceParameters acutance{
                 parameters.emulation, strength};
             plan.acutance = has_film_emulation_acutance_change(acutance)
-                ? prepare_film_emulation_acutance(acutance)
+                ? prepare_film_emulation_acutance(
+                      acutance, result.image.width, result.image.height)
                 : FilmEmulationAcutanceSetup{};
             plan.grain = {profile.grain_amplitude, 0.0, profile.grain_size};
             plan.grain_strength = resolve_override(parameters.grain_override, strength);

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import CoreImage
 import ImageIO
@@ -158,6 +159,31 @@ final class InputGammaWorkflowTests: XCTestCase {
                 XCTAssertNil(frame.baseRGB)
             }
         }
+    }
+
+    /// 자동에서 수동으로 넘어가면 배율까지 곱한 값이 들어가 보고 있던 그림이 그대로여야 한다.
+    func testSwitchingFromScaledAutoToManualKeepsTheAppliedBase() throws {
+        let frame = try makeFrame()
+        func mode(_ frame: ScanFrame) -> Binding<DevelopParameters.BaseMode> {
+            DevelopInspectorBindings.baseMode(
+                frame: frame, autoMatchScannerProfile: .constant(false), scannerProfiles: [],
+                setModelScannerProfileID: { _ in }, onChange: {}, onSync: {})
+        }
+        frame.baseRGB = SIMD3(0.8, 0.4, 0.2)
+        frame.params.baseScale = try FilmBaseScale(1.25)
+        mode(frame).wrappedValue = .manual
+        let manual = try XCTUnwrap(frame.params.manualBaseRGB)
+        XCTAssertEqual(manual.x, 1.0, accuracy: 1e-9)
+        XCTAssertEqual(manual.y, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(manual.z, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(frame.params.baseScale.value, 1.25)
+
+        let film = try makeFrame()
+        film.baseRGB = SIMD3(0.8, 0.4, 0.2)
+        film.params.baseEstimationMode = .preset
+        film.params.baseScale = try FilmBaseScale(1.25)
+        mode(film).wrappedValue = .manual
+        XCTAssertEqual(film.params.manualBaseRGB, SIMD3(0.8, 0.4, 0.2))
     }
 
     func testDraftRequestsPreviewWithoutChangingStoredRecipeAndCancelRestoresSnapshot() throws {

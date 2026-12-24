@@ -1,0 +1,76 @@
+namespace Negaflow.Shell.Agent;
+
+/// <summary>여러 장을 한 판으로 묶습니다. 이미지 하나 값으로 읽게 하려는 것입니다.</summary>
+internal static class AgentSheet
+{
+    private const int Cell = 256;
+    private const int Gap = 6;
+    private const byte Background = 31;
+
+    public static AgentPixels Compose(IReadOnlyList<AgentPixels> images, int columns)
+    {
+        columns = Math.Min(columns, images.Count);
+        int rows = (images.Count + columns - 1) / columns;
+        int width = (columns * (Cell + Gap)) - Gap, height = (rows * (Cell + Gap)) - Gap;
+        byte[] sheet = new byte[width * height * 4];
+        for (int offset = 0; offset < sheet.Length; offset += 4)
+        {
+            sheet[offset] = sheet[offset + 1] = sheet[offset + 2] = Background;
+            sheet[offset + 3] = byte.MaxValue;
+        }
+        for (int index = 0; index < images.Count; ++index)
+        {
+            AgentPixels image = Fit(images[index], Cell);
+            int left = (index % columns * (Cell + Gap)) + ((Cell - image.Width) / 2);
+            int top = (index / columns * (Cell + Gap)) + ((Cell - image.Height) / 2);
+            for (int y = 0; y < image.Height; ++y)
+            {
+                image.Bgra.AsSpan(y * image.Width * 4, image.Width * 4)
+                    .CopyTo(sheet.AsSpan((((top + y) * width) + left) * 4));
+            }
+        }
+        return new AgentPixels(sheet, width, height);
+    }
+
+    /// <summary>긴 변을 맞춰 줄입니다. 덮는 넓이만큼 섞어 줄이므로 가는 선이 사라지지 않습니다.</summary>
+    public static AgentPixels Fit(AgentPixels image, int longEdge)
+    {
+        double scale = (double)longEdge / Math.Max(image.Width, image.Height);
+        if (scale >= 1)
+        {
+            return image;
+        }
+        int width = Math.Max(1, (int)Math.Round(image.Width * scale));
+        int height = Math.Max(1, (int)Math.Round(image.Height * scale));
+        double stepX = (double)image.Width / width, stepY = (double)image.Height / height;
+        byte[] result = new byte[width * height * 4];
+        for (int y = 0; y < height; ++y)
+        {
+            double top = y * stepY, bottom = Math.Min(image.Height, (y + 1) * stepY);
+            for (int x = 0; x < width; ++x)
+            {
+                double left = x * stepX, right = Math.Min(image.Width, (x + 1) * stepX);
+                double blue = 0, green = 0, red = 0, total = 0;
+                for (int row = (int)top; row < bottom; ++row)
+                {
+                    double weightY = Math.Min(bottom, row + 1) - Math.Max(top, row);
+                    for (int column = (int)left; column < right; ++column)
+                    {
+                        double weight = weightY * (Math.Min(right, column + 1) - Math.Max(left, column));
+                        int source = ((row * image.Width) + column) * 4;
+                        blue += image.Bgra[source] * weight;
+                        green += image.Bgra[source + 1] * weight;
+                        red += image.Bgra[source + 2] * weight;
+                        total += weight;
+                    }
+                }
+                int target = ((y * width) + x) * 4;
+                result[target] = (byte)Math.Round(blue / total);
+                result[target + 1] = (byte)Math.Round(green / total);
+                result[target + 2] = (byte)Math.Round(red / total);
+                result[target + 3] = byte.MaxValue;
+            }
+        }
+        return new AgentPixels(result, width, height);
+    }
+}

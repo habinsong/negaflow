@@ -510,21 +510,11 @@ public enum PrintCompositionRenderer {
     }
 
     private static func place(_ image: CIImage, in rect: CGRect) -> CIImage {
-        let normalized = normalize(image)
-        let scale = min(rect.width / normalized.extent.width, rect.height / normalized.extent.height)
-        let scaled = normalized.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        return scaled.transformed(by: CGAffineTransform(
-            translationX: rect.midX - scaled.extent.midX,
-            y: rect.midY - scaled.extent.midY
-        ))
-    }
-
-    private static func normalize(_ image: CIImage) -> CIImage {
-        let extent = image.extent
-        guard extent.origin != .zero else { return image }
-        return image.transformed(by: CGAffineTransform(
-            translationX: -extent.minX,
-            y: -extent.minY
+        let size = image.extent.size
+        let scale = min(rect.width / size.width, rect.height / size.height)
+        let width = size.width * scale, height = size.height * scale
+        return ImageDownscale.placed(image, in: CGRect(
+            x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height
         ))
     }
 }

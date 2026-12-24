@@ -14,6 +14,7 @@ public sealed partial class AppMenuBarView
     public void SyncDevelopState(DevelopMenuState state)
     {
         ToggleAutoColorItem.IsChecked = state.IsAutoColorChecked;
+        ToggleAutoColorItem.IsEnabled = state.CanToggleAutoColor;
         ToggleAutoLevelsItem.IsChecked = state.IsAutoLevelsChecked;
         ToggleNoiseReductionItem.IsChecked = state.IsNoiseReductionChecked;
         ProcessColorNegativeItem.IsChecked = state.IsProcessChecked(DevelopmentProcess.C41);

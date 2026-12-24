@@ -55,6 +55,7 @@ using negaflow::imaging::WorkingToneAdjustStatus;
         gpu.shadow_offset[index] = setup.shadow_offset[index];
         gpu.midtone_offset[index] = setup.midtone_offset[index];
         gpu.highlight_offset[index] = setup.highlight_offset[index];
+        gpu.zone_luminance[index] = setup.zone_luminance[index];
     }
     gpu.pivot = setup.pivot;
     gpu.width = setup.width;
@@ -107,10 +108,6 @@ struct GpuToneStage::State final {
     mutable GpuWorkingImage back{};
     mutable std::uint32_t width{0U};
     mutable std::uint32_t height{0U};
-    mutable GpuWorkingImage retained_front{};
-    mutable GpuWorkingImage retained_back{};
-    mutable std::uint32_t retained_width{0U};
-    mutable std::uint32_t retained_height{0U};
     // 측정 스냅숏은 **호출부 이미지가 아니라** 여기로 내립니다. 호출부 이미지에 쓰면,
     // 그 뒤 한 걸음이라도 실패해 CPU 로 되돌아갈 때 CPU 가 **반쯤 처리된 화소**를
     // 다시 처리하게 됩니다. 그 순간 값이 조용히 틀어집니다.
@@ -125,45 +122,37 @@ struct GpuToneStage::State final {
         if (front.is_valid() && width == needed_width && height == needed_height) {
             return true;
         }
-        if (retained_front.is_valid() && retained_width == needed_width &&
-            retained_height == needed_height) {
-            GpuWorkingImage swap_front = std::move(front);
-            GpuWorkingImage swap_back = std::move(back);
-            front = std::move(retained_front);
-            back = std::move(retained_back);
-            retained_front = std::move(swap_front);
-            retained_back = std::move(swap_back);
-            std::swap(width, retained_width);
-            std::swap(height, retained_height);
-            return true;
-        }
-        retained_front = std::move(front);
-        retained_back = std::move(back);
-        retained_width = width;
-        retained_height = height;
+        release_scratch();
+        (void)device.flush_released_resources();
         if (GpuWorkingImage::create(device, needed_width, needed_height, front) !=
                 GpuImageStatus::ok ||
             GpuWorkingImage::create(device, needed_width, needed_height, back) !=
                 GpuImageStatus::ok) {
-            front = GpuWorkingImage{};
-            back = GpuWorkingImage{};
-            retained_front = GpuWorkingImage{};
-            retained_back = GpuWorkingImage{};
-            width = 0U;
-            height = 0U;
-            retained_width = 0U;
-            retained_height = 0U;
+            release_scratch();
             return false;
         }
         width = needed_width;
         height = needed_height;
         return true;
     }
+
+    void release_scratch() const noexcept {
+        front = GpuWorkingImage{};
+        back = GpuWorkingImage{};
+        width = 0U;
+        height = 0U;
+    }
 };
 
 GpuToneStage::~GpuToneStage() {
     delete state_;
     state_ = nullptr;
+}
+
+void GpuToneStage::release_scratch() noexcept {
+    if (state_ != nullptr) {
+        state_->release_scratch();
+    }
 }
 
 bool GpuToneStage::is_valid() const noexcept { return state_ != nullptr; }
@@ -200,7 +189,8 @@ GpuToneStageResult GpuToneStage::apply(
     const GpuDevice& device,
     imaging::WorkingImage& image,
     const imaging::WorkingToneAdjustParameters& parameters,
-    const imaging::ToneCurveMeasurementLimits& measurement_limits) const noexcept {
+    const imaging::ToneCurveMeasurementLimits& measurement_limits,
+    GpuWorkingImage* const pool) const noexcept {
     GpuToneStageResult result{};
     result.info.kernel_status = negaflow::core::KernelStatus::ok;
 
@@ -242,17 +232,17 @@ GpuToneStageResult GpuToneStage::apply(
         return result;
     }
 
-    if (!state_->ensure_images(device, image.width, image.height)) {
+    if (pool == nullptr && !state_->ensure_images(device, image.width, image.height)) {
         return result;
     }
-    // ensure 가 이미 front/back 을 들고 있습니다. 정적 upload() 는 create() 를
-    // 다시 불러 138 MB DEFAULT+스테이징을 렌더마다 버렸습니다.
-    if (state_->front.upload_into(
-            device, image.pixels.data(), image.stride_pixels) != GpuImageStatus::ok) {
+    GpuWorkingImage& front = pool != nullptr ? pool[0] : state_->front;
+    GpuWorkingImage& back = pool != nullptr ? pool[1] : state_->back;
+    // 정적 upload() 는 create() 를 다시 불러 138 MB DEFAULT+스테이징을 렌더마다 버렸습니다.
+    if (front.upload_into(device, image.pixels.data(), image.stride_pixels) !=
+        GpuImageStatus::ok) {
         return result;
     }
-    return apply_on(
-        device, state_->front, state_->back, image, parameters, measurement_limits, true);
+    return apply_on(device, front, back, image, parameters, measurement_limits, true);
 }
 
 GpuToneStageResult GpuToneStage::apply_on(

@@ -31,6 +31,7 @@
 | [製品構造](architecture/PRODUCT_ARCHITECTURE.md) | アプリ、エンジン、保存、書き出しの間のデータの流れ |
 | [カタログ保存構造](architecture/CATALOG_STORAGE.md) | SQLite カタログ、旧 JSON カタログの取り込み、実測 |
 | [スキャナープラグイン構造](architecture/SCANNER_PLUGINS.md) | 外部プロセス、承認、スキャンファイルの公開 |
+| [エージェントプラグイン構造](architecture/AGENT_PLUGIN.md) | AI プラグインの承認、制御経路、権限 |
 | [ライブラリ保存アーカイブ](architecture/LIBRARY_ARCHIVE.md) | 元ファイルと編集記録をまとめて保存する仕組み |
 
 ## 規格

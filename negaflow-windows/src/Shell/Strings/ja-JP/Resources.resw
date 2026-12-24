@@ -236,6 +236,14 @@
     <value>モノクロポジ</value>
     <comment>AppLocalizedText.filmTypeBlackAndWhitePositive</comment>
   </data>
+  <data name="filmTypeDigitalColor.Text" xml:space="preserve">
+    <value>デジタルカラー</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalColor</comment>
+  </data>
+  <data name="filmTypeDigitalBlackAndWhite.Text" xml:space="preserve">
+    <value>デジタルモノクロ</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalBW</comment>
+  </data>
   <data name="importImages.Text" xml:space="preserve">
     <value>画像を読み込む</value>
     <comment>AppLocalizedText.importImages</comment>
@@ -437,26 +445,26 @@
     <value>出力</value>
     <comment>AppLocalizedText.printOutputSection</comment>
   </data>
-  <data name="printLayoutTemplateSection.Text" xml:space="preserve"><value>Layout template</value></data>
-  <data name="printLayoutTemplateName.Text" xml:space="preserve"><value>Template name</value></data>
-  <data name="printLayoutTemplateSave.Content" xml:space="preserve"><value>Save</value></data>
-  <data name="printLayoutTemplateApply.Content" xml:space="preserve"><value>Apply</value></data>
-  <data name="printLayoutTemplateDelete.Content" xml:space="preserve"><value>Delete</value></data>
-  <data name="printLayoutTemplateLocked.Text" xml:space="preserve"><value>Saving is locked because the template file could not be read</value></data>
-  <data name="printLayoutTemplateFull.Text" xml:space="preserve"><value>Up to 100 templates can be stored</value></data>
-  <data name="printLayoutTemplateDuplicate.Text" xml:space="preserve"><value>A template with that name already exists</value></data>
-  <data name="printOutputProcess.Text" xml:space="preserve"><value>Output method</value></data>
-  <data name="printOutputStandard.Text" xml:space="preserve"><value>Standard</value></data>
+  <data name="printLayoutTemplateSection.Text" xml:space="preserve"><value>レイアウトテンプレート</value></data>
+  <data name="printLayoutTemplateName.Text" xml:space="preserve"><value>テンプレート名</value></data>
+  <data name="printLayoutTemplateSave.Content" xml:space="preserve"><value>保存</value></data>
+  <data name="printLayoutTemplateApply.Content" xml:space="preserve"><value>適用</value></data>
+  <data name="printLayoutTemplateDelete.Content" xml:space="preserve"><value>削除</value></data>
+  <data name="printLayoutTemplateLocked.Text" xml:space="preserve"><value>テンプレートファイルを読み込めないため、保存できません</value></data>
+  <data name="printLayoutTemplateFull.Text" xml:space="preserve"><value>テンプレートは100件まで保存できます</value></data>
+  <data name="printLayoutTemplateDuplicate.Text" xml:space="preserve"><value>同じ名前のテンプレートがすでにあります</value></data>
+  <data name="printOutputProcess.Text" xml:space="preserve"><value>出力方式</value></data>
+  <data name="printOutputStandard.Text" xml:space="preserve"><value>標準出力</value></data>
   <data name="printOutputCprint.Text" xml:space="preserve"><value>C-print</value></data>
   <data name="printCprintSection.Text" xml:space="preserve"><value>C-print</value></data>
-  <data name="printCprintLab.Text" xml:space="preserve"><value>Lab</value></data>
-  <data name="printCprintPaper.Text" xml:space="preserve"><value>Paper</value></data>
-  <data name="printCprintCustom.Text" xml:space="preserve"><value>Custom</value></data>
-  <data name="printProofSection.Text" xml:space="preserve"><value>Print preview</value></data>
-  <data name="printProofProfile.Text" xml:space="preserve"><value>Print profile</value></data>
-  <data name="printProofPreview.Text" xml:space="preserve"><value>Print preview</value></data>
-  <data name="printProofOff.Text" xml:space="preserve"><value>Off</value></data>
-  <data name="printProofOn.Text" xml:space="preserve"><value>On</value></data>
+  <data name="printCprintLab.Text" xml:space="preserve"><value>ラボ</value></data>
+  <data name="printCprintPaper.Text" xml:space="preserve"><value>印画紙</value></data>
+  <data name="printCprintCustom.Text" xml:space="preserve"><value>カスタム</value></data>
+  <data name="printProofSection.Text" xml:space="preserve"><value>プリントプレビュー</value></data>
+  <data name="printProofProfile.Text" xml:space="preserve"><value>プリントプロファイル</value></data>
+  <data name="printProofPreview.Text" xml:space="preserve"><value>プリントプレビュー</value></data>
+  <data name="printProofOff.Text" xml:space="preserve"><value>オフ</value></data>
+  <data name="printProofOn.Text" xml:space="preserve"><value>オン</value></data>
   <data name="printPaperPhotoRatio.Text" xml:space="preserve">
     <value>写真の比率</value>
     <comment>AppLocalizedText.printPaperPhotoRatio</comment>
@@ -835,7 +843,7 @@
   <data name="developAll.Text" xml:space="preserve"><value>すべて</value><comment>AppLocalizedPhrase.all</comment></data>
   <data name="developRed.Text" xml:space="preserve"><value>レッド</value><comment>AppLocalizedPhrase.red</comment></data>
   <data name="developDynamicRangeChannel.Text" xml:space="preserve"><value>DR</value></data>
-  <data name="developToneCurveHelp.Text" xml:space="preserve"><value>Click to add a point · drag to move · double-click to delete</value></data>
+  <data name="developToneCurveHelp.Text" xml:space="preserve"><value>クリックでポイントを追加 · ドラッグで移動 · ダブルクリックで削除</value></data>
   <data name="developGreen.Text" xml:space="preserve"><value>グリーン</value><comment>AppLocalizedPhrase.green</comment></data>
   <data name="developBlue.Text" xml:space="preserve"><value>ブルー</value><comment>AppLocalizedPhrase.blue</comment></data>
   <data name="developCurveInput.Text" xml:space="preserve"><value>入力</value></data>
@@ -892,15 +900,15 @@
   <data name="developVersionRestore.Content" xml:space="preserve"><value>復元</value></data>
   <data name="developVersionDelete.Content" xml:space="preserve"><value>削除</value></data>
   <data name="developVersionNamePlaceholder.Text" xml:space="preserve"><value>バージョン名</value></data>
-  <data name="developVirtualCopySection.Text" xml:space="preserve"><value>Virtual Copy</value></data>
-  <data name="developHistorySection.Text" xml:space="preserve"><value>History</value></data>
-  <data name="developHistoryEmpty.Text" xml:space="preserve"><value>No history</value></data>
-  <data name="developHistoryRecord.Content" xml:space="preserve"><value>Record</value></data>
-  <data name="developHistoryApply.Content" xml:space="preserve"><value>Apply</value></data>
-  <data name="developHistoryNameFormat.Value" xml:space="preserve"><value>History {0}</value></data>
-  <data name="developSnapshotSection.Text" xml:space="preserve"><value>Snapshot</value></data>
-  <data name="developSnapshotEmpty.Text" xml:space="preserve"><value>No snapshots</value></data>
-  <data name="developSnapshotNameFormat.Value" xml:space="preserve"><value>Snapshot {0}</value></data>
+  <data name="developVirtualCopySection.Text" xml:space="preserve"><value>仮想コピー</value></data>
+  <data name="developHistorySection.Text" xml:space="preserve"><value>履歴</value></data>
+  <data name="developHistoryEmpty.Text" xml:space="preserve"><value>履歴なし</value></data>
+  <data name="developHistoryRecord.Content" xml:space="preserve"><value>記録</value></data>
+  <data name="developHistoryApply.Content" xml:space="preserve"><value>適用</value></data>
+  <data name="developHistoryNameFormat.Value" xml:space="preserve"><value>履歴 {0}</value></data>
+  <data name="developSnapshotSection.Text" xml:space="preserve"><value>スナップショット</value></data>
+  <data name="developSnapshotEmpty.Text" xml:space="preserve"><value>スナップショットなし</value></data>
+  <data name="developSnapshotNameFormat.Value" xml:space="preserve"><value>スナップショット {0}</value></data>
   <data name="developVersionsEmpty.Text" xml:space="preserve"><value>保存されたバージョンはありません。</value></data>
   <data name="developSectionPresets.Text" xml:space="preserve"><value>プリセット</value></data>
   <data name="developCopyPaste.Text" xml:space="preserve"><value>コピー / ペースト</value></data>
@@ -935,9 +943,9 @@
   <data name="developColorDepth.Text" xml:space="preserve"><value>色の深み</value></data>
   <data name="developSectionBwToning.Text" xml:space="preserve"><value>モノクロ調色</value></data>
   <data name="developBwToningMode.Text" xml:space="preserve"><value>モード</value></data>
-  <data name="developBwToningOff.Content" xml:space="preserve"><value>Off</value></data>
-  <data name="developBwToningSelenium.Content" xml:space="preserve"><value>Selenium</value></data>
-  <data name="developBwToningSepia.Content" xml:space="preserve"><value>Sepia</value></data>
+  <data name="developBwToningOff.Content" xml:space="preserve"><value>オフ</value></data>
+  <data name="developBwToningSelenium.Content" xml:space="preserve"><value>セレン</value></data>
+  <data name="developBwToningSepia.Content" xml:space="preserve"><value>セピア</value></data>
   <data name="developBwToningStrength.Text" xml:space="preserve"><value>適用量</value></data>
   <data name="developBwToningShadowHue.Text" xml:space="preserve"><value>シャドウの色相</value></data>
   <data name="developBwToningHighlightHue.Text" xml:space="preserve"><value>ハイライトの色相</value></data>
@@ -1578,7 +1586,6 @@
   <data name="scanProgressScanningRGB.Text" xml:space="preserve"><value>フィルムをスキャン中</value><comment>AppLocalizedPhrase.scanProgressScanningRGB</comment></data>
   <data name="scanProgressScanningIR.Text" xml:space="preserve"><value>赤外線チャンネルをスキャン中</value><comment>AppLocalizedPhrase.scanProgressScanningIR</comment></data>
   <data name="scanProgressProcessingNegative.Text" xml:space="preserve"><value>スキャンデータを処理中</value><comment>AppLocalizedPhrase.scanProgressProcessingNegative</comment></data>
-  <data name="scanProgressRenderingLook.Text" xml:space="preserve"><value>プレビュー現像を生成中</value><comment>AppLocalizedPhrase.scanProgressRenderingLook</comment></data>
   <data name="scanProgressExporting.Text" xml:space="preserve"><value>書き出し中</value><comment>AppLocalizedPhrase.scanProgressExporting</comment></data>
   <data name="scanProgressComplete.Text" xml:space="preserve"><value>スキャン完了</value><comment>AppLocalizedPhrase.scanProgressComplete</comment></data>
   <data name="scanProgressScannerBusy.Text" xml:space="preserve"><value>スキャナーは使用中です</value><comment>AppLocalizedPhrase.scanProgressScannerBusy</comment></data>

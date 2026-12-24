@@ -19,6 +19,22 @@ public readonly record struct ImageCropRect(double X, double Y, double Width, do
         double.IsFinite(Width) && double.IsFinite(Height) &&
         X >= 0.0 && Y >= 0.0 && Width > 0.0 && Height > 0.0 &&
         X + Width <= 1.0 && Y + Height <= 1.0;
+
+    /// <summary>
+    /// 다른 자르기에서 계산해 낸 사각형을 사진 안으로 맞춥니다. 가장자리에 붙은 자르기를 뒤집으면
+    /// 1 − 0.9 − 0.1 이 −2.8e-17 이 되는 식으로 경계를 부동소수점 오차만큼 넘어 <see cref="IsValid"/> 에
+    /// 걸립니다.
+    /// </summary>
+    public static ImageCropRect Within(double x, double y, double width, double height)
+    {
+        double fittedWidth = Math.Min(width, 1.0);
+        double fittedHeight = Math.Min(height, 1.0);
+        return new ImageCropRect(
+            Math.Clamp(x, 0.0, 1.0 - fittedWidth),
+            Math.Clamp(y, 0.0, 1.0 - fittedHeight),
+            fittedWidth,
+            fittedHeight);
+    }
 }
 
 /// <summary>

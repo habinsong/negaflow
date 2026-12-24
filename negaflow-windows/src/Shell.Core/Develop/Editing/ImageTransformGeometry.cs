@@ -41,9 +41,9 @@ public static class ImageTransformGeometry
         ImageCropRect? crop = transform.Crop is { } box
             ? clockwise
                 // macOS: SIMD4(y, 1 - x - width, height, width)
-                ? new ImageCropRect(box.Y, 1.0 - box.X - box.Width, box.Height, box.Width)
+                ? ImageCropRect.Within(box.Y, 1.0 - box.X - box.Width, box.Height, box.Width)
                 // macOS: SIMD4(1 - y - height, x, height, width)
-                : new ImageCropRect(1.0 - box.Y - box.Height, box.X, box.Height, box.Width)
+                : ImageCropRect.Within(1.0 - box.Y - box.Height, box.X, box.Height, box.Width)
             : null;
 
         // 원근 보정은 화면 방향 기준입니다. 같은 보정이 돌아간 그림에 그대로 남도록 축을 옮깁니다.
@@ -85,8 +85,8 @@ public static class ImageTransformGeometry
 
         ImageCropRect? crop = transform.Crop is { } box
             ? displayHorizontal
-                ? box with { X = 1.0 - box.X - box.Width }
-                : box with { Y = 1.0 - box.Y - box.Height }
+                ? ImageCropRect.Within(1.0 - box.X - box.Width, box.Y, box.Width, box.Height)
+                : ImageCropRect.Within(box.X, 1.0 - box.Y - box.Height, box.Width, box.Height)
             : null;
 
         return transform with

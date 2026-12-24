@@ -25,7 +25,7 @@ Chroma Engine invertiert und entwickelt Film. Der Code liegt im Modul `Chromabas
 
 ## Reihenfolge der Schritte
 
-Das Arbeitsbild wird in einem linearen Gleitkomma-Farbraum verarbeitet: 16-Bit-Half-Float in Core Image unter macOS, 32-Bit-Float in der Windows-Engine. Beide behalten Werte unter 0 und über 1. Farbmischer, Farb-Grading, Kalibrierung und Punktkurven arbeiten in perzeptiver sRGB-Kodierung auf `[0, 1]` und bewahren dabei Werte außerhalb des Bereichs (`< 0` oder `> 1`). Vor der endgültigen Kodierung für Bildschirm oder Datei bildet `DisplayGamutMap` Farben außerhalb des Gamuts ohne Farbtonverschiebung in die linearen Primärvalenzen des Ziel-Ausgabefarbraums ab.
+Das Arbeitsbild wird in einem linearen Gleitkomma-Farbraum verarbeitet: 16-Bit-Half-Float in Core Image unter macOS, 32-Bit-Float in der Windows-Engine. Beide behalten Werte unter 0 und über 1. Farbmischer, Farb-Grading, Kalibrierung und Punktkurven lesen Tonwert und Farbton aus sRGB-kodierten Werten auf `[0, 1]` und bewahren dabei Werte außerhalb des Bereichs (`< 0` oder `> 1`). Vor der endgültigen Kodierung für Bildschirm oder Datei bildet `DisplayGamutMap` Farben außerhalb des Gamuts ohne Farbtonverschiebung in die linearen Primärvalenzen des Ziel-Ausgabefarbraums ab.
 
 1. Datei lesen und Ausrichtung korrigieren.
 2. Lineare Eingabe (Kamera-RGB bei RAW).
@@ -72,7 +72,7 @@ Sie ermittelt die Helligkeitsverteilung auf einem verkleinerten Analysebild, gru
 
 | Modus | Verhalten |
 |---|---|
-| `Manual` | Nutzt das eingegebene RGB als Dmin. Auch eine erfolgreiche Pipettenwahl landet hier. |
+| `Manual` | Nutzt das eingegebene RGB als Dmin. Auch eine erfolgreiche Pipettenwahl landet hier. Wer ohne eigenen Wert von `Auto` wechselt, startet mit der gemessenen Basis mal Basisfaktor, das Bild bleibt gleich. |
 | `Film` | Nutzt das gemessene `Dmin`, sofern verfügbar, und fällt nur bei einem Fehlschlag auf das `Dmin` des Films zurück. Liefert den relativen Dichtebereichsfaktor des Films (`relativeRangeFactor`) und wendet jeden nicht neutralen Lichtquellengewinn bei Farbnegativen auf das ermittelte `Dmin` an (sowohl gemessen als auch als Rückfallwert). |
 | `Auto` | Nutzt die räumliche Analyse und fällt bei einem Fehlschlag auf die randbasierte Methode zurück. |
 
@@ -190,7 +190,7 @@ Diese Stufe gilt nur für Quellen vom Typ `Digital Color` und `Digital B&W`. Fil
 
 Keine Kombination der Basis-Tonregler oder der parametrischen Kurve kehrt Tonwerte um. Die Basis-Tonwerte wenden Kontrast und Dichte, dann Lichter und Tiefen sowie schließlich Weiß und Schwarz in dieser Reihenfolge an, jeweils auf das Ergebnis des vorigen Schritts, und jeder Schritt ist für sich monoton. Die vier Regler der parametrischen Kurve verschieben je einen Knoten bei 10, 35, 65 und 90 % der Bildhelligkeit; eine monotone kubische Kurve verbindet die Knoten. Die Knoten liegen mindestens 0,10 sRGB voneinander und von Schwarz und Weiß entfernt. Ein Regler am Anschlag verschiebt seinen Knoten deshalb bei jedem Bild um mindestens 0,045 sRGB.
 
-Farbmischer, Farb-Grading, Kalibrierung und Punktkurven arbeiten in perzeptiver sRGB-Kodierung auf `[0, 1]` und bewahren dabei Werte unter 0 oder über 1. Vor der Ausgabekodierung bildet `DisplayGamutMap` Farben außerhalb des Gamuts ohne Farbtonverschiebung in die linearen Primärvalenzen des Ziel-Exportfarbraums ab.
+Farbmischer, Farb-Grading, Kalibrierung und Punktkurven lesen Tonwert und Farbton aus sRGB-kodierten Werten auf `[0, 1]` und bewahren dabei Werte unter 0 oder über 1. Die Farbtonregler in Farbmischer und Kalibrierung drehen die Farbe in Oklab und behalten Helligkeit und Buntheit; eine Farbe, die sich im neuen Farbton nicht darstellen lässt, rückt in Richtung Grau. Die Sättigungsregler und die Dynamik behalten die Luminanz, und bei -1.00 bleibt ein Grau gleicher Luminanz. Farb-Grading färbt ohne Änderung der Luminanz. Reines Schwarz und reines Weiß nehmen deshalb erst Farbe an, wenn der Luminanzregler sie verschiebt. Vor der Ausgabekodierung bildet `DisplayGamutMap` Farben außerhalb des Gamuts ohne Farbtonverschiebung in die linearen Primärvalenzen des Ziel-Exportfarbraums ab.
 
 Diese Werte werden als schrittweiser Bearbeitungsverlauf gespeichert. GrainMend und die gewöhnliche lokale Anpassung unterscheiden sich in Zweck und Speicherung.
 

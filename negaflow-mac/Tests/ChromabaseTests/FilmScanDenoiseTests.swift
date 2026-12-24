@@ -158,6 +158,20 @@ final class FilmScanDenoiseTests: XCTestCase {
 
     // MARK: tests
 
+    /// 노이즈 감소를 켜도 [0,1] 밖의 값(광색역 색·1.0 을 넘는 명부)이 잘리지 않는다.
+    func testOutOfRangeValuesSurvive() {
+        let color: [Float] = [1.3, 0.9, -0.05, 1]
+        let pixels: [Float] = (0..<(width * height)).flatMap { _ in color }
+        let input = CIImage(bitmapData: pixels.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
+                            size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: linear)
+        let output = render(FilmScanDenoise.apply(to: input, strength: 0.7, filmType: .colorNegative))
+        let i = (height / 2 * width + width / 2) * 4
+        // 반정밀 작업 버퍼를 여러 번 거쳐 0.5% 안에서 맞는다.
+        XCTAssertEqual(output[i], 1.3, accuracy: 6e-3)
+        XCTAssertEqual(output[i + 1], 0.9, accuracy: 6e-3)
+        XCTAssertEqual(output[i + 2], -0.05, accuracy: 1e-3)
+    }
+
     func testStrengthZeroReturnsInputUnchanged() {
         let input = makeFixture(noisy: true)
         let out = FilmScanDenoise.apply(to: input, strength: 0, filmType: .colorNegative)

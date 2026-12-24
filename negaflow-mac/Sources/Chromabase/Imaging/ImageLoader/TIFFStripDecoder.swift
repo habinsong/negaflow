@@ -15,40 +15,79 @@ import ImageIO
 /// 호출자는 원래 Image I/O 경로로 간다.
 enum TIFFStripDecoder {
     static func decode(_ url: URL, source: CGImageSource) -> CGImage? {
-        guard url.isFileURL,
-              let layout = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let data = try? Data(contentsOf: url, options: .alwaysMapped),
-              let header = Header(data) else { return nil }
-        let bytesPerSample = header.bitsPerSample / 8
-        let expectedInfo: UInt32 = (header.samplesPerPixel == 4 ? CGImageAlphaInfo.premultipliedLast.rawValue
-            : CGImageAlphaInfo.none.rawValue) | (bytesPerSample == 2 ? CGBitmapInfo.byteOrder16Little.rawValue : 0)
-        let rowBytes = header.width * header.samplesPerPixel * bytesPerSample
-        guard layout.width == header.width, layout.height == header.height,
-              layout.bitsPerComponent == header.bitsPerSample,
-              layout.bitsPerPixel == header.bitsPerSample * header.samplesPerPixel,
-              layout.bytesPerRow == rowBytes,
-              layout.bitmapInfo.rawValue == expectedInfo,
-              let space = layout.colorSpace,
-              space.model == (header.samplesPerPixel == 1 ? .monochrome : .rgb) else { return nil }
-        let total = rowBytes * header.height
+        guard let input = Input(url, source: source) else { return nil }
+        let header = input.header, layout = input.layout
+        let total = input.rowBytes * header.height
         // 모든 바이트를 스트립이 채우므로 0 으로 미리 채우지 않는다(135MB 면 그것만 수십 ms).
-        guard total > 0, let raw = malloc(total) else { return nil }
-        let base = raw.assumingMemoryBound(to: UInt8.self)
-        let filled = header.isCompressed
-            ? decodeLZW(data, header: header, rowBytes: rowBytes, into: base)
-            : readUncompressed(url, header: header, rowBytes: rowBytes, into: base)
-        guard filled,
-              let provider = CGDataProvider(dataInfo: nil, data: raw, size: total, releaseData: { _, data, _ in
-                  free(UnsafeMutableRawPointer(mutating: data))
-              }) else { free(raw); return nil }
+        guard total > 0, let raw = DirectBuffer.allocate(total) else { return nil }
+        guard input.fill(raw.assumingMemoryBound(to: UInt8.self), wanted: { _ in true }),
+              let space = layout.colorSpace,
+              let provider = CGDataProvider(dataInfo: nil, data: raw, size: total, releaseData: { _, data, size in
+                  DirectBuffer.deallocate(UnsafeMutableRawPointer(mutating: data), byteCount: size)
+              }) else { DirectBuffer.deallocate(raw, byteCount: total); return nil }
         return CGImage(width: header.width, height: header.height, bitsPerComponent: header.bitsPerSample,
-                       bitsPerPixel: header.bitsPerSample * header.samplesPerPixel, bytesPerRow: rowBytes,
-                       space: space, bitmapInfo: CGBitmapInfo(rawValue: expectedInfo), provider: provider,
+                       bitsPerPixel: header.bitsPerSample * header.samplesPerPixel, bytesPerRow: input.rowBytes,
+                       space: space, bitmapInfo: layout.bitmapInfo, provider: provider,
                        decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
+    /// `rows` 가 걸치는 스트립만 풀어 `body` 에 넘긴다. 나머지 행은 비어 있다.
+    ///
+    /// 화상 크기의 자리를 잡지만 쓴 곳만 메모리를 차지한다. 감마 추정은 64곳의 9줄만 보는데, 화소를
+    /// 얻으려고 화상 전체의 사본(5088×3401 이면 104MB, 시스템이 128MB 로 잡는다)을 만들고 있었다.
+    static func withRows<Result>(
+        _ rows: IndexSet, of url: URL, source: CGImageSource,
+        _ body: (_ layout: CGImage, _ bytes: UnsafePointer<UInt8>) -> Result
+    ) -> Result? {
+        guard let input = Input(url, source: source) else { return nil }
+        let total = input.rowBytes * input.header.height
+        guard total > 0, let raw = DirectBuffer.allocate(total) else { return nil }
+        defer { DirectBuffer.deallocate(raw, byteCount: total) }
+        let base = raw.assumingMemoryBound(to: UInt8.self)
+        guard input.fill(base, wanted: { rows.intersects(integersIn: $0) }) else { return nil }
+        return body(input.layout, base)
+    }
+
+    /// 이 디코더가 맡는 파일. Image I/O 가 보고한 출력 형식과 머리의 형식이 같아야 한다.
+    private struct Input {
+        let url: URL
+        let data: Data
+        let header: Header
+        let layout: CGImage
+        let rowBytes: Int
+
+        init?(_ url: URL, source: CGImageSource) {
+            guard url.isFileURL,
+                  let layout = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let data = try? Data(contentsOf: url, options: .alwaysMapped),
+                  let header = Header(data) else { return nil }
+            let bytesPerSample = header.bitsPerSample / 8
+            let expectedInfo: UInt32 = (header.samplesPerPixel == 4 ? CGImageAlphaInfo.premultipliedLast.rawValue
+                : CGImageAlphaInfo.none.rawValue) | (bytesPerSample == 2 ? CGBitmapInfo.byteOrder16Little.rawValue : 0)
+            let rowBytes = header.width * header.samplesPerPixel * bytesPerSample
+            guard layout.width == header.width, layout.height == header.height,
+                  layout.bitsPerComponent == header.bitsPerSample,
+                  layout.bitsPerPixel == header.bitsPerSample * header.samplesPerPixel,
+                  layout.bytesPerRow == rowBytes,
+                  layout.bitmapInfo.rawValue == expectedInfo,
+                  layout.colorSpace?.model == (header.samplesPerPixel == 1 ? .monochrome : .rgb) else { return nil }
+            self.url = url; self.data = data; self.header = header; self.layout = layout; self.rowBytes = rowBytes
+        }
+
+        /// `wanted` 가 참인 행 범위의 스트립만 채운다. 하나라도 어긋나면 false.
+        func fill(_ output: UnsafeMutablePointer<UInt8>, wanted: (Range<Int>) -> Bool) -> Bool {
+            let strips = header.stripOffsets.indices.filter {
+                let first = $0 * header.rowsPerStrip
+                return wanted(first..<min(header.height, first + header.rowsPerStrip))
+            }
+            return header.isCompressed
+                ? decodeLZW(data, header: header, strips: strips, rowBytes: rowBytes, into: output)
+                : readUncompressed(url, header: header, strips: strips, rowBytes: rowBytes, into: output)
+        }
+    }
+
     private static func decodeLZW(
-        _ data: Data, header: Header, rowBytes: Int, into output: UnsafeMutablePointer<UInt8>
+        _ data: Data, header: Header, strips: [Int], rowBytes: Int, into output: UnsafeMutablePointer<UInt8>
     ) -> Bool {
         let failed = Failure()
         data.withUnsafeBytes { (file: UnsafeRawBufferPointer) in
@@ -56,11 +95,10 @@ enum TIFFStripDecoder {
                 failed.set(); return
             }
             let buffers = StripBuffers(file: fileBase, fileCount: file.count, output: output)
-            let strips = header.stripOffsets.count
-            let chunks = min(strips, ProcessInfo.processInfo.activeProcessorCount * 4)
+            let chunks = min(strips.count, ProcessInfo.processInfo.activeProcessorCount * 4)
             performOnWorkers(chunks) { chunk in
                 var table = LZWTable()
-                for strip in (chunk * strips / chunks)..<((chunk + 1) * strips / chunks) {
+                for strip in strips[(chunk * strips.count / chunks)..<((chunk + 1) * strips.count / chunks)] {
                     if failed.isSet { return }
                     let firstRow = strip * header.rowsPerStrip
                     let rows = min(header.rowsPerStrip, header.height - firstRow)

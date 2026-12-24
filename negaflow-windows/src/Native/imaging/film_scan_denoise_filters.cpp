@@ -236,43 +236,49 @@ namespace negaflow::imaging::film_scan_denoise_detail {
     const std::uint32_t width,
     const std::uint32_t height,
     const int radius) {
-    std::vector<float> guide_squared(guide.size());
-    std::vector<Rgb> guide_product(source.size());
-    for (std::size_t index = 0U; index < source.size(); ++index) {
-        guide_squared[index] = guide[index] * guide[index];
-        guide_product[index] = source[index] * guide[index];
+    // 스레드마다 타일 한 벌을 들고 돌므로, 다 쓴 평면은 바로 놓고 계수는 평균이 있던 자리에 씁니다.
+    std::vector<float> mean_guide_squared{};
+    {
+        std::vector<float> guide_squared(guide.size());
+        for (std::size_t index = 0U; index < guide.size(); ++index) {
+            guide_squared[index] = guide[index] * guide[index];
+        }
+        mean_guide_squared = box_blur(guide_squared, width, height, radius);
     }
-
-    const std::vector<float> mean_guide =
-        box_blur(guide, width, height, radius);
-    const std::vector<Rgb> mean_source =
-        box_blur(source, width, height, radius);
-    const std::vector<float> mean_guide_squared =
-        box_blur(guide_squared, width, height, radius);
-    const std::vector<Rgb> mean_guide_product =
-        box_blur(guide_product, width, height, radius);
-
-    std::vector<Rgb> coefficient_a(source.size());
-    std::vector<Rgb> coefficient_b(source.size());
-    for (std::size_t index = 0U; index < source.size(); ++index) {
-        const float variance = std::max(
-            0.0F,
-            mean_guide_squared[index] -
-                mean_guide[index] * mean_guide[index]);
-        const Rgb covariance =
-            mean_guide_product[index] - mean_source[index] * mean_guide[index];
-        coefficient_a[index] = covariance * (1.0F / (variance + guided_epsilon));
-        coefficient_b[index] =
-            mean_source[index] - coefficient_a[index] * mean_guide[index];
+    // 아래 반복문을 지나면 계수 a 가 됩니다.
+    std::vector<Rgb> coefficient_a{};
+    {
+        std::vector<Rgb> guide_product(source.size());
+        for (std::size_t index = 0U; index < source.size(); ++index) {
+            guide_product[index] = source[index] * guide[index];
+        }
+        coefficient_a = box_blur(guide_product, width, height, radius);
     }
+    // 아래 반복문을 지나면 계수 b 가 됩니다.
+    std::vector<Rgb> coefficient_b = box_blur(source, width, height, radius);
+    {
+        const std::vector<float> mean_guide = box_blur(guide, width, height, radius);
+        for (std::size_t index = 0U; index < source.size(); ++index) {
+            const float variance = std::max(
+                0.0F,
+                mean_guide_squared[index] -
+                    mean_guide[index] * mean_guide[index]);
+            const Rgb mean_source = coefficient_b[index];
+            const Rgb covariance =
+                coefficient_a[index] - mean_source * mean_guide[index];
+            coefficient_a[index] = covariance * (1.0F / (variance + guided_epsilon));
+            coefficient_b[index] =
+                mean_source - coefficient_a[index] * mean_guide[index];
+        }
+    }
+    mean_guide_squared = std::vector<float>{};
 
-    const std::vector<Rgb> mean_a =
-        box_blur(coefficient_a, width, height, radius);
+    std::vector<Rgb> result = box_blur(coefficient_a, width, height, radius);
+    coefficient_a = std::vector<Rgb>{};
     const std::vector<Rgb> mean_b =
         box_blur(coefficient_b, width, height, radius);
-    std::vector<Rgb> result(source.size());
     for (std::size_t index = 0U; index < source.size(); ++index) {
-        result[index] = clamp_unit(mean_a[index] * guide[index] + mean_b[index]);
+        result[index] = clamp_unit(result[index] * guide[index] + mean_b[index]);
     }
     return result;
 }

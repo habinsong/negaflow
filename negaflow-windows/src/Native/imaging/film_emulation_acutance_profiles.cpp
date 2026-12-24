@@ -3,53 +3,49 @@
 namespace negaflow::imaging::detail {
 namespace {
 
-constexpr FilmEmulationAcutanceProfileData identity{1.0, 0.0, 1.042};
-constexpr FilmEmulationAcutanceProfileData ektachrome_e100{1.0, 0.12, 1.042};
-constexpr FilmEmulationAcutanceProfileData provia_100f{1.1, 0.20, 1.137};
-constexpr FilmEmulationAcutanceProfileData velvia_50{1.2, 0.22, 1.238};
-constexpr FilmEmulationAcutanceProfileData portra_160{1.0, 0.08, 1.042};
-constexpr FilmEmulationAcutanceProfileData portra_400{1.0, 0.05, 1.042};
-constexpr FilmEmulationAcutanceProfileData portra_800{1.0, 0.03, 1.042};
-constexpr FilmEmulationAcutanceProfileData ektar_100{1.0, 0.16, 1.042};
-constexpr FilmEmulationAcutanceProfileData ultramax_400{1.0, 0.04, 1.042};
-constexpr FilmEmulationAcutanceProfileData colorplus_200{1.0, 0.07, 1.042};
-constexpr FilmEmulationAcutanceProfileData fujicolor_c200{1.0, 0.06, 1.042};
-constexpr FilmEmulationAcutanceProfileData pro_400h{1.0, 0.04, 1.042};
-constexpr FilmEmulationAcutanceProfileData velvia_100{1.15, 0.20, 1.18675};
-constexpr FilmEmulationAcutanceProfileData e100_vs{1.1, 0.18, 1.137};
-constexpr FilmEmulationAcutanceProfileData astia_100f{1.0, 0.14, 1.042};
-constexpr FilmEmulationAcutanceProfileData kodachrome_64{1.2, 0.22, 1.238};
-constexpr FilmEmulationAcutanceProfileData gold_200{1.0, 0.06, 1.042};
-constexpr FilmEmulationAcutanceProfileData pro_image_100{1.0, 0.07, 1.042};
-constexpr FilmEmulationAcutanceProfileData superia_400{1.0, 0.05, 1.042};
-constexpr FilmEmulationAcutanceProfileData superia_premium_400{
-    1.0, 0.06, 1.042};
-constexpr FilmEmulationAcutanceProfileData superia_200{1.0, 0.08, 1.042};
-constexpr FilmEmulationAcutanceProfileData reala_100{1.0, 0.10, 1.042};
-constexpr FilmEmulationAcutanceProfileData industrial_100{1.0, 0.09, 1.042};
-constexpr FilmEmulationAcutanceProfileData lomo_cn_800{1.0, 0.03, 1.042};
-constexpr FilmEmulationAcutanceProfileData vision3_500t{1.0, 0.04, 1.042};
-constexpr FilmEmulationAcutanceProfileData vision3_250d{1.0, 0.06, 1.042};
-constexpr FilmEmulationAcutanceProfileData vision3_50d{1.0, 0.12, 1.042};
-constexpr FilmEmulationAcutanceProfileData vision3_200t{1.0, 0.06, 1.042};
-// The fixed Core Image goldens currently cover radii 1.0, 1.1, and 1.2.
-// Other B&W radii use the quadratic through those three calibrated points.
-constexpr FilmEmulationAcutanceProfileData tri_x_400{0.9, 0.05, 0.953};
-constexpr FilmEmulationAcutanceProfileData hp5_plus{0.9, 0.05, 0.953};
-constexpr FilmEmulationAcutanceProfileData fp4_plus{1.0, 0.11, 1.042};
-constexpr FilmEmulationAcutanceProfileData delta_100{1.15, 0.20, 1.18675};
-constexpr FilmEmulationAcutanceProfileData delta_400{1.05, 0.14, 1.08875};
-constexpr FilmEmulationAcutanceProfileData delta_3200{0.8, 0.02, 0.870};
-constexpr FilmEmulationAcutanceProfileData tmax_100{1.25, 0.26, 1.29075};
-constexpr FilmEmulationAcutanceProfileData tmax_400{1.25, 0.24, 1.29075};
-constexpr FilmEmulationAcutanceProfileData tmax_p3200{0.9, 0.06, 0.953};
-constexpr FilmEmulationAcutanceProfileData kentmere_400{0.85, 0.03, 0.91075};
-constexpr FilmEmulationAcutanceProfileData ortho_plus{1.15, 0.19, 1.18675};
-constexpr FilmEmulationAcutanceProfileData sfx_200{1.0, 0.11, 1.042};
-constexpr FilmEmulationAcutanceProfileData rollei_ir{1.1, 0.16, 1.137};
-constexpr FilmEmulationAcutanceProfileData scala_200x{1.1, 0.17, 1.137};
-constexpr FilmEmulationAcutanceProfileData rollei_superpan{
-    1.05, 0.14, 1.08875};
+constexpr FilmEmulationAcutanceProfileData identity{1.0, 0.0};
+constexpr FilmEmulationAcutanceProfileData ektachrome_e100{1.0, 0.12};
+constexpr FilmEmulationAcutanceProfileData provia_100f{1.1, 0.20};
+constexpr FilmEmulationAcutanceProfileData velvia_50{1.2, 0.22};
+constexpr FilmEmulationAcutanceProfileData portra_160{1.0, 0.08};
+constexpr FilmEmulationAcutanceProfileData portra_400{1.0, 0.05};
+constexpr FilmEmulationAcutanceProfileData portra_800{1.0, 0.03};
+constexpr FilmEmulationAcutanceProfileData ektar_100{1.0, 0.16};
+constexpr FilmEmulationAcutanceProfileData ultramax_400{1.0, 0.04};
+constexpr FilmEmulationAcutanceProfileData colorplus_200{1.0, 0.07};
+constexpr FilmEmulationAcutanceProfileData fujicolor_c200{1.0, 0.06};
+constexpr FilmEmulationAcutanceProfileData pro_400h{1.0, 0.04};
+constexpr FilmEmulationAcutanceProfileData velvia_100{1.15, 0.20};
+constexpr FilmEmulationAcutanceProfileData e100_vs{1.1, 0.18};
+constexpr FilmEmulationAcutanceProfileData astia_100f{1.0, 0.14};
+constexpr FilmEmulationAcutanceProfileData kodachrome_64{1.2, 0.22};
+constexpr FilmEmulationAcutanceProfileData gold_200{1.0, 0.06};
+constexpr FilmEmulationAcutanceProfileData pro_image_100{1.0, 0.07};
+constexpr FilmEmulationAcutanceProfileData superia_400{1.0, 0.05};
+constexpr FilmEmulationAcutanceProfileData superia_premium_400{1.0, 0.06};
+constexpr FilmEmulationAcutanceProfileData superia_200{1.0, 0.08};
+constexpr FilmEmulationAcutanceProfileData reala_100{1.0, 0.10};
+constexpr FilmEmulationAcutanceProfileData industrial_100{1.0, 0.09};
+constexpr FilmEmulationAcutanceProfileData lomo_cn_800{1.0, 0.03};
+constexpr FilmEmulationAcutanceProfileData vision3_500t{1.0, 0.04};
+constexpr FilmEmulationAcutanceProfileData vision3_250d{1.0, 0.06};
+constexpr FilmEmulationAcutanceProfileData vision3_50d{1.0, 0.12};
+constexpr FilmEmulationAcutanceProfileData vision3_200t{1.0, 0.06};
+constexpr FilmEmulationAcutanceProfileData tri_x_400{0.9, 0.05};
+constexpr FilmEmulationAcutanceProfileData hp5_plus{0.9, 0.05};
+constexpr FilmEmulationAcutanceProfileData fp4_plus{1.0, 0.11};
+constexpr FilmEmulationAcutanceProfileData delta_100{1.15, 0.20};
+constexpr FilmEmulationAcutanceProfileData delta_400{1.05, 0.14};
+constexpr FilmEmulationAcutanceProfileData delta_3200{0.8, 0.02};
+constexpr FilmEmulationAcutanceProfileData tmax_100{1.25, 0.26};
+constexpr FilmEmulationAcutanceProfileData tmax_400{1.25, 0.24};
+constexpr FilmEmulationAcutanceProfileData tmax_p3200{0.9, 0.06};
+constexpr FilmEmulationAcutanceProfileData kentmere_400{0.85, 0.03};
+constexpr FilmEmulationAcutanceProfileData ortho_plus{1.15, 0.19};
+constexpr FilmEmulationAcutanceProfileData sfx_200{1.0, 0.11};
+constexpr FilmEmulationAcutanceProfileData rollei_ir{1.1, 0.16};
+constexpr FilmEmulationAcutanceProfileData scala_200x{1.1, 0.17};
+constexpr FilmEmulationAcutanceProfileData rollei_superpan{1.05, 0.14};
 
 }  // namespace
 

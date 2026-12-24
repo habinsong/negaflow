@@ -8,6 +8,7 @@ using namespace texture_stage_tests;
 int main(const int argc, char** argv) {
     test_identity_and_invalid_controls();
     test_grain_and_detail_controls();
+    test_grain_shared_values();
     test_halation_and_vignette();
     test_output_sharpening();
     test_detail_enhancement();

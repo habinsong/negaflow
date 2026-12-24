@@ -111,7 +111,7 @@ final class DigitalFilmLookTests: XCTestCase {
     func testGrainIsDensityDependent() {
         func spread(_ v: Float) -> Double {
             let out = renderPixels(
-                DigitalFilmGrain.apply(to: solid(v), physics: .portra800, strength: 1.0),
+                DigitalFilmGrain.apply(to: grainPatch(v), physics: .portra800, strength: 1.0),
                 w: 64, h: 64
             )
             return standardDeviation(out)
@@ -126,7 +126,7 @@ final class DigitalFilmLookTests: XCTestCase {
     func testFinerStockHasLessGrain() {
         func spread(_ physics: DigitalFilmPhysics) -> Double {
             standardDeviation(renderPixels(
-                DigitalFilmGrain.apply(to: solid(0.05), physics: physics, strength: 1.0),
+                DigitalFilmGrain.apply(to: grainPatch(0.05), physics: physics, strength: 1.0),
                 w: 64, h: 64
             ))
         }
@@ -311,7 +311,7 @@ final class DigitalFilmLookTests: XCTestCase {
         params.filmEmulationIntensity = 1.0
         params.grain = 1.0
 
-        let bright = solid(0.80)
+        let bright = grainPatch(0.80)
         let noisy = standardDeviation(renderPixels(
             engine.develop(image: bright, base: nil, params: params), w: 64, h: 64
         ))
@@ -690,6 +690,9 @@ final class DigitalFilmLookTests: XCTestCase {
     }
 
     private func solid(_ v: Float) -> CIImage { solidRGB(v, v, v) }
+
+    /// 입자 크기는 긴 변 6000 화소가 기준이라, 그레인은 가로로 긴 그림에서 잰다.
+    private func grainPatch(_ v: Float) -> CIImage { solidRGB(v, v, v, w: 6_000, h: 64) }
 
     private func solidRGB(_ r: Float, _ g: Float, _ b: Float, w: Int = 64, h: Int = 64) -> CIImage {
         let linear = CGColorSpace(name: CGColorSpace.linearSRGB)!

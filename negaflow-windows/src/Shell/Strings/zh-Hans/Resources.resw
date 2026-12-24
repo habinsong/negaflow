@@ -236,6 +236,14 @@
     <value>黑白正片</value>
     <comment>AppLocalizedText.filmTypeBlackAndWhitePositive</comment>
   </data>
+  <data name="filmTypeDigitalColor.Text" xml:space="preserve">
+    <value>数码彩色</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalColor</comment>
+  </data>
+  <data name="filmTypeDigitalBlackAndWhite.Text" xml:space="preserve">
+    <value>数码黑白</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalBW</comment>
+  </data>
   <data name="importImages.Text" xml:space="preserve">
     <value>导入图像</value>
     <comment>AppLocalizedText.importImages</comment>
@@ -437,26 +445,26 @@
     <value>输出</value>
     <comment>AppLocalizedText.printOutputSection</comment>
   </data>
-  <data name="printLayoutTemplateSection.Text" xml:space="preserve"><value>Layout template</value></data>
-  <data name="printLayoutTemplateName.Text" xml:space="preserve"><value>Template name</value></data>
-  <data name="printLayoutTemplateSave.Content" xml:space="preserve"><value>Save</value></data>
-  <data name="printLayoutTemplateApply.Content" xml:space="preserve"><value>Apply</value></data>
-  <data name="printLayoutTemplateDelete.Content" xml:space="preserve"><value>Delete</value></data>
-  <data name="printLayoutTemplateLocked.Text" xml:space="preserve"><value>Saving is locked because the template file could not be read</value></data>
-  <data name="printLayoutTemplateFull.Text" xml:space="preserve"><value>Up to 100 templates can be stored</value></data>
-  <data name="printLayoutTemplateDuplicate.Text" xml:space="preserve"><value>A template with that name already exists</value></data>
-  <data name="printOutputProcess.Text" xml:space="preserve"><value>Output method</value></data>
-  <data name="printOutputStandard.Text" xml:space="preserve"><value>Standard</value></data>
+  <data name="printLayoutTemplateSection.Text" xml:space="preserve"><value>布局模板</value></data>
+  <data name="printLayoutTemplateName.Text" xml:space="preserve"><value>模板名称</value></data>
+  <data name="printLayoutTemplateSave.Content" xml:space="preserve"><value>存储</value></data>
+  <data name="printLayoutTemplateApply.Content" xml:space="preserve"><value>应用</value></data>
+  <data name="printLayoutTemplateDelete.Content" xml:space="preserve"><value>删除</value></data>
+  <data name="printLayoutTemplateLocked.Text" xml:space="preserve"><value>无法读取模板文件，因此不能存储</value></data>
+  <data name="printLayoutTemplateFull.Text" xml:space="preserve"><value>最多可存储 100 个模板</value></data>
+  <data name="printLayoutTemplateDuplicate.Text" xml:space="preserve"><value>已有同名模板</value></data>
+  <data name="printOutputProcess.Text" xml:space="preserve"><value>输出方式</value></data>
+  <data name="printOutputStandard.Text" xml:space="preserve"><value>标准输出</value></data>
   <data name="printOutputCprint.Text" xml:space="preserve"><value>C-print</value></data>
   <data name="printCprintSection.Text" xml:space="preserve"><value>C-print</value></data>
-  <data name="printCprintLab.Text" xml:space="preserve"><value>Lab</value></data>
-  <data name="printCprintPaper.Text" xml:space="preserve"><value>Paper</value></data>
-  <data name="printCprintCustom.Text" xml:space="preserve"><value>Custom</value></data>
-  <data name="printProofSection.Text" xml:space="preserve"><value>Print preview</value></data>
-  <data name="printProofProfile.Text" xml:space="preserve"><value>Print profile</value></data>
-  <data name="printProofPreview.Text" xml:space="preserve"><value>Print preview</value></data>
-  <data name="printProofOff.Text" xml:space="preserve"><value>Off</value></data>
-  <data name="printProofOn.Text" xml:space="preserve"><value>On</value></data>
+  <data name="printCprintLab.Text" xml:space="preserve"><value>冲印店</value></data>
+  <data name="printCprintPaper.Text" xml:space="preserve"><value>相纸</value></data>
+  <data name="printCprintCustom.Text" xml:space="preserve"><value>自定</value></data>
+  <data name="printProofSection.Text" xml:space="preserve"><value>冲印预览</value></data>
+  <data name="printProofProfile.Text" xml:space="preserve"><value>冲印配置文件</value></data>
+  <data name="printProofPreview.Text" xml:space="preserve"><value>冲印预览</value></data>
+  <data name="printProofOff.Text" xml:space="preserve"><value>关闭</value></data>
+  <data name="printProofOn.Text" xml:space="preserve"><value>开启</value></data>
   <data name="printPaperPhotoRatio.Text" xml:space="preserve">
     <value>照片比例</value>
     <comment>AppLocalizedText.printPaperPhotoRatio</comment>
@@ -835,7 +843,7 @@
   <data name="developAll.Text" xml:space="preserve"><value>全部</value><comment>AppLocalizedPhrase.all</comment></data>
   <data name="developRed.Text" xml:space="preserve"><value>红色</value><comment>AppLocalizedPhrase.red</comment></data>
   <data name="developDynamicRangeChannel.Text" xml:space="preserve"><value>DR</value></data>
-  <data name="developToneCurveHelp.Text" xml:space="preserve"><value>Click to add a point · drag to move · double-click to delete</value></data>
+  <data name="developToneCurveHelp.Text" xml:space="preserve"><value>单击添加节点 · 拖动移动 · 双击删除</value></data>
   <data name="developGreen.Text" xml:space="preserve"><value>绿色</value><comment>AppLocalizedPhrase.green</comment></data>
   <data name="developBlue.Text" xml:space="preserve"><value>蓝色</value><comment>AppLocalizedPhrase.blue</comment></data>
   <data name="developCurveInput.Text" xml:space="preserve"><value>输入</value></data>
@@ -892,15 +900,15 @@
   <data name="developVersionRestore.Content" xml:space="preserve"><value>恢复</value></data>
   <data name="developVersionDelete.Content" xml:space="preserve"><value>删除</value></data>
   <data name="developVersionNamePlaceholder.Text" xml:space="preserve"><value>版本名称</value></data>
-  <data name="developVirtualCopySection.Text" xml:space="preserve"><value>Virtual Copy</value></data>
-  <data name="developHistorySection.Text" xml:space="preserve"><value>History</value></data>
-  <data name="developHistoryEmpty.Text" xml:space="preserve"><value>No history</value></data>
-  <data name="developHistoryRecord.Content" xml:space="preserve"><value>Record</value></data>
-  <data name="developHistoryApply.Content" xml:space="preserve"><value>Apply</value></data>
-  <data name="developHistoryNameFormat.Value" xml:space="preserve"><value>History {0}</value></data>
-  <data name="developSnapshotSection.Text" xml:space="preserve"><value>Snapshot</value></data>
-  <data name="developSnapshotEmpty.Text" xml:space="preserve"><value>No snapshots</value></data>
-  <data name="developSnapshotNameFormat.Value" xml:space="preserve"><value>Snapshot {0}</value></data>
+  <data name="developVirtualCopySection.Text" xml:space="preserve"><value>虚拟副本</value></data>
+  <data name="developHistorySection.Text" xml:space="preserve"><value>历史记录</value></data>
+  <data name="developHistoryEmpty.Text" xml:space="preserve"><value>无历史记录</value></data>
+  <data name="developHistoryRecord.Content" xml:space="preserve"><value>记录</value></data>
+  <data name="developHistoryApply.Content" xml:space="preserve"><value>应用</value></data>
+  <data name="developHistoryNameFormat.Value" xml:space="preserve"><value>历史记录 {0}</value></data>
+  <data name="developSnapshotSection.Text" xml:space="preserve"><value>快照</value></data>
+  <data name="developSnapshotEmpty.Text" xml:space="preserve"><value>没有快照</value></data>
+  <data name="developSnapshotNameFormat.Value" xml:space="preserve"><value>快照 {0}</value></data>
   <data name="developVersionsEmpty.Text" xml:space="preserve"><value>尚无已保存的版本。</value></data>
   <data name="developSectionPresets.Text" xml:space="preserve"><value>预设</value></data>
   <data name="developCopyPaste.Text" xml:space="preserve"><value>拷贝 / 粘贴</value></data>
@@ -935,9 +943,9 @@
   <data name="developColorDepth.Text" xml:space="preserve"><value>色彩深度</value></data>
   <data name="developSectionBwToning.Text" xml:space="preserve"><value>黑白调色</value></data>
   <data name="developBwToningMode.Text" xml:space="preserve"><value>模式</value></data>
-  <data name="developBwToningOff.Content" xml:space="preserve"><value>Off</value></data>
-  <data name="developBwToningSelenium.Content" xml:space="preserve"><value>Selenium</value></data>
-  <data name="developBwToningSepia.Content" xml:space="preserve"><value>Sepia</value></data>
+  <data name="developBwToningOff.Content" xml:space="preserve"><value>关</value></data>
+  <data name="developBwToningSelenium.Content" xml:space="preserve"><value>硒调</value></data>
+  <data name="developBwToningSepia.Content" xml:space="preserve"><value>棕褐色</value></data>
   <data name="developBwToningStrength.Text" xml:space="preserve"><value>强度</value></data>
   <data name="developBwToningShadowHue.Text" xml:space="preserve"><value>阴影色相</value></data>
   <data name="developBwToningHighlightHue.Text" xml:space="preserve"><value>高光色相</value></data>
@@ -1578,7 +1586,6 @@
   <data name="scanProgressScanningRGB.Text" xml:space="preserve"><value>正在扫描胶片</value><comment>AppLocalizedPhrase.scanProgressScanningRGB</comment></data>
   <data name="scanProgressScanningIR.Text" xml:space="preserve"><value>正在扫描红外通道</value><comment>AppLocalizedPhrase.scanProgressScanningIR</comment></data>
   <data name="scanProgressProcessingNegative.Text" xml:space="preserve"><value>正在处理扫描数据</value><comment>AppLocalizedPhrase.scanProgressProcessingNegative</comment></data>
-  <data name="scanProgressRenderingLook.Text" xml:space="preserve"><value>正在生成显影预览</value><comment>AppLocalizedPhrase.scanProgressRenderingLook</comment></data>
   <data name="scanProgressExporting.Text" xml:space="preserve"><value>正在导出</value><comment>AppLocalizedPhrase.scanProgressExporting</comment></data>
   <data name="scanProgressComplete.Text" xml:space="preserve"><value>扫描完成</value><comment>AppLocalizedPhrase.scanProgressComplete</comment></data>
   <data name="scanProgressScannerBusy.Text" xml:space="preserve"><value>扫描仪忙</value><comment>AppLocalizedPhrase.scanProgressScannerBusy</comment></data>

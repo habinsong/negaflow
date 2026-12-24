@@ -16,6 +16,8 @@ Le décodage du RAW d'un négatif emploie une révision figée de LibRaw, compil
 - [`mem-image-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/mem-image-parallel-rows.patch): dans `src/postprocessing/mem_image.cpp`, copie en parallèle les lignes de la bitmap de sortie
 - [`raw-decoders-parallel.patch`](../../../negaflow-mac/scripts/libraw/raw-decoders-parallel.patch): dans `src/decoders/decoders_dcraw.cpp`, confie les données JPEG sans perte ordinaires (CR2) et Nikon NEF à des décodeurs de Huffman parallèles et décode en parallèle les lignes Sony ARW2
 
+macOS applique aussi [`large-buffers-direct-map.patch`](../../../negaflow-mac/scripts/libraw/large-buffers-direct-map.patch) : dans `libraw/libraw_alloc.h`, les tampons du capteur et de l'image d'au moins 1 Mo sont mappés et libérés directement, car les gros blocs `malloc` libérés restent comptés dans la mémoire du processus.
+
 Les builds corrigés donnent, sur les fichiers RAW testés, le même résultat que le build série non corrigé.
 
 Sous macOS, LLVM OpenMP (libomp 20.1.8, Apache License v2.0 with LLVM Exceptions) est lié statiquement à la bibliothèque. L'application inclut l'archive source, les correctifs, le script de compilation et les fichiers de copyright et de licence dans `Contents/Resources/licenses/libraw/`. `native-preview-bridge.cpp` (Negaflow contributors, CDDL-1.0) contient une sous-classe de LibRaw qui exécute trois boucles par pixel en parallèle, et les décodeurs de Huffman parallèles que le correctif de décodeur appelle. Aucun source LibRaw n'est fusionné dans l'arbre source Apache.

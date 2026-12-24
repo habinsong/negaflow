@@ -159,21 +159,13 @@ public enum ExportEngine {
 
     /// 긴 변을 `longEdge`로 맞춰 비율 유지 축소(업스케일 안 함). nil이면 원본 그대로.
     static func resized(_ image: CIImage, longEdge: Int?) -> CIImage {
-        guard let longEdge, longEdge > 0 else { return image }
+        guard let longEdge else { return image }
+        let scaled = ImageDownscale.lanczos(image, longEdge: CGFloat(longEdge))
         let extent = image.extent
-        let currentLong = max(extent.width, extent.height)
-        guard currentLong > CGFloat(longEdge) else { return image }
-        let scale = CGFloat(longEdge) / currentLong
-        let scaled = image
-            .applyingFilter("CILanczosScaleTransform", parameters: [
-                "inputScale": scale,
-                "inputAspectRatio": 1.0,
-            ])
-        return scaled.cropped(to: CGRect(
-            x: extent.minX * scale,
-            y: extent.minY * scale,
-            width: (extent.width * scale).rounded(),
-            height: (extent.height * scale).rounded()
+        guard scaled.extent != extent, extent.origin != .zero else { return scaled }
+        let ratio = scaled.extent.height / extent.height
+        return scaled.transformed(by: CGAffineTransform(
+            translationX: (extent.minX * ratio).rounded(), y: (extent.minY * ratio).rounded()
         ))
     }
 

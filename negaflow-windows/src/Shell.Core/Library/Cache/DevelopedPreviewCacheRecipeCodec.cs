@@ -10,7 +10,7 @@ namespace Negaflow.Shell.Library;
 /// <summary>
 /// persistent developed cache identity 의 recipe 바이트를 만듭니다.
 ///
-/// 결함 마스크는 <see cref="DefectRecipeProjector"/> 가 저장된 zlib 마스크를 화소로 펼친 뒤라
+/// 결함 마스크를 <see cref="DefectRecipeProjector"/> 의 목록에서 화소로 펼쳐
 /// 그대로 직렬화하면 전면 마스크 한 장이 5088x3401x4 바이트가 되고 base64 로 다시 4/3 배가
 /// 됩니다. 실제 카탈로그의 frame 1 은 이 방식에서 recipe 하나가 276,880,606 바이트였고
 /// 16MiB 상한을 넘겨 정착본이 영영 저장되지 않았습니다. 그래서 여기서는 마스크의 치수·stride·

@@ -94,6 +94,8 @@ Windows 설치 파일은 사용자 폴더에 설치하고 관리자 권한을 �
 
 스캐너를 연결하려면 플러그인이 따로 필요합니다. SANE 스캐너는 [`negaflow-scanner-sane`](https://github.com/habinsong/negaflow-scanner-sane)을 쓰며 macOS와 Windows 모두에서 동작합니다.
 
+GPT, Claude, Gemini와 대화하면서 negaflow를 쓰려면 [`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp) 플러그인을 설치합니다.
+
 ## 기능
 
 > 아날로그 필름을 완성된 사진으로 만드는 데 필요한 기능입니다.

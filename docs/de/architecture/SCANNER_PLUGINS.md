@@ -45,7 +45,7 @@ Der Standardpfad zum Manifest ist `~/Library/Application Support/negaflow/Plugin
 | `id` | Eindeutige Plug-in-ID |
 | `name` | Auf dem Bildschirm gezeigter Name |
 | `pluginVersion` | Optionale Versionszeichenkette des Plug-ins |
-| `kind` | Standardmäßig `"scanner"`, wenn weggelassen; andere Werte werden abgelehnt |
+| `kind` | Standardmäßig `"scanner"`, wenn weggelassen. `"agent"` ist das [Agent-Plug-in](AGENT_PLUGIN.md); andere Werte werden abgelehnt |
 | `license` | Verbreitungslizenz |
 | `homepage` | Projektadresse |
 | `executable` | Relativer Pfad innerhalb des Plug-in-Verzeichnisses (kein `.`, `..`, führendes `/`, Symlink oder Reparse Point) |

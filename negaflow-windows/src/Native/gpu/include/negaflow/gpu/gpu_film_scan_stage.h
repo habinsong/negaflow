@@ -52,6 +52,9 @@ public:
         imaging::WorkingImage& image,
         const imaging::FilmScanDenoiseParameters& parameters) const noexcept;
 
+    // 타일 텍스처를 놓습니다. 다음 `apply` 가 다시 만듭니다.
+    void release_scratch() noexcept;
+
     [[nodiscard]] bool is_valid() const noexcept { return state_ != nullptr; }
 
 private:

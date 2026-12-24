@@ -14,11 +14,22 @@ enum InputGammaEstimator {
         let edgeCount: Int
     }
 
+    /// 표본이 보는 행. `sample` 은 이 행 밖을 읽지 않습니다.
+    static func sampledRows(height: Int) -> IndexSet {
+        guard height >= 32 else { return [] }
+        return (0..<64).reduce(into: IndexSet()) { rows, row in
+            let y = sampledRow(row, height: height)
+            rows.insert(integersIn: (y - 4)...(y + 4))
+        }
+    }
+
+    private static func sampledRow(_ row: Int, height: Int) -> Int { 8 + row * (height - 17) / 63 }
+
     static func sample(width: Int, height: Int, pixel: (Int, Int) -> SIMD3<Double>) -> [Edge] {
         guard width >= 32, height >= 32 else { return [] }
         var edges: [Edge] = []
         for row in 0..<64 {
-            let y = 8 + row * (height - 17) / 63
+            let y = sampledRow(row, height: height)
             for column in 0..<96 {
                 let x = 8 + column * (width - 17) / 95
                 for vertical in [false, true] {

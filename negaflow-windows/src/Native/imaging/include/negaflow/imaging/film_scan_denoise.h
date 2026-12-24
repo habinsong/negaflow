@@ -10,7 +10,7 @@
 namespace negaflow::imaging {
 
 inline constexpr char film_scan_denoise_algorithm_version[] =
-    "chromabase-film-scan-denoise-cpu-v1";
+    "chromabase-film-scan-denoise-cpu-v2";
 inline constexpr float film_scan_denoise_identity_threshold = 1.0e-3F;
 inline constexpr std::uint32_t film_scan_denoise_tile_side = 512U;
 // The macOS Gaussian has unbounded mathematical support. The CPU baseline fixes
@@ -78,6 +78,14 @@ inline constexpr float film_scan_denoise_gaussian_radius = 1.3F;
 // `film_scan_denoise_tile.cpp:79,81` 이 쓰는 두 반경입니다.
 inline constexpr int film_scan_denoise_guided_radius_middle = 3;
 inline constexpr int film_scan_denoise_guided_radius_coarse = 7;
+
+// 거르기는 [0,1] 로 자른 값에서 합니다. 잘라 낸 몫은 결과에 다시 더해, 노이즈 감소를 켜도 광색역 색과
+// 1.0 을 넘는 명부가 그대로 남습니다. 범위 안의 값은 결과 그대로입니다.
+[[nodiscard]] constexpr float film_scan_denoise_restored(
+    const float original, const float filtered) noexcept {
+    const float in_range = original < 0.0F ? 0.0F : (original > 1.0F ? 1.0F : original);
+    return filtered + (original - in_range);
+}
 
 // 필름 종류가 정하는 세기입니다. 컬러 네거티브와 흑백은 잡음의 성질이 달라 같은 세기를
 // 쓸 수 없습니다.

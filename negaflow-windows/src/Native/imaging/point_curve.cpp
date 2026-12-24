@@ -167,7 +167,11 @@ struct NormalizedCurve final {
     tangents[0U] = deltas[0U];
     tangents[curve.point_count - 1U] = deltas[curve.point_count - 2U];
     for (std::size_t index = 1U; index + 1U < curve.point_count; ++index) {
-        tangents[index] = (deltas[index - 1U] + deltas[index]) * 0.5;
+        // 기울기의 부호가 바뀌는 점은 극값입니다. 평평하게 두어야 커브가 제어점을 넘지 않습니다
+        // (Fritsch & Carlson 1980). 평균을 쓰던 앞 판은 되돌아오는 커브에서 2.8 코드 넘쳤습니다.
+        tangents[index] = deltas[index - 1U] * deltas[index] <= 0.0
+            ? 0.0
+            : (deltas[index - 1U] + deltas[index]) * 0.5;
     }
     for (std::size_t index = 0U; index + 1U < curve.point_count; ++index) {
         if (std::abs(deltas[index]) < 1.0e-12) {
@@ -200,9 +204,8 @@ struct NormalizedCurve final {
 [[nodiscard]] CurveLut compose_luts(
     const CurveLut& inner,
     const CurveLut& outer) noexcept {
-    // inner 출력 위치에서 outer 를 선형 보간합니다(macOS `PointCurveStage.compose`). 가장
-    // 가까운 칸으로 반올림하던 앞 판은 마스터 커브만 건드려도 1/63 계단이 져 ±2 레벨 띠가
-    // 났습니다. 채널 커브가 항등이면 오차가 없습니다.
+    // inner 출력 위치에서 outer 를 선형 보간합니다(macOS `PointCurveStage.compose`). 채널 커브가
+    // 항등이면 오차가 없습니다.
     CurveLut composed{};
     const std::size_t last = outer.size() - 1U;
     for (std::size_t index = 0U; index < composed.size(); ++index) {

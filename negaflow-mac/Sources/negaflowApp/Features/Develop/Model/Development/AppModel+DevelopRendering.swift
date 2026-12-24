@@ -19,6 +19,7 @@ extension AppModel {
             return
         }
         frame.isDeveloping = true
+        processMemoryOverhead.sampleWhileWorking()
         developController.developBegan()
         defer {
             frame.isDeveloping = false
@@ -100,12 +101,6 @@ extension AppModel {
                         to: &interactive, measurementKey: sceneMeasurementCacheKey(for: frame, baseKey: baseKey))
                 }
                 CameraRAWSelectionTrace.note(frame, "interactive \(Int(interactiveDimension)) selection=\(selectionBoundFrameID != nil) wait=\(waitsForSettle) session=\(inputPreviewSession != nil) cached=\(interactive.preloadedPreviewRaw != nil)")
-                developController.updateProcessingDetail(
-                    interactive: true,
-                    proxyPixels: Int(interactiveDimension),
-                    isScanning: isScanning,
-                    language: appLanguage
-                )
                 do {
                     var showsFirstImage = presentedAtSelection
                     if !showsFirstImage, !waitsForSettle, selectionBoundFrameID != nil, !usesProvisionalInput {
@@ -226,12 +221,6 @@ extension AppModel {
             )
             full.inputPreviewSession = inputPreviewSession
             CameraRAWSelectionTrace.note(frame, "settled input cached=\(full.preloadedPreviewRaw != nil) session=\(inputPreviewSession != nil)")
-            developController.updateProcessingDetail(
-                interactive: false,
-                proxyPixels: Int(DevelopFrameRenderer.fullMaxDimension),
-                isScanning: isScanning,
-                language: appLanguage
-            )
             switch await awaitSettledInput(for: frame, snapshot: full) {
             case .ready(let input): full.preloadedPreviewRaw = input
             case .unavailable: break

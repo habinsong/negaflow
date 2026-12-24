@@ -12,6 +12,7 @@
 
 #include "tone_shared.hlsli"
 #include "hsl_shared.hlsli"
+#include "perceptual_color.hlsli"
 
 #define NEGAFLOW_COLOR_MIXER_BANDS 8
 
@@ -25,6 +26,11 @@ cbuffer ColorMixerConstants : register(b0) {
 };
 
 // `imaging/color_mixer.cpp` 의 constexpr 과 같은 값이어야 합니다.
+// 사용자 슬라이더의 밴드 중심입니다. 끝의 1 은 다시 빨강입니다.
+static const float SliderCenters[NEGAFLOW_COLOR_MIXER_BANDS + 1] = {
+    0.0, 1.0 / 12.0, 1.0 / 6.0, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75, 5.0 / 6.0, 1.0
+};
+// 아래는 필름 룩 프리셋의 값입니다.
 static const float NegaflowBandCenters[NEGAFLOW_COLOR_MIXER_BANDS] = {
     0.0, 0.083333, 0.166667, 0.333333, 0.5, 0.666667, 0.75, 0.833333
 };
@@ -35,24 +41,9 @@ static const float NegaflowGateLow = 0.04;
 static const float NegaflowGateHigh = 0.18;
 static const float NegaflowIdentityEpsilon = 1.0e-4;
 
-[numthreads(8, 8, 1)]
-void ColorMixerMain(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= Extent.x || id.y >= Extent.y) {
-        return;
-    }
-    uint2 coordinate = id.xy;
-    float4 source = Source[coordinate];
-
-    // 사용자 슬라이더는 HSL 을 sRGB 인코딩 값에서 계산합니다(CPU `apply_color_mixer_pixel`).
-    // 플래그는 `HueControls[0].y` 에 실립니다 — 머리 16바이트는 디스패치가 범위로 덮어씁니다.
-    bool perceptual = HueControls[0].y > 0.5;
-    float3 bounded = clamp(source.rgb, 0.0, 1.0);
-    float3 hsl = NegaflowRgbToHsl(perceptual
-        ? float3(
-              LinearToSrgbEncoded(bounded.r),
-              LinearToSrgbEncoded(bounded.g),
-              LinearToSrgbEncoded(bounded.b))
-        : bounded);
+// 필름 룩 프리셋의 믹서입니다(CPU `apply_preset_pixel`).
+float3 PresetMixer(float3 source) {
+    float3 hsl = NegaflowRgbToHsl(saturate(source));
 
     float weightSum = 0.0;
     float hueShift = 0.0;
@@ -75,18 +66,64 @@ void ColorMixerMain(uint3 id : SV_DispatchThreadID) {
     }
 
     float gate = smoothstep(NegaflowGateLow, NegaflowGateHigh, hsl.y);
-    // CPU 판은 `+ 1.0` 한 뒤 `floor` 를 빼서 감쌉니다. `frac` 은 음수 입력에서 결과가 달라지므로
-    // **그대로 옮깁니다.**
-    float shiftedHue = hsl.x + (hueShift * NegaflowHueShiftScale * gate) + 1.0;
-    hsl.x = shiftedHue - floor(shiftedHue);
+    hsl.x = WrapHue(hsl.x + (hueShift * NegaflowHueShiftScale * gate));
     hsl.y = clamp(hsl.y * (1.0 + (saturationFactor * gate)), 0.0, 1.0);
     hsl.z = clamp(hsl.z + (luminanceFactor * NegaflowLuminanceShiftScale * gate), 0.0, 1.0);
+    return clamp(NegaflowHslToRgb(hsl), 0.0, 1.0);
+}
 
-    float3 rgb = clamp(NegaflowHslToRgb(hsl), 0.0, 1.0);
-    if (perceptual) {
-        // [0,1] 밖 몫은 보정 뒤 다시 더합니다(CPU `apply_color_mixer_pixel`).
-        rgb = float3(SrgbEncodedToLinear(rgb.r), SrgbEncodedToLinear(rgb.g), SrgbEncodedToLinear(rgb.b)) +
-            (source.rgb - bounded);
+// 사용자 슬라이더입니다(CPU `apply_slider_pixel`).
+float3 SliderMixer(float3 source) {
+    float3 bounded = saturate(source);
+    float3 encoded = EncodeUnit(bounded);
+    float gate = HueConfidence(encoded);
+    if (gate <= 0.0) {
+        return source;
     }
-    Destination[coordinate] = float4(rgb, source.a);
+    float3 hsl = NegaflowRgbToHsl(encoded);
+    uint low = 0u;
+    [unroll]
+    for (uint index = 1u; index < NEGAFLOW_COLOR_MIXER_BANDS; ++index) {
+        if (hsl.x >= SliderCenters[index]) {
+            low = index;
+        }
+    }
+    uint high = (low + 1u) % NEGAFLOW_COLOR_MIXER_BANDS;
+    float along = saturate(
+        (hsl.x - SliderCenters[low]) / (SliderCenters[low + 1u] - SliderCenters[low]));
+    float turn = lerp(HueControls[low].x, HueControls[high].x, along) * gate / 12.0;
+    float depth = lerp(SaturationControls[low].x, SaturationControls[high].x, along) * gate;
+    float light = lerp(LuminanceControls[low].x, LuminanceControls[high].x, along) * gate * 0.32;
+
+    float3 rgb = bounded;
+    if (abs(turn) > 1.0e-6) {
+        rgb = RotateHueKeepingLightness(
+            rgb, DecodeUnit(NegaflowHslToRgb(float3(WrapHue(hsl.x + turn), hsl.yz))));
+    }
+    if (abs(depth) > 1.0e-6) {
+        rgb = ScaleChroma(rgb, 1.0 + depth);
+    }
+    if (abs(light) > 1.0e-6) {
+        float3 moved = NegaflowRgbToHsl(EncodeUnit(saturate(rgb)));
+        moved.z += light * (light < 0.0 ? moved.z : 1.0 - moved.z);
+        rgb = DecodeUnit(saturate(NegaflowHslToRgb(moved)));
+    }
+    return rgb + (source - bounded);
+}
+
+[numthreads(8, 8, 1)]
+void ColorMixerMain(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= Extent.x || id.y >= Extent.y) {
+        return;
+    }
+    float4 source = Source[id.xy];
+    // 플래그는 `HueControls[0].y` 에 실립니다 — 머리 16바이트는 디스패치가 범위로 덮어씁니다.
+    float3 rgb;
+    [branch]
+    if (HueControls[0].y > 0.5) {
+        rgb = SliderMixer(source.rgb);
+    } else {
+        rgb = PresetMixer(source.rgb);
+    }
+    Destination[id.xy] = float4(rgb, source.a);
 }

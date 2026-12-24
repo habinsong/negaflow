@@ -4,6 +4,11 @@ using Negaflow.Interop;
 
 namespace Negaflow.Shell;
 
+/// <summary>결함 기록을 네이티브 요청의 결함 목록으로 옮깁니다.</summary>
+/// <remarks>
+/// 투영은 기록이 사는 동안 남으므로 마스크를 풀어 담지 않습니다. 검사는 바이트를 세기만 하고,
+/// 실제로는 네이티브로 넘길 때 풉니다.
+/// </remarks>
 internal static class DefectRecipeProjector
 {
     private const int MaximumNativeRegionEdits = 4_096;
@@ -233,7 +238,7 @@ internal static class DefectRecipeProjector
             roi.X != Math.Truncate(roi.X) || roi.Y != Math.Truncate(roi.Y) ||
             roi.X > uint.MaxValue || roi.Y > uint.MaxValue ||
             width > uint.MaxValue / 4 ||
-            !DefectMaskCodec.TryDecodeRgba8(mask, width, height, out byte[] data))
+            !DefectMaskCodec.HasExactSize(mask, width, height, bytesPerPixel: 4))
         {
             return false;
         }
@@ -246,7 +251,9 @@ internal static class DefectRecipeProjector
             Width = (uint)width,
             Height = (uint)height,
             MaskStrideBytes = (uint)width * 4,
-            Mask = data,
+            Mask = new DevelopDefectPlane(
+                width * height * 4,
+                destination => DefectMaskCodec.CopyTo(mask, destination.Span)),
             Strength = strength,
             PreferredAngleDegrees = null,
         });
@@ -267,28 +274,14 @@ internal static class DefectRecipeProjector
             roi.X != Math.Truncate(roi.X) || roi.Y != Math.Truncate(roi.Y) ||
             roi.X > uint.MaxValue || roi.Y > uint.MaxValue ||
             width > uint.MaxValue / 2 ||
-            !DefectMaskCodec.TryDecodeRgba8(
-                cluster.Mask,
-                width,
-                height,
-                out byte[] rgbaMask))
+            !DefectMaskCodec.HasExactSize(cluster.Mask, width, height, bytesPerPixel: 4))
         {
             return false;
         }
 
-        byte[] coreMask = new byte[checked(width * height)];
-        for (int pixel = 0; pixel < coreMask.Length; ++pixel)
-        {
-            coreMask[pixel] = rgbaMask[pixel * 4];
-        }
-
-        byte[]? attenuation = null;
-        if (cluster.AttenuationR16 is { } payload &&
-            !DefectMaskCodec.TryDecodeR16LittleEndian(
-                payload,
-                width,
-                height,
-                out attenuation))
+        DefectMask? attenuation = cluster.AttenuationR16;
+        if (attenuation is not null &&
+            !DefectMaskCodec.HasExactSize(attenuation, width, height, bytesPerPixel: 2))
         {
             return false;
         }
@@ -299,11 +292,15 @@ internal static class DefectRecipeProjector
             Width = (uint)width,
             Height = (uint)height,
             CoreMaskStrideBytes = (uint)width,
-            CoreMask = coreMask,
+            CoreMask = new DevelopDefectPlane(
+                width * height,
+                destination => DefectMaskCodec.CopyFirstChannelTo(cluster.Mask, destination.Span)),
             AttenuationStrideBytes = attenuation is null ? 0U : (uint)width * 2,
             AttenuationR16 = attenuation is null
-                ? (ReadOnlyMemory<byte>?)null
-                : new ReadOnlyMemory<byte>(attenuation),
+                ? default(DevelopDefectPlane?)
+                : new DevelopDefectPlane(
+                    width * height * 2,
+                    destination => DefectMaskCodec.CopyTo(attenuation, destination.Span)),
         };
         return true;
     }

@@ -33,6 +33,9 @@ internal static unsafe class NativeDevelopDefectRegionPayloadBuilder
         int InfraredCount,
         NativeDefectRegionPayload Payload);
 
+    /// <summary>이보다 작으면 나눠 푸는 값이 더 듭니다.</summary>
+    private const long MinimumParallelBytes = 1L * 1_024 * 1_024;
+
     private static readonly Lock CacheGate = new();
     private static readonly CachedPayload?[] Cache = new CachedPayload?[2];
     private static int cacheNext;
@@ -62,11 +65,19 @@ internal static unsafe class NativeDevelopDefectRegionPayloadBuilder
         NativeDefectRegionPayload built = BuildDefectRegionPayloadUncached(source, infrared);
         if (recipeSha256 is { Length: > 0 })
         {
+            CachedPayload? replaced;
             lock (CacheGate)
             {
+                replaced = Cache[cacheNext];
                 Cache[cacheNext] = new CachedPayload(
                     recipeSha256, source.Count, infrared.Count, built);
                 cacheNext = (cacheNext + 1) % Cache.Length;
+            }
+            if (replaced is not null)
+            {
+                LargeManagedBuffers.Retire(
+                    (long)replaced.Payload.MaskBytes.Length +
+                    replaced.Payload.InfraredAttenuationBytes.Length);
             }
         }
         return built;
@@ -90,14 +101,15 @@ internal static unsafe class NativeDevelopDefectRegionPayloadBuilder
                 totalBytes = checked(totalBytes + cluster.CoreMask.Length);
             }
         }
-        byte[] masks = new byte[totalBytes];
+        byte[] masks = LargeManagedBuffers.Allocate(totalBytes);
+        List<(DevelopDefectPlane Plane, Memory<byte> Destination)> copies = [];
         NativeDefectRegionEditV1[] edits =
             new NativeDefectRegionEditV1[source.Count + infraredClusterCount];
         int offset = 0;
         for (int index = 0; index < source.Count; ++index)
         {
             DevelopDefectRegionEdit edit = source[index];
-            edit.Mask.Span.CopyTo(masks.AsSpan(offset));
+            copies.Add((edit.Mask, masks.AsMemory(offset, edit.Mask.Length)));
             double angle = edit.PreferredAngleDegrees ?? 0.0;
             edits[index] = new NativeDefectRegionEditV1
             {
@@ -130,7 +142,7 @@ internal static unsafe class NativeDevelopDefectRegionPayloadBuilder
                 }
             }
         }
-        byte[] attenuationBytes = new byte[attenuationByteCount];
+        byte[] attenuationBytes = LargeManagedBuffers.Allocate(attenuationByteCount);
         NativeDefectInfraredEditV1[] infraredEdits =
             new NativeDefectInfraredEditV1[infraredClusterCount];
         NativeDefectInfraredItemV1[] infraredItems =
@@ -147,7 +159,7 @@ internal static unsafe class NativeDevelopDefectRegionPayloadBuilder
             };
             foreach (DevelopDefectInfraredCluster cluster in item.Clusters)
             {
-                cluster.CoreMask.Span.CopyTo(masks.AsSpan(offset));
+                copies.Add((cluster.CoreMask, masks.AsMemory(offset, cluster.CoreMask.Length)));
                 int regionIndex = checked(source.Count + clusterIndex);
                 edits[regionIndex] = new NativeDefectRegionEditV1
                 {
@@ -167,8 +179,8 @@ internal static unsafe class NativeDevelopDefectRegionPayloadBuilder
 
                 if (cluster.AttenuationR16 is { } attenuation)
                 {
-                    attenuation.Span.CopyTo(
-                        attenuationBytes.AsSpan(attenuationOffset));
+                    copies.Add((attenuation,
+                        attenuationBytes.AsMemory(attenuationOffset, attenuation.Length)));
                     infraredEdits[clusterIndex] = new NativeDefectInfraredEditV1
                     {
                         RegionEditIndex = checked((uint)regionIndex),
@@ -192,7 +204,41 @@ internal static unsafe class NativeDevelopDefectRegionPayloadBuilder
                 ++clusterIndex;
             }
         }
+        Fill(copies, (long)totalBytes + attenuationByteCount);
         return new NativeDefectRegionPayload(
             edits, masks, infraredEdits, attenuationBytes, infraredItems);
+    }
+
+    /// <summary>
+    /// 마스크를 제자리에 바로 풉니다. 중간 배열을 두지 않고, 자리가 서로 겹치지 않아 나눠 풉니다.
+    /// </summary>
+    private static void Fill(
+        List<(DevelopDefectPlane Plane, Memory<byte> Destination)> copies,
+        long totalBytes)
+    {
+        if (copies.Count > 1 && totalBytes >= MinimumParallelBytes && Environment.ProcessorCount > 1)
+        {
+            try
+            {
+                Parallel.For(
+                    0,
+                    copies.Count,
+                    new ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, copies.Count),
+                    },
+                    index => copies[index].Plane.CopyTo(copies[index].Destination));
+            }
+            catch (AggregateException error)
+            {
+                // 차례로 풀 때와 같은 예외를 냅니다.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerExceptions[0]);
+            }
+            return;
+        }
+        foreach ((DevelopDefectPlane plane, Memory<byte> destination) in copies)
+        {
+            plane.CopyTo(destination);
+        }
     }
 }

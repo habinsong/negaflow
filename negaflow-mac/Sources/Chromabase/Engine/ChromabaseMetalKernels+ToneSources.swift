@@ -28,21 +28,13 @@ extension ChromabaseMetalKernels {
     }
     """),
         MetalKernelSource(name: "colorMixerHSL", body: """
-    // Color Mixer (HSL) — 8색 각각 hue/sat/lum. hueA/B = 빨강~자홍 8밴드를 float4 2개로 묶음.
-    // perceptual(사용자 슬라이더)이면 HSL 을 **sRGB 인코딩 값**에서 계산한다. 선형 값의 HSL 은
-    // 색상환이 비틀려(sRGB 주황 30° 가 13°) 밴드가 엉뚱한 색에 걸리고, 광도 ±0.16 이 암부를
-    // 검정으로 뭉갰다. 필름 룩 프리셋은 이미 감마로 바꾼 값을 넘기므로 perceptual 0 이다.
+    // 필름 룩 프리셋의 HSL 밴드 조정. 프리셋은 감마로 바꾼 값을 넘긴다. 사용자 슬라이더는
+    // colorMixerPerceptual 이다.
     [[stitchable]] float4 colorMixerHSL(
         coreimage::sample_t src,
-        float4 hueA, float4 hueB, float4 satA, float4 satB, float4 lumA, float4 lumB,
-        float perceptual
+        float4 hueA, float4 hueB, float4 satA, float4 satB, float4 lumA, float4 lumB
     ) {
-        bool encode = perceptual > 0.5;
-        float3 bounded = clamp(src.rgb, 0.0, 1.0);
-        // [0,1] 밖으로 나간 몫(광색역 음수, 1.0 넘는 하이라이트)은 보정 뒤 다시 더한다. 범위 안
-        // 화소는 앞 판과 같고, 밖의 값을 잘라 버리지 않는다(사용자 슬라이더만).
-        float3 excess = encode ? src.rgb - bounded : float3(0.0);
-        float3 hsl = rgb2hsl(encode ? digitalLinearToSRGB(bounded) : bounded);
+        float3 hsl = rgb2hsl(clamp(src.rgb, 0.0, 1.0));
         float centers[8] = {0.0, 0.083333, 0.166667, 0.333333, 0.5, 0.666667, 0.75, 0.833333};
         float hueAdj[8] = {hueA.x, hueA.y, hueA.z, hueA.w, hueB.x, hueB.y, hueB.z, hueB.w};
         float satAdj[8] = {satA.x, satA.y, satA.z, satA.w, satB.x, satB.y, satB.z, satB.w};
@@ -60,26 +52,66 @@ extension ChromabaseMetalKernels {
         hsl.x = fract(hsl.x + hueShift * 0.0833 * gate + 1.0);  // ±30°
         hsl.y = clamp(hsl.y * (1.0 + satF * gate), 0.0, 1.0);
         hsl.z = clamp(hsl.z + lumF * 0.16 * gate, 0.0, 1.0);
-        float3 mixed = clamp(hsl2rgb(hsl), 0.0, 1.0);
-        return float4((encode ? digitalSRGBToLinear(mixed) : mixed) + excess, src.a);
+        return float4(clamp(hsl2rgb(hsl), 0.0, 1.0), src.a);
+    }
+    """),
+        MetalKernelSource(name: "colorMixerPerceptual", body: """
+    // Color Mixer 사용자 슬라이더 — 8색(빨강~자홍) 각각 색조/채도/광도. hueA/B 처럼 8밴드를 float4 2개로 묶음.
+    // 색을 고르는 기준은 sRGB 인코딩 값의 HSL 색조다(선형 값의 색상환은 sRGB 주황 30° 를 13° 에 둔다).
+    //   밴드  : 이웃한 두 색 중심 사이를 잇는 선형 보간. 중심 색에는 그 슬라이더가 100% 걸린다.
+    //   색조  : ±30°. 밝기와 채도는 그대로다(rotateHueKeepingLightness).
+    //   채도  : 휘도를 지키는 chroma 배율(boundedChromaFactor). −1 이면 같은 휘도의 회색이다.
+    //   광도  : 인코딩 HSL 밝기를 남은 거리의 32% 까지 옮긴다(가운데 밝기에서 ±0.16). 거리에 비례하므로
+    //           어두운 색이 검정으로 뭉개지지 않는다.
+    // [0,1] 밖으로 나간 몫(광색역 음수, 1.0 넘는 하이라이트)은 보정 뒤 다시 더한다.
+    [[stitchable]] float4 colorMixerPerceptual(
+        coreimage::sample_t src,
+        float4 hueA, float4 hueB, float4 satA, float4 satB, float4 lumA, float4 lumB
+    ) {
+        float3 bounded = clamp(src.rgb, 0.0, 1.0);
+        float3 encoded = digitalLinearToSRGB(bounded);
+        float gate = hueConfidence(encoded);
+        if (gate <= 0.0) { return src; }
+        float3 hsl = rgb2hsl(encoded);
+        float centers[9] = {0.0, 1.0 / 12.0, 1.0 / 6.0, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75, 5.0 / 6.0, 1.0};
+        float hueAdj[8] = {hueA.x, hueA.y, hueA.z, hueA.w, hueB.x, hueB.y, hueB.z, hueB.w};
+        float satAdj[8] = {satA.x, satA.y, satA.z, satA.w, satB.x, satB.y, satB.z, satB.w};
+        float lumAdj[8] = {lumA.x, lumA.y, lumA.z, lumA.w, lumB.x, lumB.y, lumB.z, lumB.w};
+        int low = 0;
+        while (low < 7 && hsl.x >= centers[low + 1]) { low += 1; }
+        int high = (low + 1) % 8;
+        float along = clamp((hsl.x - centers[low]) / (centers[low + 1] - centers[low]), 0.0, 1.0);
+        float turn = mix(hueAdj[low], hueAdj[high], along) * gate / 12.0;
+        float depth = mix(satAdj[low], satAdj[high], along) * gate;
+        float light = mix(lumAdj[low], lumAdj[high], along) * gate * 0.32;
+
+        float3 rgb = bounded;
+        if (abs(turn) > 1e-6) {
+            rgb = rotateHueKeepingLightness(rgb, digitalSRGBToLinear(hsl2rgb(float3(fract(hsl.x + turn + 1.0), hsl.yz))));
+        }
+        if (abs(depth) > 1e-6) {
+            float y = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+            float3 chroma = rgb - y;
+            rgb = y + chroma * boundedChromaFactor(y, chroma, 1.0 + depth, 0.75);
+        }
+        if (abs(light) > 1e-6) {
+            float3 moved = rgb2hsl(digitalLinearToSRGB(clamp(rgb, 0.0, 1.0)));
+            moved.z += light * (light < 0.0 ? moved.z : 1.0 - moved.z);
+            rgb = digitalSRGBToLinear(clamp(hsl2rgb(moved), 0.0, 1.0));
+        }
+        return float4(rgb + (src.rgb - bounded), src.a);
     }
     """),
         MetalKernelSource(name: "colorGrade", body: """
-    // Color Grading — 어두운/중간/밝은 영역에 색조(chroma 주입)+광도. shadow.rgb=hueColor*sat,
-    // shadow.a=lum. bb=(blending, balance).
-    // perceptual(사용자 슬라이더)이면 영역 가중치와 색 더하기를 **sRGB 인코딩 값**에서 한다.
-    // 선형 휘도로 가르면 중간 회색(sRGB 118)이 Shadows 100%·Midtones 0% 로 잡히고, 같은 광도
-    // 값이 암부를 크게 들어 올렸다. 필름 룩 프리셋은 이미 감마로 바꾼 값을 넘기므로 0 이다.
+    // 필름 룩 프리셋의 어두운/중간/밝은 영역 색조(chroma 주입)+광도. shadow.rgb=hueColor*sat,
+    // shadow.a=lum. bb=(blending, balance). 프리셋은 감마로 바꾼 값을 넘긴다. 사용자 슬라이더는
+    // colorGradePerceptual 이다.
     [[stitchable]] float4 colorGrade(
         coreimage::sample_t src,
-        float4 shadow, float4 mid, float4 high, float2 bb, float perceptual
+        float4 shadow, float4 mid, float4 high, float2 bb
     ) {
         float3 ycoef = float3(0.2126, 0.7152, 0.0722);
-        bool encode = perceptual > 0.5;
-        float3 inRange = clamp(src.rgb, 0.0, 1.0);
-        float3 excess = encode ? src.rgb - inRange : float3(0.0);   // colorMixerHSL 과 같은 이유
-        float3 encoded = encode ? digitalLinearToSRGB(inRange) : src.rgb;
-        float y = dot(encoded, ycoef);
+        float y = dot(src.rgb, ycoef);
         float blending = bb.x, balance = bb.y;
         float pivot = clamp(0.5 + balance * 0.30, 0.15, 0.85);
         float wdt = mix(0.10, 0.50, blending);
@@ -89,12 +121,70 @@ extension ChromabaseMetalKernels {
         float3 shc = shadow.rgb - dot(shadow.rgb, ycoef);
         float3 mdc = mid.rgb - dot(mid.rgb, ycoef);
         float3 hic = high.rgb - dot(high.rgb, ycoef);
-        float3 rgb = encoded;
+        float3 rgb = src.rgb;
         rgb += sh * (shc * 0.75 + shadow.a * 0.22);
         rgb += md * (mdc * 0.75 + mid.a * 0.22);
         rgb += hi * (hic * 0.75 + high.a * 0.22);
-        float3 bounded = clamp(rgb, 0.0, 1.0);
-        return float4((encode ? digitalSRGBToLinear(bounded) : bounded) + excess, src.a);
+        return float4(clamp(rgb, 0.0, 1.0), src.a);
+    }
+    """),
+        MetalKernelSource(name: "colorGradePerceptual", body: """
+    // Color Grading 사용자 슬라이더. 영역은 sRGB 인코딩 휘도로 가른다(선형 휘도로 가르면 중간 회색이
+    // Shadows 100% 다). 광도를 먼저 옮기고 그 위에 색을 입힌다.
+    //
+    // 광도: 어두운 영역 → 중간 → 밝은 영역 순서로 앞 단계의 결과에 차례로 건다. 단계마다 기울기가
+    // 0 보다 크므로 어떤 조합에서도 톤이 뒤집히지 않는다. 영역 폭의 하한 0.36 과 중간 봉우리의 높이는
+    // 그 조건에서 나온다(높이 × 1.552 / 폭 < 1). 어두운 영역을 내리는 쪽은 검정에, 밝은 영역을 올리는
+    // 쪽은 흰색에 다가갈수록 줄어 끝에서 뭉개지지 않는다.
+    //
+    // 색: 휘도를 바꾸지 않는다. 회색 축에서 낼 수 있는 만큼으로 접으므로 검정과 흰색은 그대로이고,
+    // 어두운 영역의 광도를 올리거나 밝은 영역의 광도를 내려야 그 자리에 색이 든다.
+    inline float gradeBump(float t, float pivot, float width) {
+        float reach = t < pivot ? min(width, pivot) : min(width, 1.0 - pivot);
+        float u = clamp((t - pivot) / reach, -1.0, 1.0);
+        float s = 1.5 * u - 0.5 * u * u * u;
+        return 1.0 - s * s;
+    }
+    [[stitchable]] float4 colorGradePerceptual(
+        coreimage::sample_t src,
+        float4 shadow, float4 mid, float4 high, float2 bb
+    ) {
+        float3 ycoef = float3(0.2126, 0.7152, 0.0722);
+        float3 bounded = clamp(src.rgb, 0.0, 1.0);
+        float3 encoded = digitalLinearToSRGB(bounded);
+        float y = dot(encoded, ycoef);
+        float pivot = clamp(0.5 + bb.y * 0.30, 0.15, 0.85);
+        float width = mix(0.10, 0.50, bb.x);
+
+        float toneWidth = max(width, 0.36);
+        float t = y;
+        float region = 1.0 - smoothstep(pivot - toneWidth, pivot + toneWidth, t);
+        t += 0.22 * shadow.a * region * (shadow.a < 0.0 ? min(1.0, t / 0.4) : 1.0);
+        t += min(0.22, min(pivot, 1.0 - pivot) / 1.6) * mid.a * gradeBump(t, pivot, toneWidth);
+        region = smoothstep(pivot - toneWidth, pivot + toneWidth, t);
+        t += 0.22 * high.a * region * (high.a > 0.0 ? min(1.0, (1.0 - t) / 0.4) : 1.0);
+        t = clamp(t, 0.0, 1.0);
+        float3 lit = t >= y
+            ? 1.0 - (1.0 - encoded) * ((1.0 - t) / max(1.0 - y, 1e-6))
+            : encoded * (t / max(y, 1e-6));
+
+        float bright = smoothstep(pivot - width, pivot + width, y);
+        float middle = 4.0 * bright * (1.0 - bright);
+        float3 tint = 0.75 * (
+            (1.0 - bright) * (shadow.rgb - dot(shadow.rgb, ycoef)) +
+            middle * (mid.rgb - dot(mid.rgb, ycoef)) +
+            bright * (high.rgb - dot(high.rgb, ycoef)));
+        float3 rgb = digitalSRGBToLinear(clamp(lit, 0.0, 1.0));
+        float room = min(chromaScaleHeadroom(t, tint), 1.0e4);
+        float knee = 0.75 * room, rest = room - knee;
+        float amount = knee >= 1.0 ? 1.0 : (rest > 1e-6 ? knee + rest * (1.0 - exp(-(1.0 - knee) / rest)) : knee);
+        float3 chroma = lit + tint * amount - t;
+        float3 tinted = digitalSRGBToLinear(clamp(t + chroma * min(1.0, chromaScaleHeadroom(t, chroma)), 0.0, 1.0));
+        float before = dot(rgb, ycoef), after = dot(tinted, ycoef);
+        rgb = after > before
+            ? tinted * (before / max(after, 1e-9))
+            : 1.0 - (1.0 - tinted) * ((1.0 - before) / max(1.0 - after, 1e-9));
+        return float4(rgb + (src.rgb - bounded), src.a);
     }
     """),
         MetalKernelSource(name: "bwToning", body: """
@@ -126,31 +216,37 @@ extension ChromabaseMetalKernels {
     }
     """),
         MetalKernelSource(name: "calibrationPrimaries", body: """
-    // Calibration — R(0°)/G(120°)/B(240°) primary 의 hue 회전 + saturation 스케일(넓은 밴드).
-    // perceptual(사용자 슬라이더)이면 HSL 을 sRGB 인코딩 값에서 계산하고 [0,1] 밖 몫은 다시
-    // 더한다(colorMixerHSL 과 같은 이유). 필름 룩 프리셋은 감마 값을 넘기므로 0 이다.
-    [[stitchable]] float4 calibrationPrimaries(coreimage::sample_t src, float3 hue, float3 sat, float perceptual) {
-        bool encode = perceptual > 0.5;
-        float3 bounded = clamp(src.rgb, 0.0, 1.0);
-        float3 excess = encode ? src.rgb - bounded : float3(0.0);
-        float3 hsl = rgb2hsl(encode ? digitalLinearToSRGB(bounded) : bounded);
-        float centers[3] = {0.0, 0.333333, 0.666667};
-        float hueAdj[3] = {hue.x, hue.y, hue.z};
-        float satAdj[3] = {sat.x, sat.y, sat.z};
-        float bw = 0.22;
-        float wsum = 0.0, hs = 0.0, sf = 0.0;
-        for (int i = 0; i < 3; i++) {
-            float dd = abs(hsl.x - centers[i]);
-            dd = min(dd, 1.0 - dd);
-            float w = max(0.0, 1.0 - dd / bw);
-            wsum += w; hs += w * hueAdj[i]; sf += w * satAdj[i];
-        }
-        if (wsum > 1e-4) { hs /= wsum; sf /= wsum; }
+    // 필름 룩 프리셋의 R(0°)/G(120°)/B(240°) 원색 색조 회전 + 채도 배율(넓은 밴드). 프리셋은 감마로
+    // 바꾼 값을 넘긴다. 사용자 슬라이더는 calibrationPerceptual 이다.
+    [[stitchable]] float4 calibrationPrimaries(coreimage::sample_t src, float3 hue, float3 sat) {
+        float3 hsl = rgb2hsl(clamp(src.rgb, 0.0, 1.0));
+        float2 shift = calibrationShift(hsl.x, hue, sat);
         float gate = smoothstep(0.03, 0.16, hsl.y);
-        hsl.x = fract(hsl.x + hs * 0.08 * gate + 1.0);
-        hsl.y = clamp(hsl.y * (1.0 + sf * gate), 0.0, 1.0);
-        float3 calibrated = clamp(hsl2rgb(hsl), 0.0, 1.0);
-        return float4((encode ? digitalSRGBToLinear(calibrated) : calibrated) + excess, src.a);
+        hsl.x = fract(hsl.x + shift.x * 0.08 * gate + 1.0);
+        hsl.y = clamp(hsl.y * (1.0 + shift.y * gate), 0.0, 1.0);
+        return float4(clamp(hsl2rgb(hsl), 0.0, 1.0), src.a);
+    }
+    """),
+        MetalKernelSource(name: "calibrationPerceptual", body: """
+    // Calibration 사용자 슬라이더. 색조와 채도의 식은 colorMixerPerceptual 과 같고 밴드만 넓다.
+    [[stitchable]] float4 calibrationPerceptual(coreimage::sample_t src, float3 hue, float3 sat) {
+        float3 bounded = clamp(src.rgb, 0.0, 1.0);
+        float3 encoded = digitalLinearToSRGB(bounded);
+        float gate = hueConfidence(encoded);
+        if (gate <= 0.0) { return src; }
+        float3 hsl = rgb2hsl(encoded);
+        float2 shift = calibrationShift(hsl.x, hue, sat) * gate;
+        float3 rgb = bounded;
+        if (abs(shift.x) > 1e-6) {
+            rgb = rotateHueKeepingLightness(
+                rgb, digitalSRGBToLinear(hsl2rgb(float3(fract(hsl.x + shift.x * 0.08 + 1.0), hsl.yz))));
+        }
+        if (abs(shift.y) > 1e-6) {
+            float y = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+            float3 chroma = rgb - y;
+            rgb = y + chroma * boundedChromaFactor(y, chroma, 1.0 + shift.y, 0.75);
+        }
+        return float4(rgb + (src.rgb - bounded), src.a);
     }
     """),
         MetalKernelSource(name: "channelPowerGain", body: """
@@ -197,15 +293,27 @@ extension ChromabaseMetalKernels {
         float3 rgb = src.rgb / alpha;
         float y = dot(rgb, float3(0.2126, 0.7152, 0.0722));
         float3 chroma = rgb - float3(y);
-        float scale = factor;
-        if (factor > 1.0) {
-            float limit = max(chromaScaleHeadroom(y, chroma), 1.0);
-            float knee = 1.0 + kneeFraction * (limit - 1.0);
-            if (factor > knee) {
-                float room = limit - knee;
-                scale = room > 1e-6 ? knee + room * (1.0 - exp(-(factor - knee) / room)) : knee;
-            }
-        }
+        float scale = boundedChromaFactor(y, chroma, factor, kneeFraction);
+        return float4((float3(y) + chroma * scale) * alpha, alpha);
+    }
+    """),
+        MetalKernelSource(name: "vibranceKeepingLuma", body: """
+    // 비브런스. 채도가 낮은 색을 먼저 바꾸고 붉은 쪽(피부)은 덜 바꾼다. Rec.709 휘도를 지키고, 키우는
+    // 쪽은 chromaScaleBounded 와 같은 끝 보호를 쓴다. Windows `vibrance_factor` 와 같은 식이다.
+    [[stitchable]] float4 vibranceKeepingLuma(coreimage::sample_t src, float amount, float kneeFraction) {
+        float alpha = src.a;
+        if (alpha <= 1e-6) { return src; }
+        float3 rgb = src.rgb / alpha;
+        float high = max(rgb.r, max(rgb.g, rgb.b));
+        float low = min(rgb.r, min(rgb.g, rgb.b));
+        float grayness = clamp(low / max(high, 1e-6), 0.0, 1.0);
+        float warmth = clamp((rgb.r - rgb.g) / max(high - low, 1e-6), 0.0, 1.0);
+        float strength = amount > 0.0
+            ? 2.3 * sqrt(grayness) * (1.0 - 0.6 * warmth)
+            : 0.75 * (1.0 - 0.36 * warmth) * (1.0 - 0.26 * grayness);
+        float y = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+        float3 chroma = rgb - float3(y);
+        float scale = boundedChromaFactor(y, chroma, 1.0 + amount * strength, kneeFraction);
         return float4((float3(y) + chroma * scale) * alpha, alpha);
     }
     """),
@@ -291,8 +399,7 @@ extension ChromabaseMetalKernels {
         target = basicToneBlacks(target, blacks - blacksFirst);
 
         float newY = srgbDecodeLuma(clamp(target, 0.0, 1.0));
-        float3 rgb = withLuma(sourceRGB, y, newY);
-        return float4(clamp(rgb, float3(0.0), float3(1.0)), src.a);
+        return float4(applyToneLuma(src.rgb, sourceRGB, y, newY), src.a);
     }
     """),
         MetalKernelSource(name: "parametricToneCurve", body: """
@@ -322,20 +429,47 @@ extension ChromabaseMetalKernels {
         float curved = (2.0 * t3 - 3.0 * t2 + 1.0) * y0 + (t3 - 2.0 * t2 + t) * h * m0
             + (-2.0 * t3 + 3.0 * t2) * y1 + (t3 - t2) * h * m1;
         float target = srgbDecodeLuma(clamp(curved, 0.0, 1.0));
-        float3 rgb = withLuma(sourceRGB, y, target);
-        return float4(clamp(rgb, float3(0.0), float3(1.0)), src.a);
+        return float4(applyToneLuma(src.rgb, sourceRGB, y, target), src.a);
     }
     """),
         MetalKernelSource(name: "filmGrain", body: """
-    // 필름 그레인 — zero-mean 휘도가중 노이즈. 기존 LinearDodge 그레인은 DC 바이어스가 있어
-    // 암부를 통째로 밝게 띄웠다(사용자: "암부를 하얗게 붕 띄움"). 여기선 noise.r-0.5 로 평균 0을
-    // 보장하고, 그레인이 미드톤에서 최대·순검정/순백 부근에서 약해지도록 휘도 가중(w)을 곱한다.
-    [[stitchable]] float4 filmGrain(coreimage::sample_t src, coreimage::sample_t noise, float amount) {
-        float3 ycoef = float3(0.2126, 0.7152, 0.0722);
-        float y = dot(src.rgb, ycoef);
+    // 필름 그레인 — 평균 0 노이즈를 휘도 가중으로 더한다. 미드톤에서 가장 크고 순검정·순백에서 사라진다.
+    // [0,1] 밖의 값(sRGB 밖 색, 확장 명부)은 자르지 않는다. frame = (minX, maxY).
+    [[stitchable]] float4 filmGrain(coreimage::sample_t src, float2 frame, float cell, float amount,
+                                    coreimage::destination dest) {
+        float y = dot(src.rgb, float3(0.2126, 0.7152, 0.0722));
         float w = smoothstep(0.02, 0.16, y) * (1.0 - smoothstep(0.82, 1.0, y));
-        float g = (noise.r - 0.5) * amount * w;
-        return float4(clamp(src.rgb + float3(g), float3(0.0), float3(1.0)), src.a);
+        float noise = grainField(grainPixel(dest.coord(), frame), cell, 3u);
+        return float4(src.rgb + float3(noise * amount * w), src.a);
+    }
+    """),
+        MetalKernelSource(name: "halationSource", body: """
+    // 헐레이션을 일으키는 명부만 남긴다. 휘도 0.48 에서 시작해 0.73 부터 전부 통과한다.
+    [[stitchable]] float4 halationSource(coreimage::sample_t src) {
+        float mask = clamp((dot(src.rgb, float3(0.2126, 0.7152, 0.0722)) - 0.5) * 4.0 + 0.08, 0.0, 1.0);
+        return float4(src.rgb * mask, src.a);
+    }
+    """),
+        MetalKernelSource(name: "halationScreen", body: """
+    // 번진 명부를 붉게 물들여 스크린으로 얹는다. 1 을 넘는 명부는 스크린 식에서 어두워지므로 여백을
+    // 0 으로 본다.
+    [[stitchable]] float4 halationScreen(coreimage::sample_t src, coreimage::sample_t glow, float strength) {
+        float3 warm = max(glow.rgb, float3(0.0)) * float3(0.85, 0.40, 0.18) * strength;
+        return float4(src.rgb + warm * (1.0 - clamp(src.rgb, 0.0, 1.0)), src.a);
+    }
+    """),
+        MetalKernelSource(name: "vignetteExposure", body: """
+    // 비네트는 가장자리의 노출이다. geometry = (중심 x, 중심 y, 짧은 변, 값). 어둡게 하는 쪽은 배율을
+    // 그대로 곱하고, 밝게 하는 쪽은 휘도 1 에서 배율이 1 이 되게 해 흰색을 넘기지 않는다. 두 쪽 모두
+    // 검정은 검정으로 남는다.
+    [[stitchable]] float4 vignetteExposure(coreimage::sample_t src, float4 geometry,
+                                           coreimage::destination dest) {
+        float2 offset = dest.coord() - geometry.xy;
+        float edge = smoothstep(0.34, 0.72, length(offset) / geometry.z);
+        float amount = 0.42 * abs(geometry.w) * edge;
+        float y = clamp(dot(src.rgb, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        float scale = geometry.w > 0.0 ? 1.0 - amount : 1.0 / (1.0 - amount * (1.0 - y));
+        return float4(src.rgb * scale, src.a);
     }
     """),
         MetalKernelSource(name: "gamutSoftClip", body: """

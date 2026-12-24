@@ -1,5 +1,8 @@
 #include "negaflow/imaging/scanner_profile_grade.h"
 #include "negaflow/color/srgb_transfer.h"
+#include "negaflow/core/parallel_rows.h"
+#include "negaflow/imaging/coreimage_gaussian.h"
+#include "negaflow/imaging/grain_field.h"
 
 #include "vibrance_math.h"
 
@@ -146,7 +149,7 @@ struct ToneCurve final {
     value.green = ((value.green - 0.5F) * grade.contrast) + 0.5F;
     value.blue = ((value.blue - 0.5F) * grade.contrast) + 0.5F;
 
-    detail::apply_measured_vibrance_to_channels(
+    detail::apply_vibrance_to_channels(
         value.red,
         value.green,
         value.blue,
@@ -165,52 +168,77 @@ struct ToneCurve final {
     };
 }
 
+// 반경 1.8 은 긴 변 6000 화소에서 잰 값입니다(macOS `ScannerProfileGrade`).
 void apply_unsharp(
     const negaflow::core::ImageView image,
     const float amount,
     std::vector<Rgb>& scratch) {
-    constexpr std::array<float, 5U> weights{{
-        0.124122F, 0.233881F, 0.283994F, 0.233881F, 0.124122F,
-    }};
+    const float sigma = std::max(
+        0.5F,
+        1.8F * static_cast<float>(std::max(image.width, image.height)) /
+            texture_reference_long_side);
+    const std::int64_t support = coreimage_gaussian_support_radius(sigma);
+    const float effective = coreimage_gaussian_effective_sigma(sigma);
+    std::vector<float> weights(static_cast<std::size_t>(2 * support + 1));
+    float total = 0.0F;
+    for (std::int64_t k = -support; k <= support; ++k) {
+        const float weight = std::exp(
+            -static_cast<float>(k * k) / (2.0F * effective * effective));
+        weights[static_cast<std::size_t>(k + support)] = weight;
+        total += weight;
+    }
+    for (float& weight : weights) {
+        weight /= total;
+    }
     const auto coordinate = [](const std::int64_t value, const std::uint32_t limit) {
         return static_cast<std::uint32_t>(std::clamp<std::int64_t>(
             value, 0, static_cast<std::int64_t>(limit) - 1));
     };
-    for (std::uint32_t y = 0U; y < image.height; ++y) {
-        for (std::uint32_t x = 0U; x < image.width; ++x) {
-            Rgb sum{};
-            for (std::int64_t k = -2; k <= 2; ++k) {
-                const auto sample = image.pixels[
-                    static_cast<std::size_t>(y) * image.stride_pixels +
-                    coordinate(static_cast<std::int64_t>(x) + k, image.width)];
-                const float weight = weights[static_cast<std::size_t>(k + 2)];
-                sum.red += sample.red * weight;
-                sum.green += sample.green * weight;
-                sum.blue += sample.blue * weight;
+    const std::uint64_t work_units =
+        static_cast<std::uint64_t>(image.width) * image.height * weights.size();
+    negaflow::core::for_each_row_block(
+        image.height, work_units,
+        [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
+            for (std::uint32_t y = first_row; y < first_row + row_count; ++y) {
+                for (std::uint32_t x = 0U; x < image.width; ++x) {
+                    Rgb sum{};
+                    for (std::int64_t k = -support; k <= support; ++k) {
+                        const auto sample = image.pixels[
+                            static_cast<std::size_t>(y) * image.stride_pixels +
+                            coordinate(static_cast<std::int64_t>(x) + k, image.width)];
+                        const float weight = weights[static_cast<std::size_t>(k + support)];
+                        sum.red += sample.red * weight;
+                        sum.green += sample.green * weight;
+                        sum.blue += sample.blue * weight;
+                    }
+                    scratch[static_cast<std::size_t>(y) * image.width + x] = sum;
+                }
             }
-            scratch[static_cast<std::size_t>(y) * image.width + x] = sum;
-        }
-    }
-    for (std::uint32_t y = 0U; y < image.height; ++y) {
-        for (std::uint32_t x = 0U; x < image.width; ++x) {
-            Rgb blur{};
-            for (std::int64_t k = -2; k <= 2; ++k) {
-                const Rgb sample = scratch[
-                    static_cast<std::size_t>(coordinate(
-                        static_cast<std::int64_t>(y) + k, image.height)) *
-                        image.width + x];
-                const float weight = weights[static_cast<std::size_t>(k + 2)];
-                blur.red += sample.red * weight;
-                blur.green += sample.green * weight;
-                blur.blue += sample.blue * weight;
+        });
+    negaflow::core::for_each_row_block(
+        image.height, work_units,
+        [&](const std::uint32_t first_row, const std::uint32_t row_count) noexcept {
+            for (std::uint32_t y = first_row; y < first_row + row_count; ++y) {
+                for (std::uint32_t x = 0U; x < image.width; ++x) {
+                    Rgb blur{};
+                    for (std::int64_t k = -support; k <= support; ++k) {
+                        const Rgb sample = scratch[
+                            static_cast<std::size_t>(coordinate(
+                                static_cast<std::int64_t>(y) + k, image.height)) *
+                                image.width + x];
+                        const float weight = weights[static_cast<std::size_t>(k + support)];
+                        blur.red += sample.red * weight;
+                        blur.green += sample.green * weight;
+                        blur.blue += sample.blue * weight;
+                    }
+                    auto& pixel = image.pixels[
+                        static_cast<std::size_t>(y) * image.stride_pixels + x];
+                    pixel.red += (pixel.red - blur.red) * amount;
+                    pixel.green += (pixel.green - blur.green) * amount;
+                    pixel.blue += (pixel.blue - blur.blue) * amount;
+                }
             }
-            auto& pixel = image.pixels[
-                static_cast<std::size_t>(y) * image.stride_pixels + x];
-            pixel.red += (pixel.red - blur.red) * amount;
-            pixel.green += (pixel.green - blur.green) * amount;
-            pixel.blue += (pixel.blue - blur.blue) * amount;
-        }
-    }
+        });
 }
 
 }  // namespace

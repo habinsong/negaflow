@@ -40,6 +40,9 @@ internal sealed class PrintSheetExportRunner
     /// <summary>인화 패키지를 쓰는 중인지입니다. 카탈로그 수동 복구·재설치가 이 동안 기다립니다.</summary>
     internal bool IsRunning => isRunning || outputTasks.IsRunning;
 
+    /// <summary>마지막 내보내기에서 나간 판 파일입니다.</summary>
+    internal IReadOnlyList<string> LastFiles { get; private set; } = [];
+
     /// <param name="reportFailure">
     /// 판을 내지 못한 이유를 받습니다. 새로 내보내기 시작하면 빈 값으로 앞 실패를 거둡니다.
     /// </param>
@@ -119,6 +122,7 @@ internal sealed class PrintSheetExportRunner
             PrintSheetArtifactPolicy.For(settings, quick, package);
 
         isRunning = true;
+        LastFiles = [];
         reportFailure(null);
         // 판을 쓰는 동안 도구 모음의 원형 표시를 돌립니다. 장수를 알고 있으므로 현상뷰와
         // 같은 방식으로 0/장수 에서 시작합니다.
@@ -158,6 +162,7 @@ internal sealed class PrintSheetExportRunner
                 $"  outcome {result.Status} pages={result.Paths.Count} " +
                 $"sources={selection.Count} folder={destinationFolder}";
             ExportTrace.Write(outcome);
+            LastFiles = result.Paths;
             foreach (string written in result.Paths)
             {
                 ExportTrace.Write($"    wrote {written}");

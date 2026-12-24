@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import CoreGraphics
 import Chromabase
@@ -49,6 +50,19 @@ final class ThumbnailDiskCacheTests: XCTestCase {
         await cache.waitUntilIdle()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: temporaryDirectory.path))
+    }
+
+    /// 사진을 내려놓을 때 쓰는 압축본은 먼저 예약된 저장이 끝난 뒤의 것이고, 레시피가 다르면 주지 않는다.
+    func testLoadStoredWaitsForPendingWriteAndChecksRecipe() async throws {
+        let cache = ThumbnailDiskCache()
+        let fileURL = temporaryDirectory.appendingPathComponent("frame.jpg")
+        cache.store(try XCTUnwrap(Self.makeImage()), for: UUID(), at: fileURL, recipeID: "recipe")
+
+        let stored = await cache.loadStored(at: fileURL, matchingRecipe: "recipe")
+        let other = await cache.loadStored(at: fileURL, matchingRecipe: "other")
+
+        XCTAssertTrue(try XCTUnwrap(stored).representations.contains { $0 is NSBitmapImageRep })
+        XCTAssertNil(other)
     }
 
     func testRawAndDevelopedDestinationsForSameFrameAreBothPersisted() async throws {

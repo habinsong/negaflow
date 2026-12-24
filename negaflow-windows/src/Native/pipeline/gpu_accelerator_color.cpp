@@ -1,10 +1,10 @@
 #include "negaflow/pipeline/gpu_accelerator.h"
 
-// 크로스플랫폼 Vibrance 3D 룩업 테이블을 쓰는 진입점 둘입니다 — 흐린 장면 vibrance 와 컬러 모델.
+// 비브런스 식을 쓰는 진입점 둘입니다 — 흐린 장면 vibrance 와 컬러 모델.
 //
 // 왜 따로 뗐나 — 클래스 본체(`gpu_accelerator.cpp`)와 디지털 필름 룩
 // (`gpu_accelerator_film_look.cpp`)이 이미 각자 자리를 채웠고, 500줄 규칙이 있습니다.
-// 이 둘은 **같은 표를 나눠 쓰는** 한 묶음이라 같은 자리에 둡니다.
+// 이 둘은 같은 식을 쓰는 한 묶음이라 같은 자리에 둡니다.
 //
 // 둘 다 **근사**입니다. 호출부가 `ApproximateAcceleratorScope` 안에서만 부릅니다.
 
@@ -49,7 +49,6 @@ bool GpuAccelerator::apply_muted_scene_vibrance(
     }
     if (state_->muted_vibrance.dispatch(
             state_->device,
-            state_->vibrance_table,
             pool[read_slot],
             pool[write_slot],
             amount) != gpu::GpuKernelStatus::ok) {
@@ -95,7 +94,6 @@ bool GpuAccelerator::apply_color_model(
     }
     if (state_->color_model.dispatch(
             state_->device,
-            state_->vibrance_table,
             pool[read_slot],
             pool[write_slot],
             *parameters) != gpu::GpuKernelStatus::ok) {

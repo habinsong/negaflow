@@ -365,6 +365,10 @@ enum ExportFrameWriter {
             // Main Flat과 RenderManifest decode provenance는 원본 해상도 decode 계약을 유지한다.
             return nil
         }
+        // 노이즈 감소와 자동 결함 제거는 원본 화소의 잡음 크기에 맞춘 필터다. 먼저 줄이면 같은 세기가 질감을
+        // 더 지운다(2026-12-23 실측 14 화소 무늬에서 최대 5 코드). 원본 크기에서 현상한 뒤 줄인다 — 윈도우와
+        // 같은 순서이고, 사이드카를 함께 쓰는지에 따라 그림이 달라지지도 않는다.
+        guard snapshot.params.noiseReduction <= 1e-3, snapshot.params.defectRemoval <= 1e-3 else { return nil }
         let outputLongEdge: CGFloat
         if let composition = snapshot.printComposition {
             let paper = composition.paperDimensionsMM

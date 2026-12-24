@@ -93,7 +93,7 @@ public sealed class CropSession
     public ImageCropRect? Apply() =>
         Selection.IsFull
             ? null
-            : new ImageCropRect(
+            : ImageCropRect.Within(
                 Selection.X,
                 1.0 - (Selection.Y + Selection.Height),
                 Selection.Width,

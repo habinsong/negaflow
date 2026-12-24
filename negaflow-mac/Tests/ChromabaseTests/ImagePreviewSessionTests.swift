@@ -90,9 +90,7 @@ final class ImagePreviewSessionTests: XCTestCase {
             XCTAssertEqual(settled.image.extent.size, CGSize(width: 720, height: 3600))
             XCTAssertFalse(settled.usesLinearSRGB)
             let full = try ImageLoader.loadImportedDecoded(url, inputGamma: .automatic).image
-            let expected = full.applyingFilter("CILanczosScaleTransform",
-                parameters: [kCIInputScaleKey: 0.9, kCIInputAspectRatioKey: 1])
-                .cropped(to: CGRect(x: 0, y: 0, width: 720, height: 3600))
+            let expected = ImageDownscale.lanczos(full, longEdge: 3600)
             let error = zip(pixels(settled.image), pixels(expected)).reduce(Float(0)) { max($0, abs($1.0 - $1.1)) }
             XCTAssertLessThan(error, 0.0005, "\(space)")
         }

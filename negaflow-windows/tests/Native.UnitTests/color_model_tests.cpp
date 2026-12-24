@@ -108,79 +108,43 @@ void test_chroma_controls_and_validation() {
         "ColorModel rejects non-finite controls");
 }
 
-[[nodiscard]] std::vector<negaflow::core::Rgba32F> read_rgba_f32(
-    const std::filesystem::path& path) {
-    std::ifstream input(path, std::ios::binary);
-    std::vector<negaflow::core::Rgba32F> pixels(256U * 141U);
-    input.read(
-        reinterpret_cast<char*>(pixels.data()),
-        static_cast<std::streamsize>(pixels.size() * sizeof(negaflow::core::Rgba32F)));
-    expect(
-        (input.good() || input.eof()) &&
-            input.gcount() == static_cast<std::streamsize>(pixels.size() * sizeof(negaflow::core::Rgba32F)),
-        "vibrance f32 golden is readable");
-    pixels.resize(33U * 33U * 33U);
-    return pixels;
-}
-
-[[nodiscard]] float max_rgb_difference(
-    const std::vector<negaflow::core::Rgba32F>& actual,
-    const std::vector<negaflow::core::Rgba32F>& expected) noexcept {
-    if (actual.size() != expected.size()) return std::numeric_limits<float>::infinity();
-    float maximum = 0.0F;
-    for (std::size_t index = 0U; index < actual.size(); ++index) {
-        maximum = std::max(maximum, std::abs(actual[index].red - expected[index].red));
-        maximum = std::max(maximum, std::abs(actual[index].green - expected[index].green));
-        maximum = std::max(maximum, std::abs(actual[index].blue - expected[index].blue));
-        maximum = std::max(maximum, std::abs(actual[index].alpha - expected[index].alpha));
-    }
-    return maximum;
-}
-
-void test_civibrance_goldens(const std::filesystem::path& golden_root) {
-    const auto input = read_rgba_f32(golden_root / L"civibrance33-input-256x141.f32");
-    struct Case final {
-        float amount;
-        const wchar_t* file;
+// macOS `testVibranceMatchesTheSharedReferenceValues` 와 같은 기준값입니다. 휘도도 같이 봅니다.
+void test_vibrance_reference_values() {
+    struct Row final {
+        negaflow::core::Rgba32F input;
+        float vibrance;
+        negaflow::core::Rgba32F expected;
     };
-    constexpr Case cases[]{
-        {-0.80F, L"civibrance33-am0.800-256x141.f32"},
-        {-0.60F, L"civibrance33-am0.600-256x141.f32"},
-        {-0.40F, L"civibrance33-am0.400-256x141.f32"},
-        {-0.20F, L"civibrance33-am0.200-256x141.f32"},
-        {-0.05F, L"civibrance33-am0.050-256x141.f32"},
-        { 0.05F, L"civibrance33-a0.050-256x141.f32"},
-        { 0.10F, L"civibrance33-a0.100-256x141.f32"},
-        { 0.15F, L"civibrance33-a0.150-256x141.f32"},
-        { 0.20F, L"civibrance33-a0.200-256x141.f32"},
-        { 0.25F, L"civibrance33-a0.250-256x141.f32"},
-        { 0.30F, L"civibrance33-a0.300-256x141.f32"},
-        { 0.35F, L"civibrance33-a0.350-256x141.f32"},
-        { 0.40F, L"civibrance33-a0.400-256x141.f32"},
-        { 0.45F, L"civibrance33-a0.450-256x141.f32"},
-        { 0.50F, L"civibrance33-a0.500-256x141.f32"},
-        { 0.60F, L"civibrance33-a0.600-256x141.f32"},
-        { 0.80F, L"civibrance33-a0.800-256x141.f32"},
+    constexpr Row rows[]{
+        {{0.520F, 0.500F, 0.480F, 1.0F}, 0.6F, {0.532765F, 0.497915F, 0.463065F, 1.0F}},
+        {{0.520F, 0.500F, 0.480F, 1.0F}, -0.7F, {0.515500F, 0.500735F, 0.485970F, 1.0F}},
+        {{0.745F, 0.412F, 0.262F, 1.0F}, 0.6F, {0.849810F, 0.388981F, 0.181400F, 1.0F}},
+        {{0.745F, 0.412F, 0.262F, 1.0F}, -0.7F, {0.666671F, 0.429203F, 0.322236F, 1.0F}},
+        {{0.156F, 0.352F, 0.680F, 1.0F}, 0.6F, {0.061870F, 0.361512F, 0.862952F, 1.0F}},
+        {{0.156F, 0.352F, 0.680F, 1.0F}, -0.7F, {0.226306F, 0.344896F, 0.543353F, 1.0F}},
+        {{0.102F, 0.223F, 0.032F, 1.0F}, 0.6F, {0.084818F, 0.231332F, 0.000058F, 1.0F}},
+        {{0.102F, 0.223F, 0.032F, 1.0F}, -0.7F, {0.134947F, 0.207023F, 0.093250F, 1.0F}},
+        {{1.000F, 0.800F, 0.000F, 1.0F}, 0.6F, {1.000000F, 0.800000F, 0.000000F, 1.0F}},
+        {{1.000F, 0.800F, 0.000F, 1.0F}, -0.7F, {0.916108F, 0.794060F, 0.305868F, 1.0F}},
+        {{0.600F, 0.300F, -0.050F, 1.0F}, 0.6F, {0.600000F, 0.300000F, -0.050000F, 1.0F}},
+        {{0.600F, 0.300F, -0.050F, 1.0F}, -0.7F, {0.508422F, 0.313487F, 0.086062F, 1.0F}},
     };
-    for (const Case& entry : cases) {
-        auto actual = input;
+    const auto luma = [](const negaflow::core::Rgba32F& pixel) {
+        return (0.2126F * pixel.red) + (0.7152F * pixel.green) + (0.0722F * pixel.blue);
+    };
+    for (const Row& row : rows) {
+        auto pixel = row.input;
         negaflow::imaging::ColorModelParameters parameters{};
-        parameters.vibrance = entry.amount / 0.8F;
+        parameters.vibrance = row.vibrance;
         const auto status = negaflow::imaging::apply_color_model(
-            {actual.data(), actual.size(), static_cast<std::uint32_t>(actual.size()), 1U,
-             static_cast<std::uint32_t>(actual.size())},
-            {actual.data(), actual.size(), static_cast<std::uint32_t>(actual.size()), 1U,
-             static_cast<std::uint32_t>(actual.size())},
-            parameters);
-        const auto expected = read_rgba_f32(golden_root / entry.file);
-        const float difference = max_rgb_difference(actual, expected);
-        if (difference >= 0.0020F) {
-            std::cerr << "  vibrance amount=" << entry.amount
-                      << " max_abs_difference=" << difference << '\n';
-        }
+            {&pixel, 1U, 1U, 1U, 1U}, {&pixel, 1U, 1U, 1U, 1U}, parameters);
         expect(
-            status == negaflow::core::KernelStatus::ok && difference < 0.0020F,
-            "ColorModel vibrance follows the full cross-platform golden range");
+            status == negaflow::core::KernelStatus::ok &&
+                std::abs(pixel.red - row.expected.red) < 2.0e-5F &&
+                std::abs(pixel.green - row.expected.green) < 2.0e-5F &&
+                std::abs(pixel.blue - row.expected.blue) < 2.0e-5F &&
+                std::abs(luma(pixel) - luma(row.input)) < 1.0e-5F,
+            "vibrance matches the shared reference and keeps luminance");
     }
 }
 
@@ -382,15 +346,12 @@ void test_white_balance_law() {
 
 }  // namespace
 
-int main(const int argc, char** argv) {
+int main() {
     test_identity_and_fixed_matrix_controls();
     test_chroma_controls_and_validation();
     test_bounded_chroma_scale_contract();
     test_white_balance_law();
-    expect(argc == 1 || argc == 2, "an optional external golden directory is accepted");
-    if (argc == 2) {
-        test_civibrance_goldens(argv[1]);
-    }
+    test_vibrance_reference_values();
     if (failures == 0) {
         std::cout << "ColorModel tests passed\n";
     }

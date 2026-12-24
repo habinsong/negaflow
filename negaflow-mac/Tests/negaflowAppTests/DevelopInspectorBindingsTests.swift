@@ -179,6 +179,32 @@ final class DevelopInspectorBindingsTests: XCTestCase {
         XCTAssertEqual(DevelopmentProcess.digitalBW.displayName, "Digital B&W")
     }
 
+    /// 썸네일 아래 이름표는 디지털 사진을 슬라이드·흑백 포지티브로 부르지 않는다.
+    func testThumbnailLabelNamesDigitalPhotosInEveryLanguage() {
+        let expected: [AppLanguage: [String]] = [
+            .english: ["Digital Color", "Digital B&W"],
+            .korean: ["디지털 컬러", "디지털 흑백"],
+            .japanese: ["デジタルカラー", "デジタルモノクロ"],
+            .simplifiedChinese: ["数码彩色", "数码黑白"],
+            .french: ["Couleur numérique", "N&B numérique"],
+            .german: ["Digital Farbe", "Digital S/W"],
+        ]
+        let model = AppModel()
+        let frame = Self.makeFrame()
+        let label = FrameStripPresentationMode.developed
+        for (language, names) in expected {
+            for (process, name) in zip([DevelopmentProcess.digitalColor, .digitalBW], names) {
+                model.applyDevelopmentProcess(process, to: frame)
+                XCTAssertEqual(label.subtitle(for: frame, language: language), name)
+            }
+        }
+        // 진짜 필름은 필름 종류 이름을 그대로 쓴다.
+        model.applyDevelopmentProcess(.e6, to: frame)
+        XCTAssertEqual(label.subtitle(for: frame, language: .korean), "슬라이드")
+        model.applyDevelopmentProcess(.bwReversal, to: frame)
+        XCTAssertEqual(label.subtitle(for: frame, language: .korean), "흑백 포지티브")
+    }
+
     func testFilmProcessClearsDigitalMarkerInsteadOfStoringFalse() {
         let model = AppModel()
         let frame = Self.makeFrame()

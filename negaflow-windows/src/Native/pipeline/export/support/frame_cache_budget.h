@@ -85,6 +85,19 @@ void report_cache_resident_bytes(FrameCacheKind kind, std::uint64_t bytes) noexc
 // **정착 프록시 raw** 등 파생 버퍼 합계"(FrameCacheBudget.swift:12).
 [[nodiscard]] std::uint64_t preview_proxy_budget_bytes() noexcept;
 
+// 이 기계의 자동 상한입니다 - 프로세스 전체(private)가 이 안에 있어야 합니다. 설치 메모리를
+// 못 읽거나 8GB 이하(캐시를 2장·3장으로 고정하는 기계)면 0 입니다.
+[[nodiscard]] std::uint64_t automatic_process_ceiling_bytes() noexcept;
+
+// `core::set_make_room` 에 거는 자리입니다. 곧 `bytes` 를 잡으면 자동 상한을 넘는지 보고, 넘으면
+// 오래된 사진부터 내려놓습니다. 화면에 있는 사진(각 캐시의 마지막 한 장)은 남깁니다.
+void make_room_in_frame_caches(std::uint64_t bytes) noexcept;
+
+// 캐시마다 오래된 것부터 `wanted` 바이트가 될 때까지 내려놓고 실제로 돌아온 바이트를 냅니다.
+// 지금 쓰이는 화상은 내려놓아도 메모리가 돌아오지 않으므로 건너뜁니다.
+[[nodiscard]] std::uint64_t decoded_source_store_release(std::uint64_t wanted) noexcept;
+[[nodiscard]] std::uint64_t preview_raw_store_release(std::uint64_t wanted) noexcept;
+
 // Windows의 시스템 전체 저메모리 알림입니다. 알림 객체를 만들거나 읽지 못하면 normal로
 // 닫습니다. 캐시 접근 시마다 다시 읽으므로 실행 중 압력 변화를 반영합니다.
 [[nodiscard]] FrameCachePressureLevel current_frame_cache_pressure() noexcept;

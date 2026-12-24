@@ -13,7 +13,7 @@
 // 채널비를 지킵니다(`with_luma`). 그래서 화소의 선형 휘도 Y 와 최대 채널 M 두 값으로 최종 최대 채널이
 // 정해집니다:
 //   노출 뒤  Yₑ = E(Y), Mₑ = M·Yₑ/Y
-//   톤 뒤    Y' = T(Yₑ)(`basic_tone_model.h`), M' = Y' < Yₑ ? min(Mₑ, 1)·Y'/Yₑ : min(min(Mₑ, 1) + Y' − Yₑ, 1)
+//   톤 뒤    Y' = T(Yₑ)(`basic_tone_model.h`), M' = Y' < Yₑ ? min(Mₑ·Y'/Yₑ, 1) : min(min(Mₑ, 1) + Y' − Yₑ, 1)
 // 기본 톤 뒤의 단계(사용자 커브·스캐너 타깃·후처리)는 모형 밖이라 폐루프(`refine_auto_tone`)가 잰 값으로
 // 다룹니다.
 //

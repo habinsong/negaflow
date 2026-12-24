@@ -9,6 +9,7 @@
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_working_image.h"
 #include "negaflow/gpu/shaders/digital_film_grain_DigitalFilmGrainMain.h"
+#include "negaflow/imaging/grain_field.h"
 
 namespace negaflow::gpu {
 namespace {
@@ -18,7 +19,7 @@ struct alignas(16) DigitalFilmGrainConstants final {
     GpuPointwiseExtent extent{};
     float amplitude{0.0F};
     float chroma_ratio{0.0F};
-    float size{1.0F};
+    float cell{1.0F};
     float padding{0.0F};
 };
 
@@ -73,7 +74,7 @@ GpuKernelStatus GpuDigitalFilmGrain::dispatch(
     DigitalFilmGrainConstants payload{};
     payload.amplitude = parameters.amplitude;
     payload.chroma_ratio = parameters.chroma_ratio;
-    payload.size = parameters.size;
+    payload.cell = imaging::grain_cell_pixels(parameters.size, source.width(), source.height());
     return kernel_.dispatch(device, source, destination, &payload, sizeof(payload));
 }
 

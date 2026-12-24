@@ -27,21 +27,17 @@ struct alignas(16) ExposureConstants final {
 static_assert(sizeof(ExposureConstants) == 32U, "two constant registers");
 
 // HLSL `cbuffer PointCurveConstants` 와 같은 배치여야 합니다.
-// 상수 버퍼의 배열은 원소마다 16바이트라 64샘플을 `float4[16]` 으로 묶습니다.
+// 상수 버퍼의 배열은 원소마다 16바이트라 표를 `float4` 로 묶습니다. 네 칸씩 이어지므로 메모리
+// 배치는 `float` 배열과 같습니다.
 struct alignas(16) PointCurveConstants final {
     GpuPointwiseExtent extent{};
-    float red[16][4]{};
-    float green[16][4]{};
-    float blue[16][4]{};
+    GpuPointCurveLuts luts{};
 };
 
-static_assert(sizeof(PointCurveConstants) == 784U, "extent + three 16-element float4 arrays");
-
-void fill_lut(const float (&source)[GpuPointCurveLuts::lut_size], float (&destination)[16][4]) {
-    for (std::size_t index = 0U; index < GpuPointCurveLuts::lut_size; ++index) {
-        destination[index >> 2U][index & 3U] = source[index];
-    }
-}
+static_assert(
+    GpuPointCurveLuts::lut_size % 4U == 0U &&
+        sizeof(PointCurveConstants) == 16U + (3U * GpuPointCurveLuts::lut_size * sizeof(float)),
+    "extent + three float4 arrays");
 
 [[nodiscard]] bool finite_lut(const float (&values)[GpuPointCurveLuts::lut_size]) noexcept {
     for (const float value : values) {
@@ -103,9 +99,7 @@ GpuKernelStatus GpuPointCurve::dispatch(
         return GpuKernelStatus::non_finite_parameter;
     }
     PointCurveConstants payload{};
-    fill_lut(luts.red, payload.red);
-    fill_lut(luts.green, payload.green);
-    fill_lut(luts.blue, payload.blue);
+    payload.luts = luts;
     return kernel_.dispatch(device, source, destination, &payload, sizeof(payload));
 }
 

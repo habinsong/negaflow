@@ -198,7 +198,7 @@ public enum FilmEmulationStage {
         let acutance = FilmEmulationProfile.of(emulation).acutance
         if acutance.intensity > 1e-3 {
             img = img.applyingFilter("CIUnsharpMask", parameters: [
-                "inputRadius": acutance.radius,
+                "inputRadius": DetailEnhancement.acutanceRadius(acutance.radius, extent: extent),
                 "inputIntensity": acutance.intensity * strength,
             ])
         }

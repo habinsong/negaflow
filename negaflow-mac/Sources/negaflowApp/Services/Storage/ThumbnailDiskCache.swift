@@ -57,6 +57,18 @@ final class ThumbnailDiskCache: @unchecked Sendable {
         return NSImage(contentsOf: url)
     }
 
+    /// 먼저 예약된 저장이 끝난 뒤 읽는다.
+    func loadStored(at url: URL, matchingRecipe recipeID: String) async -> NSImage? {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: SendableImage(Self.load(at: url, matchingRecipe: recipeID))) }
+        }.image
+    }
+
+    private struct SendableImage: @unchecked Sendable {
+        let image: NSImage?
+        init(_ image: NSImage?) { self.image = image }
+    }
+
     nonisolated static func remove(at url: URL) {
         try? FileManager.default.removeItem(at: url)
     }

@@ -2,6 +2,7 @@
 
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/gpu/gpu_cache_budget.h"
+#include "negaflow/core/large_allocation.h"
 #include "negaflow/core/machine_memory.h"
 #include "negaflow/gpu/gpu_working_image.h"
 
@@ -72,6 +73,8 @@ ID3D11Texture2D* make_staging(
     description.BindFlags = 0U;
     description.CPUAccessFlags = cpu_access;
 
+    // 스테이징은 외장 그래픽에서도 시스템 RAM 입니다.
+    core::make_room_for(area(width, height) * 16ULL);
     ID3D11Texture2D* texture = nullptr;
     if (FAILED(device.device()->CreateTexture2D(&description, nullptr, &texture))) {
         return nullptr;

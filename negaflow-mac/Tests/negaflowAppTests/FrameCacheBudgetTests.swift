@@ -33,37 +33,13 @@ final class FrameCacheBudgetTests: XCTestCase {
             let bytes = gigabytes(size)
             let limits = FrameCacheBudget.automaticLimits(physicalMemoryBytes: bytes)
             let fraction = FrameCacheBudget.residentMemoryFraction(limits, physicalMemoryBytes: bytes)
-            let budgetFraction = FrameCacheBudget.automaticMemoryFraction(physicalMemoryBytes: bytes)
 
             XCTAssertLessThanOrEqual(
                 fraction,
-                budgetFraction + 0.01,
+                FrameCacheBudget.automaticMemoryFraction + 0.01,
                 "\(size)GB 자동값이 예산을 넘었다"
             )
         }
-    }
-
-    /// 예산 비율은 작은 머신일수록 낮고, 메모리가 늘어도 상한을 넘지 않는다.
-    func testAutomaticFractionRampsWithInstalledMemory() {
-        XCTAssertEqual(
-            FrameCacheBudget.automaticMemoryFraction(physicalMemoryBytes: gigabytes(16)),
-            FrameCacheBudget.automaticMinimumFraction,
-            accuracy: 1e-9
-        )
-        XCTAssertEqual(
-            FrameCacheBudget.automaticMemoryFraction(physicalMemoryBytes: gigabytes(8)),
-            FrameCacheBudget.automaticMinimumFraction,
-            accuracy: 1e-9
-        )
-        XCTAssertGreaterThan(
-            FrameCacheBudget.automaticMemoryFraction(physicalMemoryBytes: gigabytes(32)),
-            FrameCacheBudget.automaticMemoryFraction(physicalMemoryBytes: gigabytes(16))
-        )
-        XCTAssertEqual(
-            FrameCacheBudget.automaticMemoryFraction(physicalMemoryBytes: gigabytes(256)),
-            FrameCacheBudget.automaticMaximumFraction,
-            accuracy: 1e-9
-        )
     }
 
     func testManualCeilingStaysWithinSeventyPercentAndNeverBelowAutomatic() {

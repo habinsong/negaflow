@@ -7,16 +7,10 @@ import AppKit
 extension AppModel {
     /// 발색 CGImage → 필름스트립용 경량 썸네일(긴 변 ~360px). 축소만, 색 연산 없음.
     nonisolated static func makeThumbnail(_ cg: CGImage, context: CIContext, colorSpace: CGColorSpace) -> CGImage? {
-        let maxSide = CGFloat(max(cg.width, cg.height))
-        let maxDim: CGFloat = 360
-        guard maxSide > maxDim else { return cg }
-        let scale = maxDim / maxSide
-        let image = CIImage(cgImage: cg).applyingFilter("CILanczosScaleTransform", parameters: [
-            "inputScale": scale, "inputAspectRatio": 1.0,
-        ])
-        let target = CGRect(origin: .zero,
-                            size: CGSize(width: CGFloat(cg.width) * scale, height: CGFloat(cg.height) * scale))
-        return context.createCGImage(image, from: target, format: .RGBA8, colorSpace: colorSpace)
+        let maxDim = 360
+        guard max(cg.width, cg.height) > maxDim else { return cg }
+        let image = ImageDownscale.lanczos(CIImage(cgImage: cg), longEdge: CGFloat(maxDim))
+        return context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: colorSpace)
     }
 
     func rotate(_ frame: ScanFrame, clockwise: Bool) {
@@ -121,9 +115,9 @@ private extension ImageTransform {
         // 원근 보정은 화면 방향 기준이다. 같은 보정이 돌아간 그림에 그대로 남도록 축을 옮긴다.
         perspective = perspective.rotatedQuarterTurn(clockwise: clockwise)
         guard let cropRect else { return }
-        self.cropRect = clockwise
+        self.cropRect = Self.withinPhoto(clockwise
             ? SIMD4(cropRect.y, 1 - cropRect.x - cropRect.z, cropRect.w, cropRect.z)
-            : SIMD4(1 - cropRect.y - cropRect.w, cropRect.x, cropRect.w, cropRect.z)
+            : SIMD4(1 - cropRect.y - cropRect.w, cropRect.x, cropRect.w, cropRect.z))
     }
 
     mutating func toggleHorizontalFlipPreservingCrop() {
@@ -156,6 +150,13 @@ private extension ImageTransform {
         } else {
             cropRect.y = 1 - cropRect.y - cropRect.w
         }
-        self.cropRect = cropRect
+        self.cropRect = Self.withinPhoto(cropRect)
+    }
+
+    /// 가장자리에 붙은 자르기를 뒤집으면 1 − 0.9 − 0.1 이 −2.8e-17 이 되는 식으로 경계를 넘는다. 사진 안으로 맞춘다.
+    /// Windows `ImageCropRect.Within` 과 같다.
+    private static func withinPhoto(_ crop: SIMD4<Double>) -> SIMD4<Double> {
+        let width = min(crop.z, 1), height = min(crop.w, 1)
+        return SIMD4(min(max(crop.x, 0), 1 - width), min(max(crop.y, 0), 1 - height), width, height)
     }
 }

@@ -55,7 +55,9 @@ internal static class ScanProgressTests
                 foreach (string prefix in new[] { "scanPhase", "scanProgress" })
                 {
                     string key = prefix + phase + ".Text";
-                    if (!names.Contains(key))
+                    // 미리보기를 만드는 단계는 상태줄 문구가 없습니다.
+                    bool expected = prefix != "scanProgress" || phase != ScanPhase.RenderingLook;
+                    if (names.Contains(key) != expected)
                     {
                         missing.Add(language + ":" + key);
                     }

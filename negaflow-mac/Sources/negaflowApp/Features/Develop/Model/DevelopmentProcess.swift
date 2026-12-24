@@ -53,3 +53,15 @@ enum DevelopmentProcess: CaseIterable, Hashable {
         }
     }
 }
+
+extension ScanFrame {
+    /// 썸네일 아래 이름표. 디지털 사진은 현상 경로만 포지티브 필름과 같을 뿐이므로
+    /// "슬라이드"·"흑백 포지티브"로 부르지 않는다.
+    func filmTypeDisplayName(language: AppLanguage) -> String {
+        switch DevelopmentProcess(filmType: filmType, isDigitalSource: params.isDigitalSource) {
+        case .digitalColor: AppLocalization.text(AppLocalizedPhrase.filmTypeDigitalColor, language: language)
+        case .digitalBW: AppLocalization.text(AppLocalizedPhrase.filmTypeDigitalBW, language: language)
+        case .c41, .e6, .d76, .bwReversal: filmType.displayName(language: language)
+        }
+    }
+}

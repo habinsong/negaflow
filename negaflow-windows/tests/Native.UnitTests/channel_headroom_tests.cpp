@@ -372,7 +372,7 @@ void test_measured_clipping_counts_pixels_not_cell_averages() {
 }
 
 // macOS `ChannelHeadroomTests.parityFixture` 와 같은 식으로 만든 고정 통계에서 같은 값을 냅니다(macOS
-// `testChannelGuardParityFixture` 의 기대값). 채널 한도가 노출을 0.638 → 0.335 로 줄이고 나머지를 다시 푸는 경로입니다.
+// `testChannelGuardParityFixture` 의 기대값). 채널 한도가 노출을 0.638 → 0.186 로 줄이고 나머지를 다시 푸는 경로입니다.
 void test_channel_guard_matches_macos() {
     std::vector<negaflow::imaging::AutoAdjustPeakSample> samples;
     for (int k = 0; k < 600; ++k) {
@@ -390,9 +390,9 @@ void test_channel_guard_matches_macos() {
     stats.peak_samples = samples;
     const AutoToneResult tone = negaflow::imaging::auto_tone(stats);
     const auto near = [](const double a, const double b) { return std::abs(a - b) <= 1e-6; };
-    expect(near(tone.exposure, 0.335171208) && near(tone.contrast, -0.15) && near(tone.density, -0.4) &&
-               near(tone.highlights, 0.0) && near(tone.shadows, 0.0) && near(tone.whites, -0.045220701) &&
-               near(tone.blacks, -0.588419083),
+    expect(near(tone.exposure, 0.185652453) && near(tone.contrast, -0.15) && near(tone.density, -0.4) &&
+               near(tone.highlights, 0.0) && near(tone.shadows, 0.0) && near(tone.whites, 0.003652520) &&
+               near(tone.blacks, -0.481834698),
            "the channel guard matches macOS (ev " + std::to_string(tone.exposure) + ", whites " +
                std::to_string(tone.whites) + ", blacks " + std::to_string(tone.blacks) + ")");
 }

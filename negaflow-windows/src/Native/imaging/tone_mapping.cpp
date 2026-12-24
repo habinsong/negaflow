@@ -85,6 +85,26 @@ constexpr std::array<float, 3> luma_coefficients{0.2126F, 0.7152F, 0.0722F};
 }
 
 
+// 톤 커브가 목표 휘도를 실은 결과입니다(macOS `applyToneLuma`, HLSL `ApplyToneLuma`). 톤은
+// `tone_safe_unit_rgb` 로 [0,1] 에 접은 색 위에서 정하고, 접으면서 덜어 낸 chroma 는 뒤에 되돌립니다.
+// 되돌리지 않으면 슬라이더를 조금만 움직여도 sRGB 밖 색(Display P3·Adobe RGB 로 내보낼 색)이 통째로
+// 사라집니다. 어둡게 할 때는 그 몫도 휘도비로 줄입니다. 휘도가 1 을 넘는 몫은 되돌리지 않습니다.
+[[nodiscard]] negaflow::core::Rgba32F apply_tone_luma(
+    const negaflow::core::Rgba32F source,
+    const negaflow::core::Rgba32F safe,
+    const float source_luma,
+    const float new_luma) noexcept {
+    const float full_luma = luma(source);
+    const float scale = new_luma < source_luma ? new_luma / std::max(source_luma, 1.0e-6F) : 1.0F;
+    const negaflow::core::Rgba32F toned = with_luma(safe, source_luma, new_luma, source.alpha);
+    return {
+        toned.red + (((source.red - full_luma) - (safe.red - source_luma)) * scale),
+        toned.green + (((source.green - full_luma) - (safe.green - source_luma)) * scale),
+        toned.blue + (((source.blue - full_luma) - (safe.blue - source_luma)) * scale),
+        source.alpha,
+    };
+}
+
 using negaflow::core::apply_pointwise;
 
 [[nodiscard]] bool finite_basic_parameters(
@@ -216,7 +236,7 @@ negaflow::core::KernelStatus apply_basic_tone(
 
         const float new_luma = negaflow::color::srgb_encoded_to_linear(
             clamp_unit(target));
-        return with_luma(safe, source_luma, new_luma, source.alpha);
+        return apply_tone_luma(source, safe, source_luma, new_luma);
     });
 }
 
@@ -339,7 +359,7 @@ negaflow::core::KernelStatus apply_parametric_tone_curve(
                              (((-2.0F * t3) + (3.0F * t2)) * y[i + 1U]) +
                              ((t3 - t2) * h * m[i + 1U]);
         const float target = negaflow::color::srgb_encoded_to_linear(clamp_unit(curved));
-        return with_luma(safe, source_luma, target, source.alpha);
+        return apply_tone_luma(source, safe, source_luma, target);
     });
 }
 

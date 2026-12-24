@@ -5,7 +5,7 @@
 namespace negaflow::imaging {
 
 inline constexpr char primary_calibration_algorithm_version[] =
-    "chromabase-calibration-primaries-v1";
+    "chromabase-calibration-primaries-v2";
 
 struct PrimaryCalibrationParameters final {
     float red_hue{0.0F};

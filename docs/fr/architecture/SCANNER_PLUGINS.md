@@ -45,7 +45,7 @@ Le chemin de manifeste par défaut est `~/Library/Application Support/negaflow/P
 | `id` | Identifiant unique du module |
 | `name` | Nom affiché à l'écran |
 | `pluginVersion` | Chaîne facultative de version du module |
-| `kind` | Vaut `"scanner"` par défaut si omis ; les autres valeurs sont refusées |
+| `kind` | Vaut `"scanner"` par défaut si omis. `"agent"` désigne le [module agent](AGENT_PLUGIN.md) ; les autres valeurs sont refusées |
 | `license` | Licence de distribution |
 | `homepage` | Adresse du projet |
 | `executable` | Chemin relatif confiné au dossier du module (ni `.`, ni `..`, ni `/` initial, ni lien symbolique ou point d'analyse) |

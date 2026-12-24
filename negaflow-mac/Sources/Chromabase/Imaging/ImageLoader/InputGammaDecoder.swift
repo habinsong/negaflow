@@ -24,14 +24,7 @@ enum InputGammaDecoder {
 
         var image = CIImage(cgImage: source, options: [.colorSpace: NSNull()])
             .applyingFilter("CIGammaAdjust", parameters: ["inputPower": power])
-        if let maxDimension, maxDimension.isFinite, maxDimension > 0 {
-            let ratio = min(1, maxDimension / max(image.extent.width, image.extent.height))
-            if ratio < 1 {
-                image = image.applyingFilter("CILanczosScaleTransform", parameters: [
-                    kCIInputScaleKey: ratio, kCIInputAspectRatioKey: 1
-                ])
-            }
-        }
+        if let maxDimension { image = ImageDownscale.lanczos(image, longEdge: maxDimension) }
         let width = Int(image.extent.width.rounded(.down))
         let height = Int(image.extent.height.rounded(.down))
         guard width > 0, height > 0, width <= Int.max / 16,

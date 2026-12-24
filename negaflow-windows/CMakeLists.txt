@@ -69,6 +69,7 @@ negaflow_enable_strict_warnings(negaflow_project_options)
 
 add_library(negaflow_core STATIC
     src/Native/core/build_info.cpp
+    src/Native/core/large_allocation.cpp
     src/Native/core/negative_inversion.cpp
     src/Native/core/parallel_rows.cpp
     src/Native/core/pixel_buffer.cpp
@@ -745,6 +746,7 @@ add_library(negaflow_imaging STATIC
       src/Native/imaging/icm_rgb16_parallel.cpp
       src/Native/imaging/display_color_lut.cpp
       src/Native/imaging/image_transform.cpp
+      src/Native/imaging/image_transform_gather.cpp
       src/Native/imaging/perspective_geometry.cpp
       src/Native/imaging/working_image_resample.cpp
     src/Native/imaging/linear_scanner_converter.cpp
@@ -752,7 +754,6 @@ add_library(negaflow_imaging STATIC
       src/Native/imaging/local_dodge_burn_blur.cpp
       src/Native/imaging/local_dodge_burn_masks.cpp
       src/Native/imaging/muted_scene_vibrance.cpp
-      src/Native/imaging/muted_scene_vibrance_table.cpp
       src/Native/imaging/scene_correction.cpp
       src/Native/imaging/rescue_grade.cpp
       src/Native/imaging/scanner_profile_grade.cpp
@@ -991,7 +992,7 @@ set_target_properties(negaflow_cli PROPERTIES OUTPUT_NAME "negaflow-cli")
 if(BUILD_TESTING)
     if(NEGAFLOW_MACOS_GOLDEN_ROOT)
         foreach(fixture_directory IN ITEMS task9-bw-slide task6-metadata-policy
-                task8-digital-film-look vibrance task7-coreimage-filters)
+                task8-digital-film-look task7-coreimage-filters)
             if(NOT IS_DIRECTORY "${NEGAFLOW_MACOS_GOLDEN_ROOT}/${fixture_directory}")
                 message(FATAL_ERROR "External macOS golden directory is missing: ${NEGAFLOW_MACOS_GOLDEN_ROOT}/${fixture_directory}")
             endif()
@@ -1002,12 +1003,10 @@ if(BUILD_TESTING)
             COMMAND negaflow_task6_metadata_golden_tests "${NEGAFLOW_MACOS_GOLDEN_ROOT}/task6-metadata-policy")
         add_test(NAME native.working_film_look_golden
             COMMAND negaflow_working_film_look_tests "${NEGAFLOW_MACOS_GOLDEN_ROOT}/task8-digital-film-look")
-        add_test(NAME native.color_model_golden
-            COMMAND negaflow_color_model_tests "${NEGAFLOW_MACOS_GOLDEN_ROOT}/vibrance")
         add_test(NAME native.texture_stage_golden
             COMMAND negaflow_texture_stage_tests "${NEGAFLOW_MACOS_GOLDEN_ROOT}/task7-coreimage-filters")
         set_tests_properties(native.task9_bw_slide_golden native.task6_metadata_golden
-            native.working_film_look_golden native.color_model_golden native.texture_stage_golden
+            native.working_film_look_golden native.texture_stage_golden
             PROPERTIES LABELS "external-golden")
     else()
         message(STATUS "External macOS goldens not configured; self-contained tests remain enabled")
@@ -1766,6 +1765,15 @@ if(BUILD_TESTING)
     )
     add_test(NAME native.color_grading COMMAND negaflow_color_grading_tests)
 
+    add_executable(negaflow_color_slider_parity_tests
+        tests/Native.UnitTests/color_slider_parity_tests.cpp
+    )
+    target_link_libraries(
+        negaflow_color_slider_parity_tests
+        PRIVATE negaflow_imaging negaflow_project_options
+    )
+    add_test(NAME native.color_slider_parity COMMAND negaflow_color_slider_parity_tests)
+
     add_executable(negaflow_custom_color_target_tests tests/Native.UnitTests/custom_color_target_tests.cpp)
     target_link_libraries(negaflow_custom_color_target_tests PRIVATE negaflow_imaging negaflow_project_options)
     add_test(NAME native.custom_color_target COMMAND negaflow_custom_color_target_tests)
@@ -2397,6 +2405,28 @@ if(BUILD_TESTING)
         PRIVATE negaflow_imaging negaflow_project_options
     )
     add_test(NAME native.display_gamut_map COMMAND negaflow_display_gamut_map_tests)
+
+    add_executable(negaflow_pixel_buffer_tests
+        tests/Native.UnitTests/pixel_buffer_tests.cpp
+    )
+    target_link_libraries(
+        negaflow_pixel_buffer_tests
+        PRIVATE negaflow_core negaflow_project_options
+    )
+    add_test(NAME native.pixel_buffer COMMAND negaflow_pixel_buffer_tests)
+
+    add_executable(negaflow_defect_encoded_plane_tests
+        tests/Native.UnitTests/defect_encoded_plane_tests.cpp
+    )
+    target_include_directories(
+        negaflow_defect_encoded_plane_tests
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/Native/imaging"
+    )
+    target_link_libraries(
+        negaflow_defect_encoded_plane_tests
+        PRIVATE negaflow_imaging negaflow_project_options
+    )
+    add_test(NAME native.defect_encoded_plane COMMAND negaflow_defect_encoded_plane_tests)
 
     add_executable(negaflow_parallel_rows_tests
         tests/Native.UnitTests/parallel_rows_tests.cpp

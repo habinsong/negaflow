@@ -2,6 +2,8 @@
 
 #include "film_emulation_acutance_profiles.h"
 
+#include "negaflow/imaging/coreimage_gaussian.h"
+#include "negaflow/imaging/grain_field.h"
 #include "negaflow/imaging/kernel_accelerator.h"
 
 #include <algorithm>
@@ -69,6 +71,19 @@ struct AddressRange final {
                    nullptr
                ? negaflow::core::KernelStatus::invalid_parameter
                : negaflow::core::KernelStatus::ok;
+}
+
+// 반경은 긴 변 6000 화소에서 잰 값이라 그림 크기에 맞춰 줄입니다(macOS `acutanceRadius`). 화소에
+// 고정하면 축소한 화면에서 파일보다 굵게 섭니다.
+[[nodiscard]] double effective_sigma(
+    const FilmEmulationAcutanceProfileData& profile,
+    const std::uint32_t width,
+    const std::uint32_t height) noexcept {
+    const double radius = std::max(
+        0.5,
+        profile.radius * static_cast<double>(std::max(width, height)) /
+            static_cast<double>(texture_reference_long_side));
+    return static_cast<double>(coreimage_gaussian_effective_sigma(static_cast<float>(radius)));
 }
 
 [[nodiscard]] GaussianKernel build_kernel(const double sigma) noexcept {
@@ -212,7 +227,9 @@ bool has_film_emulation_acutance_change(
 }
 
 FilmEmulationAcutanceSetup prepare_film_emulation_acutance(
-    const FilmEmulationAcutanceParameters& parameters) noexcept {
+    const FilmEmulationAcutanceParameters& parameters,
+    const std::uint32_t width,
+    const std::uint32_t height) noexcept {
     FilmEmulationAcutanceSetup setup{};
     if (!has_film_emulation_acutance_change(parameters)) {
         return setup;
@@ -222,7 +239,7 @@ FilmEmulationAcutanceSetup prepare_film_emulation_acutance(
     if (profile == nullptr) {
         return setup;
     }
-    const GaussianKernel kernel = build_kernel(profile->gaussian_sigma);
+    const GaussianKernel kernel = build_kernel(effective_sigma(*profile, width, height));
     for (std::size_t index = 0U; index < kernel_width; ++index) {
         setup.weights[index] = kernel.weights[index];
     }
@@ -329,7 +346,7 @@ negaflow::core::KernelStatus apply_film_emulation_acutance(
             table != nullptr && table->film_emulation_acutance != nullptr &&
             output.stride_pixels <= 0xFFFFFFFFULL) {
             const FilmEmulationAcutanceSetup setup =
-                prepare_film_emulation_acutance(parameters);
+                prepare_film_emulation_acutance(parameters, output.width, output.height);
             if (setup.applied &&
                 table->film_emulation_acutance(
                     reinterpret_cast<float*>(output.pixels),
@@ -342,7 +359,8 @@ negaflow::core::KernelStatus apply_film_emulation_acutance(
         }
     }
 
-    const GaussianKernel kernel = build_kernel(profile->gaussian_sigma);
+    const GaussianKernel kernel =
+        build_kernel(effective_sigma(*profile, input.width, input.height));
     const double amount = film_emulation_acutance_amount(parameters);
     const std::uint32_t support = film_emulation_acutance_support;
     const std::uint32_t initial_last_row =

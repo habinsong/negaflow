@@ -229,18 +229,21 @@ private struct CurveCanvas: View {
                     if let near = nearestIndex(to: value.startLocation, in: rect) {
                         dragIndex = near
                     } else {
-                        dragIndex = insertPoint(at: value.startLocation, in: rect)
+                        dragIndex = ToneCurvePointEditing.place(unit(value.startLocation, in: rect), points: &points)
+                        onChange()
                     }
                     selectedIndex = dragIndex
                 }
+                // 누르기만 한 것은 고르기다. 끌기 시작해야 점이 움직인다.
+                guard value.translation != .zero else { return }
                 guard let i = dragIndex, points.indices.contains(i) else { return }
                 let u = unit(value.location, in: rect)
                 var newX = u.x
                 // 끝점은 x 고정, 내부 점은 이웃 사이로 제한.
                 if i == 0 { newX = 0 } else if i == points.count - 1 { newX = 1 }
                 else {
-                    let lo = points[i - 1].x + 0.01
-                    let hi = points[i + 1].x - 0.01
+                    let lo = points[i - 1].x + ToneCurvePointEditing.minimumSpacing
+                    let hi = points[i + 1].x - ToneCurvePointEditing.minimumSpacing
                     newX = min(max(u.x, lo), hi)
                 }
                 points[i] = CurvePoint(x: newX, y: u.y)
@@ -263,17 +266,6 @@ private struct CurveCanvas: View {
             if d < bestD { bestD = d; best = i }
         }
         return bestD <= 18 ? best : nil
-    }
-
-    /// 새 점을 삽입하고 정렬 후 그 인덱스를 돌려준다(드래그 대상으로 사용).
-    private func insertPoint(at location: CGPoint, in rect: CGRect) -> Int {
-        let u = unit(location, in: rect)
-        var pts = points
-        pts.append(u)
-        pts.sort { $0.x < $1.x }
-        points = pts
-        onChange()
-        return pts.firstIndex(where: { abs($0.x - u.x) < 1e-9 && abs($0.y - u.y) < 1e-9 }) ?? pts.count - 1
     }
 
     private func removePoint(near location: CGPoint, in rect: CGRect) {

@@ -48,5 +48,5 @@ void ParametricToneCurveMain(uint3 id : SV_DispatchThreadID) {
     float curved = (((2.0 * t3) - (3.0 * t2) + 1.0) * y0) + ((t3 - (2.0 * t2) + t) * h * m0) +
                    (((-2.0 * t3) + (3.0 * t2)) * y1) + ((t3 - t2) * h * m1);
     float target = SrgbEncodedToLinear(clamp(curved, 0.0, 1.0));
-    Destination[coordinate] = float4(WithLuma(safeRgb, sourceLuma, target), source.a);
+    Destination[coordinate] = float4(ApplyToneLuma(source.rgb, safeRgb, sourceLuma, target), source.a);
 }

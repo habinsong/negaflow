@@ -74,7 +74,6 @@ final class HardcodedLocalizationTests: XCTestCase {
             "label: \"",
             "help: \"",
             "statusMessage = \"",
-            "processingDetail = \"",
             "diagnosticsStore.append(\"",
             "return \""
         ]
@@ -106,7 +105,7 @@ final class HardcodedLocalizationTests: XCTestCase {
             "Text(\"TIFF 16-bit\")",
             ".statusMessage = \"\"",
             "statusMessage = \"\"",
-            "processingDetail = \"\"",
+            "return \"\"",
             "circle.lefthalf.filled",
             "moon.fill",
             "sun.max.fill",

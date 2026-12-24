@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Negaflow.Interop;
 using Negaflow.Shell.Develop;
 using Negaflow.Shell.Localization;
 
@@ -348,6 +349,7 @@ public sealed partial class DevelopPreviewCanvas : UserControl
             else
             {
                 spareBitmap = previewBitmap;
+                LargeManagedBuffers.MakeRoom((long)width * height * 4);
                 previewBitmap = new WriteableBitmap(width, height);
             }
             PreviewImage.Source = previewBitmap;
@@ -384,6 +386,7 @@ public sealed partial class DevelopPreviewCanvas : UserControl
             compareBeforeBitmap.PixelWidth != width ||
             compareBeforeBitmap.PixelHeight != height)
         {
+            LargeManagedBuffers.MakeRoom((long)width * height * 4);
             compareBeforeBitmap = new WriteableBitmap(width, height);
             CompareBeforeImage.Source = compareBeforeBitmap;
         }

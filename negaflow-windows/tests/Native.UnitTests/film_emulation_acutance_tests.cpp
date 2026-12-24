@@ -12,7 +12,10 @@
 
 namespace {
 
-constexpr std::uint32_t fixture_width = 33U;
+// 선예도 반경은 긴 변 6000 화소에서 잰 값입니다. 그 폭의 띠에 그려야 Core Image 기준값의 반경이
+// 그대로 걸립니다. 기준값은 폭 33 의 그림에서 뽑았고 가운데만 비교합니다.
+constexpr std::uint32_t fixture_width = 6000U;
+constexpr std::uint32_t golden_center_x = 16U;
 constexpr std::uint32_t fixture_height = 9U;
 constexpr std::uint32_t fixture_center_x = fixture_width / 2U;
 constexpr std::uint32_t fixture_center_y = fixture_height / 2U;
@@ -122,6 +125,7 @@ void test_core_image_golden_signatures() {
              sample < golden.expected_center_samples.size();
              ++sample) {
             const std::uint32_t column =
+                fixture_center_x - golden_center_x +
                 negaflow::fixtures::film_emulation_acutance_sample_x_begin +
                 static_cast<std::uint32_t>(sample);
             const auto actual =

@@ -263,6 +263,7 @@ public sealed partial class WorkspaceShellView : UserControl
         SyncScannerToolbar();
         SyncExportMenu();
         UpdateWorkspace(state.Current.SelectedWorkspace);
+        StartAgent();
         Unloaded += OnUnloaded;
     }
 
@@ -621,6 +622,7 @@ public sealed partial class WorkspaceShellView : UserControl
     {
         _ = sender;
         _ = args;
+        StopAgent();
         Toolbar.SettingsRequested -= OnToolbarSettingsRequested;
         AppMenu.AboutRequested -= OnAppMenuAboutRequested;
         AppMenu.SettingsRequested -= OnToolbarSettingsRequested;

@@ -31,7 +31,7 @@ public enum ScannerPluginHost {
 
     /// 설치된 스캐너 플러그인을 발견한다(manifest 파싱 + 실행파일 해석 + 실행권한 확인).
     /// 같은 id 는 우선순위가 높은 디렉토리의 것만 채택한다.
-    public static func discover() -> [InstalledScannerPlugin] {
+    public static func discover(kind: String = "scanner") -> [InstalledScannerPlugin] {
         let fm = FileManager.default
         var found: [InstalledScannerPlugin] = []
         var seenIDs = Set<String>()
@@ -62,7 +62,7 @@ public enum ScannerPluginHost {
                       let manifest = try? JSONDecoder().decode(ScannerPluginManifest.self, from: data)
                 else { continue }
                 guard manifest.isSupportedByHost else { continue }
-                guard (manifest.kind ?? "scanner") == "scanner" else { continue }
+                guard (manifest.kind ?? "scanner") == kind else { continue }
                 guard ScannerPluginManifest.isValidPluginID(manifest.id),
                       !manifest.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       !manifest.executable.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

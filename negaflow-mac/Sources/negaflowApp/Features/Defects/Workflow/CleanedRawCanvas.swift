@@ -51,6 +51,13 @@ final class CleanedRawCanvas: @unchecked Sendable {
         self.height = height
     }
 
+    /// 캔버스와, 그 위에 다시 합성하려고 붙잡은 base 의 크기.
+    var residentBytes: Int {
+        lock.withLock {
+            context.bytesPerRow * height + (lastBase.map { $0.bytesPerRow * $0.height } ?? 0)
+        }
+    }
+
     /// base 위에 patches 를 순서대로(강도 블렌드 포함) 그려 스냅샷을 돌려준다.
     ///  • 캔버스 내용 == base(직전 스냅샷을 그대로 base 로 준 증분 append) → 패치만 그린다.
     ///  • 직전 composite 와 같은 base(라이브 드래그 재합성) → 이전 rect 만 base 로 복원 후 그린다.

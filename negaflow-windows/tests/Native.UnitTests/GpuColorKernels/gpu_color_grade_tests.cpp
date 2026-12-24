@@ -78,9 +78,11 @@ void grade_matches_cpu(const GpuDevice& device, const char* const label) {
             gpu_setup.shadow_offset[index] = cpu_setup.shadow_offset[index];
             gpu_setup.midtone_offset[index] = cpu_setup.midtone_offset[index];
             gpu_setup.highlight_offset[index] = cpu_setup.highlight_offset[index];
+            gpu_setup.zone_luminance[index] = cpu_setup.zone_luminance[index];
         }
         gpu_setup.pivot = cpu_setup.pivot;
         gpu_setup.width = cpu_setup.width;
+        gpu_setup.perceptual = cpu_setup.perceptual;
 
         if (kernel.dispatch(device, input, output, gpu_setup) != GpuKernelStatus::ok) {
             expect(false, "grade dispatch must succeed");

@@ -138,9 +138,9 @@ FilmScanDenoiseResult apply_film_scan_denoise(
                     for (std::uint32_t x = 0U; x < result.image.width; ++x) {
                         const Rgb value =
                             output[index_of(x, y, result.image.width)];
-                        row[x].red = value.red;
-                        row[x].green = value.green;
-                        row[x].blue = value.blue;
+                        row[x].red = film_scan_denoise_restored(row[x].red, value.red);
+                        row[x].green = film_scan_denoise_restored(row[x].green, value.green);
+                        row[x].blue = film_scan_denoise_restored(row[x].blue, value.blue);
                     }
                 }
             });

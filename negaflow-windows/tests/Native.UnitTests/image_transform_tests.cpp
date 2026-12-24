@@ -2,6 +2,7 @@
 #include "negaflow/imaging/image_transform.h"
 #include "negaflow/imaging/perspective_geometry.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -78,6 +79,28 @@ void test_flip_then_crop_uses_y_up_recipe() {
             result.image.pixels[0].red == 13.0F &&
             result.image.pixels[2].red == 23.0F,
         "crop is last and converts persisted y-up coordinates once");
+}
+
+// 뒤집은 뒤 다시 쓴 자르기는 화소 경계에서 부동소수점 오차만큼 벗어납니다. 한 줄이 더 붙으면 안 됩니다.
+void test_crop_on_a_pixel_boundary_keeps_its_size() {
+    negaflow::imaging::ImageTransformParameters transform{};
+    transform.has_crop = true;
+    bool exact = true;
+    for (std::uint32_t top = 0U; top < 6U; ++top) {
+        for (std::uint32_t rows = 1U; top + rows <= 6U; ++rows) {
+            const double height = rows / 6.0;
+            // C# `ImageCropRect.Within` 처럼 사진 안으로 맞춘 값이 들어옵니다.
+            transform.crop = {
+                0.125,
+                std::clamp(1.0 - (1.0 - (top / 6.0) - height) - height, 0.0, 1.0 - height),
+                0.5, height};
+            negaflow::imaging::ImageTransformGather gather{};
+            exact = exact && negaflow::imaging::plan_image_transform_gather(transform, 8U, 6U, gather) &&
+                gather.output_width == 4U && gather.output_height == rows &&
+                gather.crop_top == 6U - top - rows;
+        }
+    }
+    expect(exact, "a crop on pixel boundaries keeps its size after a flip rewrites it");
 }
 
 void test_straighten_preserves_alpha_and_fails_closed() {
@@ -158,7 +181,7 @@ void test_gather_matches_apply_for_every_orientation() {
                 negaflow::imaging::ImageTransformGather gather{};
                 if (!negaflow::imaging::plan_image_transform_gather(
                         parameters, source.width, source.height, gather)) {
-                    expect(false, "a straighten-free transform must plan a gather");
+                    expect(false, "every orientation must plan a gather");
                     continue;
                 }
                 const auto applied =
@@ -223,18 +246,55 @@ void test_gather_matches_apply_for_every_orientation() {
     }
 }
 
-void test_gather_refuses_straighten() {
+// 원근과 수평 보정을 함께 걸어도 한 번만 읽습니다. 두 번 보간하면 응답이 제곱으로 떨어집니다.
+void test_geometry_is_one_sharp_read() {
+    constexpr double frequency = 0.3;
+    constexpr double pi = 3.14159265358979323846;
+    negaflow::imaging::WorkingImage image{};
+    image.width = 600U;
+    image.height = 400U;
+    image.stride_pixels = image.width;
+    image.pixels.resize(static_cast<std::size_t>(image.width) * image.height);
+    for (std::uint32_t y = 0U; y < image.height; ++y) {
+        for (std::uint32_t x = 0U; x < image.width; ++x) {
+            const auto value = static_cast<float>(0.5 + (0.4 * std::cos(2.0 * pi * frequency * x)));
+            image.pixels[(static_cast<std::size_t>(y) * image.width) + x] = {value, value, value, 1.0F};
+        }
+    }
     negaflow::imaging::ImageTransformParameters parameters{};
-    parameters.straighten_angle = 3.0;
+    parameters.straighten_angle = 1.64;
+    const auto result = negaflow::imaging::apply_image_transform(image, parameters);
+    expect(result.status == negaflow::imaging::ImageTransformStatus::ok && result.info.resampled,
+           "straighten resamples");
+    const double theta = parameters.straighten_angle * pi / 180.0;
+    double signal = 0.0;
+    double power = 0.0;
+    bool bounded = true;
+    for (std::uint32_t y = 0U; y < result.image.height; ++y) {
+        for (std::uint32_t x = 0U; x < result.image.width; ++x) {
+            const auto& pixel = result.image.pixels[(static_cast<std::size_t>(y) * result.image.width) + x];
+            bounded = bounded && pixel.red >= 0.0999F && pixel.red <= 0.9001F && pixel.alpha == 1.0F;
+            const double dx = x + 0.5 - (0.5 * result.image.width);
+            const double dy = y + 0.5 - (0.5 * result.image.height);
+            const double source_x = 300.0 + (dx * std::cos(theta)) + (dy * std::sin(theta)) - 0.5;
+            const double wave = std::cos(2.0 * pi * frequency * source_x);
+            signal += (pixel.red - 0.5) / 0.4 * wave;
+            power += wave * wave;
+        }
+    }
+    expect(signal / power > 0.85, "straighten keeps fine detail (bilinear reads 0.74)");
+    expect(bounded, "straighten neither rings past the source nor fades at the border");
+
     negaflow::imaging::ImageTransformGather gather{};
-    expect(
-        !negaflow::imaging::plan_image_transform_gather(parameters, 64U, 48U, gather),
-        "straighten is bilinear and must fall back to the CPU transform");
     parameters.perspective.active = true;
     parameters.perspective.vertical = 20.0;
-    expect(
-        !negaflow::imaging::plan_image_transform_gather(parameters, 64U, 48U, gather),
-        "perspective plus straighten reads twice on the CPU and must not be planned as one read");
+    expect(negaflow::imaging::plan_image_transform_gather(parameters, 600U, 400U, gather) &&
+               gather.resample && gather.leaves_uncovered && gather.subsamples == 2U,
+           "perspective and straighten share one planned read");
+    parameters.perspective.scale = 50.0;
+    expect(negaflow::imaging::plan_image_transform_gather(parameters, 600U, 400U, gather) &&
+               gather.subsamples == 4U,
+           "a strongly reduced picture is averaged instead of skipped");
 }
 
 // 원근만 있으면 발행 커널이 한 번 읽기로 처리합니다. 출력 크기와 자르기 자리가 CPU 와 같아야
@@ -258,7 +318,8 @@ void test_gather_plans_perspective_like_the_cpu() {
         const bool planned = negaflow::imaging::plan_image_transform_gather(
             parameters, image.width, image.height, gather);
         const auto applied = negaflow::imaging::apply_image_transform(image, parameters);
-        expect(planned && gather.perspective, "a perspective-only transform plans a gather");
+        expect(planned && gather.resample && gather.leaves_uncovered != constrain,
+               "a perspective transform plans a gather");
         expect(applied.status == negaflow::imaging::ImageTransformStatus::ok &&
                    gather.output_width == applied.image.width &&
                    gather.output_height == applied.image.height,
@@ -345,10 +406,11 @@ void test_perspective_uncovered_fill() {
 int main() {
     test_identity_and_quarter_turn();
     test_flip_then_crop_uses_y_up_recipe();
+    test_crop_on_a_pixel_boundary_keeps_its_size();
     test_straighten_preserves_alpha_and_fails_closed();
     test_positive_straighten_rotates_clockwise();
     test_gather_matches_apply_for_every_orientation();
-    test_gather_refuses_straighten();
+    test_geometry_is_one_sharp_read();
     test_gather_plans_perspective_like_the_cpu();
     test_perspective_keeps_center_and_round_trips();
     test_perspective_uncovered_fill();

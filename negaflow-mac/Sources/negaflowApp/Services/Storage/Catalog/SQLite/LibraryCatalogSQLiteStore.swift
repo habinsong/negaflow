@@ -399,8 +399,11 @@ enum LibraryCatalogSQLiteStore {
             throw StoreError.invalidValue
         }
         try execute(database, "DROP TABLE IF EXISTS temp.desired_ids")
-        try execute(database, "CREATE TEMP TABLE desired_ids(id TEXT PRIMARY KEY NOT NULL)")
-        let desired = try prepare(database, "INSERT INTO desired_ids(id) VALUES(?)")
+        try execute(
+            database,
+            "CREATE TEMP TABLE desired_ids(id TEXT PRIMARY KEY NOT NULL, position INTEGER NOT NULL)"
+        )
+        let desired = try prepare(database, "INSERT INTO desired_ids(id, position) VALUES(?, ?)")
         let upsert = try prepare(database, """
             INSERT INTO \(table)(id, position, payload) VALUES(?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
@@ -418,12 +421,22 @@ enum LibraryCatalogSQLiteStore {
             sqlite3_reset(desired)
             sqlite3_clear_bindings(desired)
             try bindText(desired, index: 1, value: row.id)
+            sqlite3_bind_int64(desired, 2, sqlite3_int64(row.position))
             try stepDone(database, desired)
         }
         try execute(
             database,
             "DELETE FROM \(table) WHERE id NOT IN (SELECT id FROM desired_ids)"
         )
+        // position 은 UNIQUE 다. 가상 사본처럼 중간에 끼어든 행은 아직 옮기지 않은 뒤 행과 자리가
+        // 겹치므로, 자리가 바뀌는 행을 먼저 아무도 쓰지 않는 뒤쪽 번호로 비켜 둔다.
+        try execute(database, """
+            UPDATE \(table) SET position = position + \(rows.count) + (SELECT MAX(position) + 1 FROM \(table))
+            WHERE EXISTS (
+              SELECT 1 FROM desired_ids
+              WHERE desired_ids.id = \(table).id AND desired_ids.position != \(table).position
+            )
+            """)
         for row in rows {
             sqlite3_reset(upsert)
             sqlite3_clear_bindings(upsert)

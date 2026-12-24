@@ -64,6 +64,8 @@ final class AppModel: ObservableObject {
     @Published var selectedExportRecipeID: UUID?
     @Published var isPrintPackageExporting = false
     @Published var printPackageExportProgress: PrintPackageExportProgress?
+    /// 마지막 인화 내보내기가 쓴 파일.
+    var lastPrintPackageOutputURLs: [URL] = []
     @Published var activeWorkspaceModule: WorkspaceModule = .develop {
         didSet {
             guard activeWorkspaceModule != oldValue else { return }
@@ -97,6 +99,9 @@ final class AppModel: ObservableObject {
     var frameSelectionAnchorID: UUID?
     var softProofRefreshTask: Task<Void, Never>?
     let frameCacheManager = FrameCacheManager()
+    let processMemoryOverhead = ProcessMemoryOverhead()
+    /// 결함 기록 항목을 메모리에 올린 사진. `releaseIdleDefectRecipes` 가 비운다.
+    var loadedDefectRecipeIDs: Set<UUID> = []
     /// 상주 프레임 한도 설정(자동/수동). 설정 화면이 바인딩하고, 바뀌면 캐시 한도에 즉시 반영된다.
     let frameCacheResidencyStore = FrameCacheResidencyStore()
     private var memoryPressureMonitor: MemoryPressureMonitor?

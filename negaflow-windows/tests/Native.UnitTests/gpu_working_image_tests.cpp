@@ -291,9 +291,16 @@ void staging_cache_is_bounded_and_owned(const GpuDevice& device) {
     auto transient = staging::shared_staging(device, 256U, 256U, D3D11_CPU_ACCESS_WRITE);
     expect(transient && negaflow::gpu::gpu_staging_system_memory_bytes() == 0,
         "a transfer larger than the cache limit works without becoming resident");
+    // 텍스처(61x37, 36,112 바이트)는 담고 전송 버퍼(64x64, 65,536 바이트)는 담지 못하는 상한입니다.
+    negaflow::gpu::set_gpu_cache_limit_bytes(40'000);
     round_trip_is_lossless(device, "uncached staging");
     expect(negaflow::gpu::gpu_staging_system_memory_bytes() == 0,
         "repeated read/write transfers obey a tiny manual limit");
+    negaflow::gpu::set_gpu_cache_limit_bytes(1);
+    GpuWorkingImage refused{};
+    expect(GpuWorkingImage::create(device, 61U, 37U, refused) == GpuImageStatus::allocation_failed &&
+            !refused.is_valid(),
+        "a texture larger than the GPU cache limit is refused");
     negaflow::gpu::set_gpu_cache_limit_bytes(0);
 }
 

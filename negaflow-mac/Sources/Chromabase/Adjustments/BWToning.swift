@@ -7,14 +7,6 @@ public enum BWToningMode: String, Codable, Sendable, Equatable, Hashable, CaseIt
     case selenium
     case sepia
 
-    public var displayName: String {
-        switch self {
-        case .none: return "Off"
-        case .selenium: return "Selenium"
-        case .sepia: return "Sepia"
-        }
-    }
-
     public var defaultShadowHue: Double {
         switch self {
         case .none: return 285

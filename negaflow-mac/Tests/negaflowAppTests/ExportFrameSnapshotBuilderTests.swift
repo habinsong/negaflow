@@ -475,6 +475,16 @@ final class ExportFrameSnapshotBuilderTests: XCTestCase {
             format: .rawScanTIFF,
             options: ExportOptions(longEdge: 16)
         )))
+        // 노이즈 감소는 화소 크기에 맞춘 필터라 원본 크기에서 현상한 뒤 줄인다.
+        XCTAssertNotNil(ExportFrameWriter.renderProxyLongEdge(for: snapshot(
+            name: "small.jpg",
+            options: ExportOptions(longEdge: 16)
+        )))
+        frame.params.noiseReduction = 0.7
+        XCTAssertNil(ExportFrameWriter.renderProxyLongEdge(for: snapshot(
+            name: "small-nr.jpg",
+            options: ExportOptions(longEdge: 16)
+        )))
     }
 
     func testImportedFrameDoesNotMislabelImportTimeAsOriginalDate() throws {

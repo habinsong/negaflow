@@ -38,6 +38,12 @@ inline void store4(Rgba32F& pixel, const Float4 value) noexcept {
 [[nodiscard]] inline Float4 operator/(const Float4 a, const Float4 b) noexcept {
     return {_mm_div_ps(a.value, b.value)};
 }
+[[nodiscard]] inline Float4 min4(const Float4 a, const Float4 b) noexcept {
+    return {_mm_min_ps(a.value, b.value)};
+}
+[[nodiscard]] inline Float4 max4(const Float4 a, const Float4 b) noexcept {
+    return {_mm_max_ps(a.value, b.value)};
+}
 // 0…1 로 자릅니다. 숫자가 아닌 값은 0 입니다.
 [[nodiscard]] inline Float4 clamp_unit4(const Float4 a) noexcept {
     return {_mm_min_ps(_mm_max_ps(a.value, _mm_setzero_ps()), _mm_set1_ps(1.0F))};
@@ -73,6 +79,14 @@ inline void store4(Rgba32F& pixel, const Float4 value) noexcept {
 }
 [[nodiscard]] inline Float4 operator/(const Float4 a, const Float4 b) noexcept {
     return {a.red / b.red, a.green / b.green, a.blue / b.blue, a.alpha / b.alpha};
+}
+[[nodiscard]] inline Float4 min4(const Float4 a, const Float4 b) noexcept {
+    const auto least = [](const float x, const float y) noexcept { return x < y ? x : y; };
+    return {least(a.red, b.red), least(a.green, b.green), least(a.blue, b.blue), least(a.alpha, b.alpha)};
+}
+[[nodiscard]] inline Float4 max4(const Float4 a, const Float4 b) noexcept {
+    const auto most = [](const float x, const float y) noexcept { return x > y ? x : y; };
+    return {most(a.red, b.red), most(a.green, b.green), most(a.blue, b.blue), most(a.alpha, b.alpha)};
 }
 [[nodiscard]] inline Float4 clamp_unit4(const Float4 a) noexcept {
     const auto unit = [](const float value) noexcept {

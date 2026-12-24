@@ -47,6 +47,7 @@ struct PrintWorkspaceSidebar: View {
                 }
             }
             Spacer(minLength: 0)
+            AgentRailButton()
         }
         .padding(.top, 10)
         .padding(.horizontal, 7)

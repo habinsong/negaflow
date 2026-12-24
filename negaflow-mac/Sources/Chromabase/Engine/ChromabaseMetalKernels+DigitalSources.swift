@@ -141,17 +141,17 @@ extension ChromabaseMetalKernels {
     // 밀도 의존 그레인. 물리 granularity 는 밀도의 제곱근을 따라 커지고(Selwyn), 지각되는
     // 거칠기는 밀도 1.0 부근에서 가장 크다. 두 특성을 곱해 진폭을 정한다. 노이즈는 밀도
     // 도메인에서 더한다 — 필름 그레인은 가산 오버레이가 아니라 곱셈 변조이기 때문이다.
-    // p = (amplitude, chromaRatio, _, _)
-    [[stitchable]] float4 digitalFilmGrainDensity(coreimage::sample_t src,
-                                                  coreimage::sample_t noise,
-                                                  float4 p) {
+    // p = (amplitude, chromaRatio, 입자 한 칸의 화소 수, _), frame = (minX, maxY)
+    [[stitchable]] float4 digitalFilmGrainDensity(coreimage::sample_t src, float2 frame, float4 p,
+                                                  coreimage::destination dest) {
         float3 v = max(src.rgb, float3(1e-5));
         float3 dens = -log10(v / float3(0.18));
         float3 physical = sqrt(max(dens, float3(0.0)) + float3(0.02));
         float3 t = (dens - float3(1.0)) / float3(1.15);
         float3 perceptual = exp(-t * t);
         float3 amp = p.x * physical * perceptual;
-        float3 n = noise.rgb - float3(0.5);
+        float2 pixel = grainPixel(dest.coord(), frame);
+        float3 n = float3(grainField(pixel, p.z, 0u), grainField(pixel, p.z, 1u), grainField(pixel, p.z, 2u));
         float nl = (n.x + n.y + n.z) / 3.0;
         n = mix(float3(nl), n, p.y);
         return float4(0.18 * pow(float3(10.0), -(dens + n * amp)), src.a);

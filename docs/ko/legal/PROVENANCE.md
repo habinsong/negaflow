@@ -16,6 +16,8 @@
 - [`mem-image-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/mem-image-parallel-rows.patch): `src/postprocessing/mem_image.cpp`에서 출력 비트맵 행을 병렬로 복사합니다
 - [`raw-decoders-parallel.patch`](../../../negaflow-mac/scripts/libraw/raw-decoders-parallel.patch): `src/decoders/decoders_dcraw.cpp`에서 일반 무손실 JPEG(CR2)와 Nikon NEF 데이터를 병렬 허프만 디코더에 넘기고 Sony ARW2 행을 병렬로 디코딩합니다
 
+macOS에는 [`large-buffers-direct-map.patch`](../../../negaflow-mac/scripts/libraw/large-buffers-direct-map.patch)도 들어갑니다. `libraw/libraw_alloc.h`에서 1MB 이상인 센서와 화상 버퍼를 직접 매핑하고 해제합니다. 해제한 큰 `malloc` 블록은 계속 프로세스 메모리로 잡히기 때문입니다.
+
 패치를 반영한 빌드는 시험한 RAW 파일에서 패치 없는 직렬 빌드와 일치하는 결과를 냅니다.
 
 macOS에서는 LLVM OpenMP(libomp 20.1.8, Apache License v2.0 with LLVM Exceptions)를 라이브러리에 정적으로 링크하며 앱 번들의 `Contents/Resources/licenses/libraw/` 안에 소스 아카이브와 패치, 빌드 스크립트와 저작권 라이선스 파일을 함께 넣습니다.

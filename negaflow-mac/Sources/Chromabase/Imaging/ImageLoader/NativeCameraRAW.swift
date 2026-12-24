@@ -63,6 +63,7 @@ public enum NativeCameraRAW {
         let unpackFunctionName: FunctionName?
         let previewMode: PreviewMode?
         let freeImage: Close?
+        let freePreview: Clear?
         let cancel: Close?
         let previewSize: PreviewSize?
         let makePreview: MakePreview?
@@ -98,6 +99,7 @@ public enum NativeCameraRAW {
             self.make = make; self.clear = clear; self.version = version
             unpackFunctionName = symbol("libraw_unpack_function_name", FunctionName.self)
             previewMode = symbol("negaflow_libraw_preview_mode", PreviewMode.self)
+            freePreview = symbol("negaflow_libraw_free_preview", Clear.self)
             freeImage = symbol("libraw_free_image", Close.self)
             cancel = symbol("negaflow_libraw_cancel", Close.self)
             previewSize = symbol("negaflow_libraw_preview_size", PreviewSize.self)
@@ -141,6 +143,10 @@ public enum NativeCameraRAW {
     /// 파일은 대부분 따로 돈다(LibRaw 는 OpenMP 로 이미 모든 코어를 쓰므로 겹쳐도 처리량은 같다).
     private static let decodeGates = (0..<16).map { _ in NSLock() }
     public static var isAvailable: Bool { api != nil }
+    private static let activity = NativeDecodeActivity()
+
+    /// 앱을 끝내기 직전에 부른다. 디코드 스레드가 도는 채로 `exit()` 하면 OpenMP 정리와 부딪혀 abort 된다.
+    public static func finishBeforeExit() { activity.close(timeout: 3) }
 
     /// 앱이 메모리 압박을 받을 때 프리뷰 마스터를 내려놓는다. 다음 요청은 원본에서 다시 만든다.
     public static func purgePreviewCache() {
@@ -284,6 +290,8 @@ public enum NativeCameraRAW {
         }
         let api = control.api
         let generation = cache.lock.withLock { cache.generation }
+        guard let ticket = activity.begin(cancel: { control.cancel() }) else { throw CancellationError() }
+        defer { activity.end(ticket) }
         guard let handle = api.initialize(0) else {
             throw ChromabaseError.loadFailed("camera-native RAW decoder unavailable")
         }
@@ -408,9 +416,12 @@ public enum NativeCameraRAW {
         let generation = cache.lock.withLock { cache.generation }
         // 기다리는 동안 같은 파일의 디코드가 끝났으면 그 마스터를 쓴다.
         if let hit = cached() { return hit }
+        let control = control ?? ProgressiveControl(api: api)
+        guard let ticket = activity.begin(cancel: { control.cancel() }) else { return nil }
+        defer { activity.end(ticket) }
         guard let handle = api.initialize(0) else { return nil }
-        control?.attach(handle)
-        defer { control?.detach(); api.close(handle) }
+        control.attach(handle)
+        defer { control.detach(); api.close(handle) }
         guard url.path.withCString({ api.open(handle, $0) }) == 0 else { return nil }
         configure(api, handle)
         guard api.unpack(handle) == 0, !Task.isCancelled else { return nil }
@@ -510,7 +521,7 @@ public enum NativeCameraRAW {
         let pointer: UnsafeMutableRawPointer
         let api: API
         init(_ pointer: UnsafeMutableRawPointer, api: API) { self.pointer = pointer; self.api = api }
-        deinit { api.clear(pointer) }
+        deinit { (api.freePreview ?? api.clear)(pointer) }
     }
 
     /// 전체 크기 RGB 복사 없이 처리된 센서 버퍼에서 같은 면적 평균을 직접 만든다.
@@ -581,7 +592,9 @@ public enum NativeCameraRAW {
     /// 행렬만 필요할 때. LibRaw 는 파일을 여는 단계에서 이미 rgb_cam 을 정한다(24장 실측: 처리 뒤 값과
     /// 같다). 예외는 Canon PowerShot 600 으로, 처리 중 raw2image 가 행렬을 다시 고른다.
     private static func openedMatrix(_ url: URL) -> CameraToWorkingMatrix? {
-        guard let api, let handle = api.initialize(0) else { return nil }
+        guard let api, let ticket = activity.begin(cancel: {}) else { return nil }
+        defer { activity.end(ticket) }
+        guard let handle = api.initialize(0) else { return nil }
         defer { api.close(handle) }
         guard url.path.withCString({ api.open(handle, $0) }) == 0,
               let name = api.unpackFunctionName?(handle).map(String.init(cString:)),

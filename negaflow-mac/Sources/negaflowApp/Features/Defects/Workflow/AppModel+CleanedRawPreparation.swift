@@ -61,7 +61,8 @@ extension AppModel {
         frame.cleanRawTask = nil
     }
 
-    /// 결함 기록을 읽는 동안 원본을 함께 푼다. 제거본이 이미 있거나 제거할 것이 없으면 시작하지 않는다.
+    /// 결함 기록을 읽는 동안 원본을 함께 풀고, 둘이 모이면 패치까지 계산한다. 메인 스레드는 이때 선택
+    /// 화면을 갱신하느라 약 0.1초 바쁘므로 여기서 이어 간다. 제거본이 이미 있으면 시작하지 않는다.
     func startEarlyDefectOriginalDecode(_ frame: ScanFrame) -> Task<DefectOriginalDecode?, Never>? {
         guard activeWorkspaceModule != .library, frame.isSourceAvailable,
               librarySourceAvailability(for: frame) != .offline,
@@ -70,12 +71,15 @@ extension AppModel {
               frame.identityMatchedCleanedRawDiskURL == nil,
               let bound = frame.boundDefectRecipeIdentity?.sourceIdentity else { return nil }
         let source = DefectOriginalSource(frame)
+        let recipe = frame.defectEditsReading
         return Task.detached(priority: .userInitiated) {
             guard !ExportSourceMaterialization.isEvicted(source.url),
                   let identity = try? AppModel.defectSourceIdentity(for: source.url, bound: bound),
                   identity == bound, !Task.isCancelled,
                   let image = source.decode() else { return nil }
-            return DefectOriginalDecode(source: source, identity: identity, image: image)
+            var decoded = DefectOriginalDecode(source: source, identity: identity, image: image)
+            if let recipe = await recipe?.value, !Task.isCancelled { decoded.preparePatches(for: recipe) }
+            return decoded
         }
     }
 }

@@ -28,6 +28,7 @@ struct GpuColorGradeSetup final {
     float shadow_offset[3]{0.0F, 0.0F, 0.0F};
     float midtone_offset[3]{0.0F, 0.0F, 0.0F};
     float highlight_offset[3]{0.0F, 0.0F, 0.0F};
+    float zone_luminance[3]{0.0F, 0.0F, 0.0F};
     float pivot{0.5F};
     float width{0.30F};
     // `imaging::ColorGradingSetup::perceptual` 그대로입니다.

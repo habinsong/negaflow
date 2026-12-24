@@ -16,9 +16,7 @@ cbuffer MutedSceneVibranceConstants : register(b0) {
     uint2 Extent;
     float2 Padding0;
     float Amount;
-    float Blend;
-    float Quantum;
-    uint Low;
+    float3 Padding1;
 };
 
 [numthreads(8, 8, 1)]
@@ -29,6 +27,6 @@ void MutedSceneVibranceMain(uint3 id : SV_DispatchThreadID) {
     uint2 coordinate = id.xy;
     float4 source = Source[coordinate];
     Destination[coordinate] = float4(
-        ApplyMeasuredVibrance(source.rgb, Amount, Low, Blend, Quantum),
+        ApplyVibrance(source.rgb, Amount),
         source.a);
 }

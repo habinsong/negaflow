@@ -91,7 +91,7 @@
             Margin="0,2,0,0"
             FontSize="11"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Text="{Binding FilmType, Converter={StaticResource FilmTypeNameConverter}}"
+            Text="{Binding Process, Converter={StaticResource FilmTypeNameConverter}}"
             TextTrimming="CharacterEllipsis" />
         <controls:FrameRatingStars
             Grid.Row="4"

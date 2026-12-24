@@ -1,15 +1,17 @@
 #pragma once
 
 #include "negaflow/core/pixel.h"
+#include "negaflow/imaging/analysis_region.h"
 #include "negaflow/imaging/scanner_to_working.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace negaflow::imaging {
 
 inline constexpr char texture_stage_algorithm_version[] =
-    "chromabase-texture-stage-cpu-v1";
+    "chromabase-texture-stage-cpu-v2";
 inline constexpr float texture_stage_identity_threshold = 1.0e-3F;
 inline constexpr std::uint32_t texture_stage_tile_side = 512U;
 // SP 타겟이 사용자 부분 대비와 별개로 기본으로 얹는 부분 대비입니다(macOS
@@ -106,11 +108,14 @@ struct OutputSharpeningResult final {
     const TextureStageParameters& parameters) noexcept;
 
 // CPU baseline for macOS TextureStage. Spatial stages use overlap tiles and a
-// fixed +/-3 sigma Gaussian truncation. Grain is deterministic by pixel
-// coordinate so preview and export cannot disagree. Alpha is preserved.
+// fixed +/-3 sigma Gaussian truncation. Radii and grain cells follow the long
+// side (reference 6000 px) so a preview and the exported file look alike at the
+// same size. `region` is the part of the image the crop keeps; the vignette is
+// centred on it. Alpha is preserved.
 [[nodiscard]] TextureStageResult apply_texture_stage(
     WorkingImage image,
-    const TextureStageParameters& parameters) noexcept;
+    const TextureStageParameters& parameters,
+    const std::optional<AnalysisRegion>& region = std::nullopt) noexcept;
 
 [[nodiscard]] const char* texture_stage_status_name(
     TextureStageStatus status) noexcept;

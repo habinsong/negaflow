@@ -1,5 +1,6 @@
 #include "negaflow/abi/limits.h"
 
+#include "negaflow/core/large_allocation.h"
 #include "negaflow/gpu/gpu_cache_budget.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/pipeline/gpu_accelerator.h"
@@ -93,7 +94,7 @@ nf_status_t NF_CALL nf_get_gpu_cache_info_v1(nf_gpu_cache_info_v1* const output)
     // 장치라, 설정 창을 열 때 D3D11 장치가 하나 더 생깁니다.
     const negaflow::gpu::GpuDevice& device =
         negaflow::pipeline::GpuAccelerator::shared().device();
-    output->resident_bytes = negaflow::gpu::gpu_pool_resident_bytes();
+    output->resident_bytes = negaflow::gpu::gpu_texture_resident_bytes();
     if (!device.is_usable()) {
         return NF_STATUS_OK;
     }
@@ -152,5 +153,10 @@ nf_status_t NF_CALL nf_sync_display_cache_v1(
         return NF_STATUS_INVALID_ARGUMENT;
     }
     *budget_bytes = negaflow::pipeline::sync_display_cache_budget(resident_bytes);
+    return NF_STATUS_OK;
+}
+
+nf_status_t NF_CALL nf_make_room_v1(const std::uint64_t bytes) {
+    negaflow::core::make_room_for(bytes);
     return NF_STATUS_OK;
 }

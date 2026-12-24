@@ -18,24 +18,28 @@ extension AppModel {
         let frameID = frame.id
         let directory = libraryDefectDirectoryURL
         let backupDirectory = libraryBackupDirectoryURL
+        // 아래 작업 안에서 띄우면 메인 스레드가 선택 화면 갱신을 마칠 때까지(약 0.1초) 시작하지 못한다.
+        let reading = Task.detached(priority: .userInitiated) {
+            // 내려놓기 전에 예약된 쓰기가 남아 있으면 그 결과를 읽는다.
+            DefectSidecarFile.flushSync()
+            return DefectRecipeRestoration.read(
+                frameID: frameID,
+                in: directory,
+                backupDirectory: backupDirectory
+            )
+        }
         let task = Task { [weak self, weak frame] () -> Bool in
-            let restored = await Task.detached(priority: .userInitiated) {
-                // 내려놓기 전에 예약된 쓰기가 남아 있으면 그 결과를 읽는다.
-                DefectSidecarFile.flushSync()
-                return DefectRecipeRestoration.read(
-                    frameID: frameID,
-                    in: directory,
-                    backupDirectory: backupDirectory
-                )
-            }.value
+            let restored = await reading.value
             guard let self, let frame else { return false }
             frame.defectEditsLoadTask = nil
+            frame.defectEditsReading = nil
             if frame.defectEditsLoadDeferred, self.ownsFrame(frame) {
                 self.applyDeferredDefectRecipe(restored, to: frame)
             }
             return !frame.defectEditsNeedRestore
         }
         frame.defectEditsLoadTask = task
+        frame.defectEditsReading = reading
         return task
     }
 
@@ -52,6 +56,7 @@ extension AppModel {
         // 카탈로그가 기록보다 늦을 수 있다(기록을 쓴 직후 비정상 종료 등). 기록이 진실이다 —
         // identity 가 바뀌면 프레임 변경 관찰이 이 사진의 카탈로그 행을 다시 쓴다.
         restored.apply(to: frame)
+        loadedDefectRecipeIDs.insert(frame.id)
         LaunchTrace.markOnce("first deferred defect recipe loaded")
         if frame.defectRecipeIdentity != catalogIdentity { invalidateLibraryQueryContext() }
     }
@@ -88,6 +93,20 @@ extension AppModel {
         while !Task.isCancelled, read(descriptor, &buffer, buffer.count) > 0 {}
     }
 
+    /// 제거본 캐시에 없는 사진의 기록을 내려놓는다. 밀려나는 순간 현상 중이던 사진과 미리 준비하다 그만둔
+    /// 이웃은 그때 내려놓지 못하므로, 사진을 옮기거나 캐시를 정리할 때마다 남은 것을 다시 본다.
+    func releaseIdleDefectRecipes() {
+        guard !loadedDefectRecipeIDs.isEmpty else { return }
+        let inUse = frameCacheProtectedIDs.union(residentCleanedRawIDs)
+        for id in loadedDefectRecipeIDs where !inUse.contains(id) {
+            guard let frame = libraryFramesByIDCache[id] else {
+                loadedDefectRecipeIDs.remove(id)
+                continue
+            }
+            unloadCommittedDefectEditsIfIdle(frame)
+        }
+    }
+
     /// 클린 raw 가 메모리 캐시에서 밀려날 때 부른다. 디스크 기록과 같은 세대로 확정됐고 지금 이
     /// 항목을 쓰는 작업이 없을 때만 내려놓는다 — 다음에 쓸 때 같은 기록을 다시 읽는다. 되돌리기
     /// 기록이 남은 사진은 그 스냅샷이 항목을 다시 얹으므로 그대로 둔다.
@@ -110,5 +129,6 @@ extension AppModel {
         frame.defectEditsNeedRestore = true
         frame.defectEditsLoadDeferred = true
         frame.defectEdits = []
+        loadedDefectRecipeIDs.remove(frame.id)
     }
 }

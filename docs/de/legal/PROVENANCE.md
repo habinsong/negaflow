@@ -16,6 +16,8 @@ Die Dekodierung von Negativ-Kamera-RAW nutzt eine festgelegte LibRaw-Revision, g
 - [`mem-image-parallel-rows.patch`](../../../negaflow-mac/scripts/libraw/mem-image-parallel-rows.patch): in `src/postprocessing/mem_image.cpp` kopiert die Zeilen der Ausgabe-Bitmap parallel
 - [`raw-decoders-parallel.patch`](../../../negaflow-mac/scripts/libraw/raw-decoders-parallel.patch): in `src/decoders/decoders_dcraw.cpp` gibt einfache verlustfreie JPEG-Daten (CR2) und Nikon-NEF-Daten an parallele Huffman-Decoder und dekodiert Sony-ARW2-Zeilen parallel
 
+macOS wendet außerdem [`large-buffers-direct-map.patch`](../../../negaflow-mac/scripts/libraw/large-buffers-direct-map.patch) an: In `libraw/libraw_alloc.h` werden Sensor- und Bildpuffer ab 1 MB direkt eingeblendet und freigegeben, weil freigegebene große `malloc`-Blöcke weiter zum Speicher des Prozesses zählen.
+
 Die gepatchten Builds stimmen bei den getesteten RAW-Dateien mit dem ungepatchten seriellen Build überein.
 
 Unter macOS ist LLVM OpenMP (libomp 20.1.8, Apache License v2.0 with LLVM Exceptions) statisch in die Bibliothek gelinkt. Die App enthält Quellarchiv, Patches, Build-Skript sowie Urheberrechts- und Lizenzdateien in `Contents/Resources/licenses/libraw/`. `native-preview-bridge.cpp` (Negaflow contributors, CDDL-1.0) enthält eine LibRaw-Unterklasse, die drei Pixelschleifen parallel ausführt, und die parallelen Huffman-Decoder, die der Decoder-Patch aufruft. Es wird kein LibRaw-Quelltext in den Apache-Quellbaum übernommen.

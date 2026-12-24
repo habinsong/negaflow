@@ -25,7 +25,7 @@ Chroma Engine inverse et développe le film. Le code se trouve dans le module `C
 
 ## Ordre des étapes
 
-L'image de travail est traitée dans un espace colorimétrique linéaire en virgule flottante : demi-précision 16 bits dans Core Image sur macOS, 32 bits dans le moteur Windows. Les deux gardent les valeurs sous 0 et au-dessus de 1. Le mélangeur de couleurs, l'étalonnage des couleurs, la calibration et les courbes de points opèrent en encodage sRGB perceptuel sur `[0, 1]` tout en préservant les valeurs hors plage (`< 0` ou `> 1`). Avant l'encodage final pour l'écran ou le fichier, `DisplayGamutMap` ramène les couleurs hors gamut dans les primaires linéaires de l'espace de sortie cible sans décaler la teinte.
+L'image de travail est traitée dans un espace colorimétrique linéaire en virgule flottante : demi-précision 16 bits dans Core Image sur macOS, 32 bits dans le moteur Windows. Les deux gardent les valeurs sous 0 et au-dessus de 1. Le mélangeur de couleurs, l'étalonnage des couleurs, la calibration et les courbes de points lisent le ton et la teinte dans les valeurs encodées en sRGB sur `[0, 1]` tout en préservant les valeurs hors plage (`< 0` ou `> 1`). Avant l'encodage final pour l'écran ou le fichier, `DisplayGamutMap` ramène les couleurs hors gamut dans les primaires linéaires de l'espace de sortie cible sans décaler la teinte.
 
 1. Lire le fichier et corriger l'orientation.
 2. Entrée linéaire (RVB d'appareil pour le RAW).
@@ -72,7 +72,7 @@ Il établit la distribution de luminosité sur une image d'analyse réduite, reg
 
 | Mode | Comportement |
 |---|---|
-| `Manual` | Prend le RVB saisi comme Dmin. Une prise réussie à la pipette atterrit ici aussi. |
+| `Manual` | Prend le RVB saisi comme Dmin. Une prise réussie à la pipette atterrit ici aussi. En venant d'`Auto` sans valeur saisie, on part de la base mesurée multipliée par l'échelle de la base, et l'image ne change pas. |
 | `Film` | Retient le `Dmin` mesuré lorsqu'il est disponible et ne se replie sur le `Dmin` de l'émulsion qu'en cas d'échec. Fournit le facteur relatif de plage de densité de l'émulsion (`relativeRangeFactor`), et applique tout gain de source lumineuse non neutre au `Dmin` retenu sur les négatifs couleur (mesuré comme de repli). |
 | `Auto` | Emploie l'analyse spatiale et se replie sur la méthode fondée sur les bords en cas d'échec. |
 
@@ -190,7 +190,7 @@ Cette étape ne s'applique qu'aux sources `Digital Color` et `Digital B&W`. Les 
 
 Aucune combinaison des curseurs de tonalité de base ou de la courbe paramétrique n'inverse les tons. La tonalité de base applique contraste et densité, puis hautes lumières et ombres, et enfin blancs et noirs dans cet ordre, chacun sur le résultat de l'étape précédente, et chaque étape est monotone à elle seule. Les quatre curseurs de la courbe paramétrique déplacent chacun un nœud placé à 10, 35, 65 et 90 % de la luminance de la photo ; une cubique monotone relie les nœuds. Les nœuds restent à au moins 0,10 sRGB les uns des autres ainsi que du noir et du blanc. Un curseur poussé en butée déplace donc son nœud d'au moins 0,045 sRGB sur n'importe quelle photo.
 
-Le mélangeur de couleurs, l'étalonnage des couleurs, la calibration et les courbes de points travaillent en encodage sRGB perceptuel sur `[0, 1]` tout en préservant les valeurs sous 0 ou au-dessus de 1. Avant l'encodage de sortie, `DisplayGamutMap` ramène les couleurs hors gamut dans les primaires linéaires de l'espace d'export cible sans décaler la teinte.
+Le mélangeur de couleurs, l'étalonnage des couleurs, la calibration et les courbes de points lisent le ton et la teinte dans les valeurs encodées en sRGB sur `[0, 1]` tout en préservant les valeurs sous 0 ou au-dessus de 1. Les curseurs Teinte du mélangeur et de la calibration font tourner la couleur dans Oklab et gardent sa clarté et son chroma ; une couleur impossible à rendre dans la nouvelle teinte est ramenée vers le gris. Les curseurs Saturation et la vibrance gardent la luminance, et à -1.00 la saturation laisse un gris de même luminance. L'étalonnage des couleurs teinte sans changer la luminance : le noir pur et le blanc pur ne prennent de couleur qu'une fois déplacés par leur curseur Luminance. Avant l'encodage de sortie, `DisplayGamutMap` ramène les couleurs hors gamut dans les primaires linéaires de l'espace d'export cible sans décaler la teinte.
 
 Ces valeurs sont enregistrées sous forme d'historique de retouches pas à pas. GrainMend et la retouche locale ordinaire diffèrent par leur but et leur mode de stockage.
 

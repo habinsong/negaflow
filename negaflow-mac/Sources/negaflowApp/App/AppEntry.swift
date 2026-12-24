@@ -1,9 +1,11 @@
 import AppKit
+import Chromabase
 import SwiftUI
 
 @MainActor
 final class NegaflowApplicationDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
+    private(set) lazy var agent = AgentController(model: model)
     private var hasPendingTerminationReply = false
     /// 종료 저장이 실패했을 때 저장 없이 끝낼지 묻는다. 테스트는 확인창 대신 답을 주입한다.
     var confirmQuitWithoutSaving: @MainActor (AppModel) -> Bool = NegaflowApplicationDelegate.askToQuitWithoutSaving
@@ -20,6 +22,7 @@ final class NegaflowApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         TextEntryKeyRouter.install()
+        agent.start()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -67,8 +70,9 @@ final class NegaflowApplicationDelegate: NSObject, NSApplicationDelegate {
     /// 종료가 승인된 뒤에만 불린다. 재실행 요청은 여기서 실행해야 종료가 취소됐을 때 앱이
     /// 뒤늦게 다시 열리지 않는다.
     func applicationWillTerminate(_ notification: Notification) {
-        guard model.isRelaunchRequested else { return }
-        try? AppRelauncher.relaunchAfterExit()
+        agent.stop()
+        if model.isRelaunchRequested { try? AppRelauncher.relaunchAfterExit() }
+        NativeCameraRAW.finishBeforeExit()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -91,6 +95,7 @@ struct negaflowApp: App {
                     .frame(minWidth: 900, minHeight: 640)
                     .environmentObject(model)
                     .environmentObject(localAdjustmentSession)
+                    .environment(\.agentController, applicationDelegate.agent)
             }
         }
         .windowStyle(.hiddenTitleBar)

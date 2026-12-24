@@ -31,6 +31,7 @@
 | [제품 구조](architecture/PRODUCT_ARCHITECTURE.md) | 앱과 엔진, 저장소, 내보내기 모듈의 데이터 흐름 |
 | [카탈로그 저장 구조](architecture/CATALOG_STORAGE.md) | SQLite 카탈로그와 이전 JSON 가져오기, 실측 기록 |
 | [스캐너 플러그인 구조](architecture/SCANNER_PLUGINS.md) | 외부 프로세스 실행과 승인, 스캔 파일 게시 |
+| [에이전트 플러그인 구조](architecture/AGENT_PLUGIN.md) | AI 플러그인 승인과 제어 통로, 권한 |
 | [라이브러리 보존 아카이브](architecture/LIBRARY_ARCHIVE.md) | 원본과 편집 기록을 함께 저장하는 방식 |
 
 ## 규격

@@ -76,7 +76,7 @@ void acutance_matches_cpu(
     const negaflow::imaging::FilmEmulationAcutanceParameters parameters{
         emulation, intensity};
     const negaflow::imaging::FilmEmulationAcutanceSetup setup =
-        negaflow::imaging::prepare_film_emulation_acutance(parameters);
+        negaflow::imaging::prepare_film_emulation_acutance(parameters, width, height);
     if (!setup.applied) {
         expect(false, "setup must report that acutance applies");
         return;

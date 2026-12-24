@@ -81,9 +81,9 @@ void expect_pixel_near(
     return hue * 60.0F;
 }
 
-// 사용자 슬라이더는 sRGB 인코딩 값에서 HSL 을 계산합니다. sRGB 주황(1, 0.5, 0)은 30° 에
-// 있고, Orange 밴드 색상 +1 은 이웃 밴드와의 가중 평균만큼(약 16.6°) 밉니다. 선형 값에서
-// 계산하던 앞 판은 같은 화소를 12.8° 로 읽어 빨강 쪽에 걸었습니다.
+// 사용자 슬라이더는 sRGB 인코딩 값의 색상환에서 색을 고릅니다. sRGB 주황(1, 0.5, 0)은 30° 에
+// 있고 Orange 밴드 한가운데라 색상 +1 이 30° 를 모두 밉니다. 밝기를 지키므로 순주황 자리의 채도는
+// 색역 안으로 줄어듭니다.
 void test_perceptual_hue_wheel() {
     const negaflow::core::Rgba32F orange{1.0F, 0.21404114F, 0.0F, 1.0F};
     negaflow::imaging::ColorMixerParameters parameters{};
@@ -95,7 +95,7 @@ void test_perceptual_hue_wheel() {
             negaflow::core::KernelStatus::ok,
         "perceptual mixer applies");
     const float hue = encoded_hue_degrees(output[0]);
-    expect(hue > 44.0F && hue < 49.0F, "orange band moves sRGB orange from 30 to about 46.6 degrees");
+    expect(hue > 55.0F && hue < 65.0F, "orange band moves sRGB orange from 30 to about 60 degrees");
 
     parameters.perceptual = false;
     expect(

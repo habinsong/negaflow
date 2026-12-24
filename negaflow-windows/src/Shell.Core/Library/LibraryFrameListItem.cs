@@ -1,4 +1,5 @@
 using Negaflow.Catalog;
+using Negaflow.Shell.Develop;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
@@ -48,8 +49,11 @@ public sealed class LibraryFrameListItem : INotifyPropertyChanged
 
     public bool IsSourceOffline => Availability == LibrarySourceAvailability.Offline;
 
-    /// <summary>카드 부제입니다. macOS 는 현상된 카드에만 필름 종류를 답니다.</summary>
-    public FilmType FilmType => Frame.Route.FilmType;
+    /// <summary>
+    /// 썸네일 아래 이름표를 정하는 값입니다. 필름 종류만 보면 디지털 사진이 "컬러 포지티브"로
+    /// 불리므로 프로세스로 냅니다. macOS <c>filmTypeDisplayName(language:)</c> 와 같습니다.
+    /// </summary>
+    public DevelopmentProcess Process => ProcessOf(Frame);
 
     /// <summary>macOS 와 같은 0...5 별점입니다.</summary>
     public int Rating => Frame.Rating;
@@ -182,9 +186,9 @@ public sealed class LibraryFrameListItem : INotifyPropertyChanged
         {
             PropertyChanged?.Invoke(this, CanDevelopChangedArgs);
         }
-        if (previous.Route.FilmType != frame.Route.FilmType)
+        if (ProcessOf(previous) != Process)
         {
-            PropertyChanged?.Invoke(this, FilmTypeChangedArgs);
+            PropertyChanged?.Invoke(this, ProcessChangedArgs);
         }
         if (!string.Equals(DisplayNameOf(previous), DisplayName, StringComparison.Ordinal))
         {
@@ -196,6 +200,9 @@ public sealed class LibraryFrameListItem : INotifyPropertyChanged
         }
         return true;
     }
+
+    private static DevelopmentProcess ProcessOf(LibraryFrameSnapshot frame) =>
+        DevelopProcesses.From(frame.Route.FilmType, frame.Route.IsDigitalSource);
 
     private static string DisplayNameOf(LibraryFrameSnapshot frame) =>
         LibraryFrameNaming.DisplayName(frame);
@@ -238,7 +245,7 @@ public sealed class LibraryFrameListItem : INotifyPropertyChanged
     private static readonly PropertyChangedEventArgs CanDevelopChangedArgs =
         new(nameof(CanDevelop));
 
-    private static readonly PropertyChangedEventArgs FilmTypeChangedArgs = new(nameof(FilmType));
+    private static readonly PropertyChangedEventArgs ProcessChangedArgs = new(nameof(Process));
 
     private static readonly PropertyChangedEventArgs DisplayNameChangedArgs =
         new(nameof(DisplayName));

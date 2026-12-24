@@ -147,6 +147,8 @@ private:
     ID3D11UnorderedAccessView* uav_{nullptr};
     std::uint32_t width_{0};
     std::uint32_t height_{0};
+    // 화소가 시스템 RAM 에 있는 장치(내장 그래픽·WARP)에서 만들었는지입니다.
+    bool system_memory_{false};
 };
 
 /// <summary>올리기·내리기 스테이징이 <b>시스템 RAM</b> 에서 차지하는 바이트입니다.</summary>

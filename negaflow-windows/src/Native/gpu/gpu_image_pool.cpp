@@ -87,7 +87,7 @@ void release_images(const GpuDevice& device, GpuWorkingImage* const images) noex
     // 예산이 빠듯하면 가장 먼저 놓을 것이 이것입니다.
     const std::uint64_t limit = GpuCacheBudget::effective_bytes(device);
     if (limit > 0ULL) {
-        const std::uint64_t resident = gpu_pool_resident_bytes();
+        const std::uint64_t resident = gpu_texture_resident_bytes();
         const std::uint64_t others = resident > own_bytes ? resident - own_bytes : 0ULL;
         if (own_bytes > limit - std::min(limit, others) ||
             additional_bytes > limit - std::min(limit, others + own_bytes)) {
@@ -106,13 +106,6 @@ void release_images(const GpuDevice& device, GpuWorkingImage* const images) noex
 
 }  // namespace
 
-GpuImagePool::~GpuImagePool() {
-    if (reported_bytes_ > 0ULL) {
-        remove_gpu_pool_resident_bytes(reported_bytes_);
-        reported_bytes_ = 0ULL;
-    }
-}
-
 bool GpuImagePool::fits_budget(
     const GpuDevice& device,
     const std::uint32_t width,
@@ -127,41 +120,49 @@ bool GpuImagePool::fits_budget(
     if (!texture_pool_bytes(width, height, required_image_count, need)) {
         return false;
     }
-    // 다른 풀이 들고 있는 몫만 남의 것입니다. 내 몫은 이 호출에서 갈아 끼울 것이므로 뺍니다.
-    const std::uint64_t resident = gpu_pool_resident_bytes();
-    const std::uint64_t others = resident > reported_bytes_ ? resident - reported_bytes_ : 0ULL;
+    // 풀 밖의 텍스처만 남의 것입니다. 내 몫은 이 호출에서 갈아 끼울 것이므로 뺍니다.
+    const std::uint64_t own = live_bytes(images_, width_, height_) +
+        live_bytes(retained_, retained_width_, retained_height_);
+    const std::uint64_t resident = gpu_texture_resident_bytes();
+    const std::uint64_t others = resident > own ? resident - own : 0ULL;
     if (others >= limit) {
         return false;
     }
     return need <= limit - others;
 }
 
-void GpuImagePool::sync_resident_bytes() noexcept {
-    const std::uint64_t total =
-        live_bytes(images_, width_, height_) +
-        live_bytes(retained_, retained_width_, retained_height_);
-    if (total > reported_bytes_) {
-        add_gpu_pool_resident_bytes(total - reported_bytes_);
-    } else if (total < reported_bytes_) {
-        remove_gpu_pool_resident_bytes(reported_bytes_ - total);
-    }
-    reported_bytes_ = total;
-    // 스테이징은 조회 시 현재 캐시량을 합산합니다. 여기서는 텍스처의 시스템 RAM 몫만 알립니다.
-    set_gpu_pool_system_memory_bytes(system_memory_backed_ ? total : 0ULL);
-}
-
-bool GpuImagePool::ensure(
+bool GpuImagePool::fill(
     const GpuDevice& device,
     const std::uint32_t width,
     const std::uint32_t height,
     const int required_image_count) noexcept {
-    system_memory_backed_ = device.capability().adapter.is_integrated;
-    const bool ready = ensure_impl(device, width, height, required_image_count);
-    sync_resident_bytes();
-    return ready;
+    for (int index = 0; index < required_image_count; ++index) {
+        if (images_[index].is_valid() ||
+            GpuWorkingImage::create(device, width, height, images_[index]) == GpuImageStatus::ok) {
+            continue;
+        }
+        // 상한에 걸렸으면 속도를 위해 남겨 둔 한 벌부터 놓고 다시 잡습니다.
+        if (retained_[0].is_valid()) {
+            release_images(device, retained_);
+            retained_width_ = 0U;
+            retained_height_ = 0U;
+            if (GpuWorkingImage::create(device, width, height, images_[index]) ==
+                GpuImageStatus::ok) {
+                continue;
+            }
+        }
+        // 못 잡으면 전부 놓습니다 — 반쯤 잡은 상태로 두면 다음 호출이 크기가 맞는다고 믿고 씁니다.
+        release_images(device, images_);
+        width_ = 0U;
+        height_ = 0U;
+        return false;
+    }
+    width_ = width;
+    height_ = height;
+    return true;
 }
 
-bool GpuImagePool::ensure_impl(
+bool GpuImagePool::ensure(
     const GpuDevice& device,
     const std::uint32_t width,
     const std::uint32_t height,
@@ -182,17 +183,7 @@ bool GpuImagePool::ensure_impl(
             retained_width_ = 0U;
             retained_height_ = 0U;
         }
-        for (int index = 0; index < required_image_count; ++index) {
-            if (!images_[index].is_valid() &&
-                GpuWorkingImage::create(device, width, height, images_[index]) !=
-                    GpuImageStatus::ok) {
-                release_images(device, images_);
-                width_ = 0U;
-                height_ = 0U;
-                return false;
-            }
-        }
-        return true;
+        return fill(device, width, height, required_image_count);
     }
     if (retained_[0].is_valid() && retained_width_ == width && retained_height_ == height) {
         if (can_keep_two_sizes(device, 0ULL, live_bytes(retained_, width, height))) {
@@ -203,33 +194,15 @@ bool GpuImagePool::ensure_impl(
             }
             std::swap(width_, retained_width_);
             std::swap(height_, retained_height_);
-            for (int index = 0; index < required_image_count; ++index) {
-                if (!images_[index].is_valid() &&
-                    GpuWorkingImage::create(device, width, height, images_[index]) !=
-                        GpuImageStatus::ok) {
-                    clear();
-                    return false;
-                }
-            }
-            return true;
+            return fill(device, width, height, required_image_count);
         }
         release_images(device, images_);
         for (int index = 0; index < size; ++index) {
             images_[index] = std::move(retained_[index]);
         }
-        width_ = retained_width_;
-        height_ = retained_height_;
         retained_width_ = 0U;
         retained_height_ = 0U;
-        for (int index = 0; index < required_image_count; ++index) {
-            if (!images_[index].is_valid() &&
-                GpuWorkingImage::create(device, width, height, images_[index]) !=
-                    GpuImageStatus::ok) {
-                clear();
-                return false;
-            }
-        }
-        return true;
+        return fill(device, width, height, required_image_count);
     }
 
     // 두 단계 전 치수는 먼저 버립니다. 그 뒤 DXGI CurrentUsage를 읽어야 이미 버린 풀까지
@@ -252,23 +225,7 @@ bool GpuImagePool::ensure_impl(
         release_images(device, images_);
     }
 
-    for (int index = 0; index < required_image_count; ++index) {
-        if (GpuWorkingImage::create(device, width, height, images_[index]) !=
-            GpuImageStatus::ok) {
-            // 못 잡으면 전부 놓습니다 — 반쯤 잡은 상태로 두면 다음 호출이 크기가
-            // 맞는다고 믿고 씁니다.
-            release_images(device, images_);
-            release_images(device, retained_);
-            width_ = 0U;
-            height_ = 0U;
-            retained_width_ = 0U;
-            retained_height_ = 0U;
-            return false;
-        }
-    }
-    width_ = width;
-    height_ = height;
-    return true;
+    return fill(device, width, height, required_image_count);
 }
 
 void GpuImagePool::clear() noexcept {
@@ -280,7 +237,6 @@ void GpuImagePool::clear() noexcept {
     height_ = 0U;
     retained_width_ = 0U;
     retained_height_ = 0U;
-    sync_resident_bytes();
 }
 
 }  // namespace negaflow::gpu

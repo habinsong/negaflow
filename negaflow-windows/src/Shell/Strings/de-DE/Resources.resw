@@ -236,6 +236,14 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
     <value>S/W-Positiv</value>
     <comment>AppLocalizedText.filmTypeBlackAndWhitePositive</comment>
   </data>
+  <data name="filmTypeDigitalColor.Text" xml:space="preserve">
+    <value>Digital Farbe</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalColor</comment>
+  </data>
+  <data name="filmTypeDigitalBlackAndWhite.Text" xml:space="preserve">
+    <value>Digital S/W</value>
+    <comment>AppLocalizedPhrase.filmTypeDigitalBW</comment>
+  </data>
   <data name="importImages.Text" xml:space="preserve">
     <value>Bilder importieren</value>
     <comment>AppLocalizedText.importImages</comment>
@@ -437,26 +445,26 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
     <value>Ausgabe</value>
     <comment>AppLocalizedText.printOutputSection</comment>
   </data>
-  <data name="printLayoutTemplateSection.Text" xml:space="preserve"><value>Layout template</value></data>
-  <data name="printLayoutTemplateName.Text" xml:space="preserve"><value>Template name</value></data>
-  <data name="printLayoutTemplateSave.Content" xml:space="preserve"><value>Save</value></data>
-  <data name="printLayoutTemplateApply.Content" xml:space="preserve"><value>Apply</value></data>
-  <data name="printLayoutTemplateDelete.Content" xml:space="preserve"><value>Delete</value></data>
-  <data name="printLayoutTemplateLocked.Text" xml:space="preserve"><value>Saving is locked because the template file could not be read</value></data>
-  <data name="printLayoutTemplateFull.Text" xml:space="preserve"><value>Up to 100 templates can be stored</value></data>
-  <data name="printLayoutTemplateDuplicate.Text" xml:space="preserve"><value>A template with that name already exists</value></data>
-  <data name="printOutputProcess.Text" xml:space="preserve"><value>Output method</value></data>
-  <data name="printOutputStandard.Text" xml:space="preserve"><value>Standard</value></data>
+  <data name="printLayoutTemplateSection.Text" xml:space="preserve"><value>Layoutvorlagen</value></data>
+  <data name="printLayoutTemplateName.Text" xml:space="preserve"><value>Vorlagenname</value></data>
+  <data name="printLayoutTemplateSave.Content" xml:space="preserve"><value>Sichern</value></data>
+  <data name="printLayoutTemplateApply.Content" xml:space="preserve"><value>Anwenden</value></data>
+  <data name="printLayoutTemplateDelete.Content" xml:space="preserve"><value>Löschen</value></data>
+  <data name="printLayoutTemplateLocked.Text" xml:space="preserve"><value>Sichern ist gesperrt, weil die Vorlagendatei nicht gelesen werden konnte</value></data>
+  <data name="printLayoutTemplateFull.Text" xml:space="preserve"><value>Es können bis zu 100 Vorlagen gesichert werden</value></data>
+  <data name="printLayoutTemplateDuplicate.Text" xml:space="preserve"><value>Eine Vorlage mit diesem Namen ist bereits vorhanden</value></data>
+  <data name="printOutputProcess.Text" xml:space="preserve"><value>Ausgabeverfahren</value></data>
+  <data name="printOutputStandard.Text" xml:space="preserve"><value>Standardausgabe</value></data>
   <data name="printOutputCprint.Text" xml:space="preserve"><value>C-print</value></data>
   <data name="printCprintSection.Text" xml:space="preserve"><value>C-print</value></data>
-  <data name="printCprintLab.Text" xml:space="preserve"><value>Lab</value></data>
-  <data name="printCprintPaper.Text" xml:space="preserve"><value>Paper</value></data>
-  <data name="printCprintCustom.Text" xml:space="preserve"><value>Custom</value></data>
-  <data name="printProofSection.Text" xml:space="preserve"><value>Print preview</value></data>
-  <data name="printProofProfile.Text" xml:space="preserve"><value>Print profile</value></data>
-  <data name="printProofPreview.Text" xml:space="preserve"><value>Print preview</value></data>
-  <data name="printProofOff.Text" xml:space="preserve"><value>Off</value></data>
-  <data name="printProofOn.Text" xml:space="preserve"><value>On</value></data>
+  <data name="printCprintLab.Text" xml:space="preserve"><value>Labor</value></data>
+  <data name="printCprintPaper.Text" xml:space="preserve"><value>Papier</value></data>
+  <data name="printCprintCustom.Text" xml:space="preserve"><value>Benutzerdefiniert</value></data>
+  <data name="printProofSection.Text" xml:space="preserve"><value>Abzugsvorschau</value></data>
+  <data name="printProofProfile.Text" xml:space="preserve"><value>Abzugsprofil</value></data>
+  <data name="printProofPreview.Text" xml:space="preserve"><value>Abzugsvorschau</value></data>
+  <data name="printProofOff.Text" xml:space="preserve"><value>Aus</value></data>
+  <data name="printProofOn.Text" xml:space="preserve"><value>Ein</value></data>
   <data name="printPaperPhotoRatio.Text" xml:space="preserve">
     <value>Fotoformat</value>
     <comment>AppLocalizedText.printPaperPhotoRatio</comment>
@@ -835,7 +843,7 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
   <data name="developAll.Text" xml:space="preserve"><value>Alle</value><comment>AppLocalizedPhrase.all</comment></data>
   <data name="developRed.Text" xml:space="preserve"><value>Rot</value><comment>AppLocalizedPhrase.red</comment></data>
   <data name="developDynamicRangeChannel.Text" xml:space="preserve"><value>DR</value></data>
-  <data name="developToneCurveHelp.Text" xml:space="preserve"><value>Click to add a point · drag to move · double-click to delete</value></data>
+  <data name="developToneCurveHelp.Text" xml:space="preserve"><value>Klicken fügt Punkte hinzu · Ziehen verschiebt · Doppelklick löscht</value></data>
   <data name="developGreen.Text" xml:space="preserve"><value>Grün</value><comment>AppLocalizedPhrase.green</comment></data>
   <data name="developBlue.Text" xml:space="preserve"><value>Blau</value><comment>AppLocalizedPhrase.blue</comment></data>
   <data name="developCurveInput.Text" xml:space="preserve"><value>Eingang</value></data>
@@ -892,15 +900,15 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
   <data name="developVersionRestore.Content" xml:space="preserve"><value>Wiederherstellen</value></data>
   <data name="developVersionDelete.Content" xml:space="preserve"><value>Löschen</value></data>
   <data name="developVersionNamePlaceholder.Text" xml:space="preserve"><value>Versionsname</value></data>
-  <data name="developVirtualCopySection.Text" xml:space="preserve"><value>Virtual Copy</value></data>
-  <data name="developHistorySection.Text" xml:space="preserve"><value>History</value></data>
-  <data name="developHistoryEmpty.Text" xml:space="preserve"><value>No history</value></data>
-  <data name="developHistoryRecord.Content" xml:space="preserve"><value>Record</value></data>
-  <data name="developHistoryApply.Content" xml:space="preserve"><value>Apply</value></data>
-  <data name="developHistoryNameFormat.Value" xml:space="preserve"><value>History {0}</value></data>
-  <data name="developSnapshotSection.Text" xml:space="preserve"><value>Snapshot</value></data>
-  <data name="developSnapshotEmpty.Text" xml:space="preserve"><value>No snapshots</value></data>
-  <data name="developSnapshotNameFormat.Value" xml:space="preserve"><value>Snapshot {0}</value></data>
+  <data name="developVirtualCopySection.Text" xml:space="preserve"><value>Virtuelle Kopie</value></data>
+  <data name="developHistorySection.Text" xml:space="preserve"><value>Verlauf</value></data>
+  <data name="developHistoryEmpty.Text" xml:space="preserve"><value>Kein Verlauf</value></data>
+  <data name="developHistoryRecord.Content" xml:space="preserve"><value>Aufzeichnen</value></data>
+  <data name="developHistoryApply.Content" xml:space="preserve"><value>Anwenden</value></data>
+  <data name="developHistoryNameFormat.Value" xml:space="preserve"><value>Verlauf {0}</value></data>
+  <data name="developSnapshotSection.Text" xml:space="preserve"><value>Schnappschuss</value></data>
+  <data name="developSnapshotEmpty.Text" xml:space="preserve"><value>Keine Schnappschüsse</value></data>
+  <data name="developSnapshotNameFormat.Value" xml:space="preserve"><value>Schnappschuss {0}</value></data>
   <data name="developVersionsEmpty.Text" xml:space="preserve"><value>Noch keine gesicherten Versionen.</value></data>
   <data name="developSectionPresets.Text" xml:space="preserve"><value>Vorgaben</value></data>
   <data name="developCopyPaste.Text" xml:space="preserve"><value>Kopieren / Einsetzen</value></data>
@@ -935,8 +943,8 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
   <data name="developColorDepth.Text" xml:space="preserve"><value>Farbtiefe</value></data>
   <data name="developSectionBwToning.Text" xml:space="preserve"><value>S/W-Tonung</value></data>
   <data name="developBwToningMode.Text" xml:space="preserve"><value>Modus</value></data>
-  <data name="developBwToningOff.Content" xml:space="preserve"><value>Off</value></data>
-  <data name="developBwToningSelenium.Content" xml:space="preserve"><value>Selenium</value></data>
+  <data name="developBwToningOff.Content" xml:space="preserve"><value>Aus</value></data>
+  <data name="developBwToningSelenium.Content" xml:space="preserve"><value>Selen</value></data>
   <data name="developBwToningSepia.Content" xml:space="preserve"><value>Sepia</value></data>
   <data name="developBwToningStrength.Text" xml:space="preserve"><value>Stärke</value></data>
   <data name="developBwToningShadowHue.Text" xml:space="preserve"><value>Tiefen-Farbton</value></data>
@@ -1578,7 +1586,6 @@ Laden Sie einen Scanner aus der Mediathek, um Film zu scannen.</value>
   <data name="scanProgressScanningRGB.Text" xml:space="preserve"><value>Film wird gescannt</value><comment>AppLocalizedPhrase.scanProgressScanningRGB</comment></data>
   <data name="scanProgressScanningIR.Text" xml:space="preserve"><value>Infrarotkanal wird gescannt</value><comment>AppLocalizedPhrase.scanProgressScanningIR</comment></data>
   <data name="scanProgressProcessingNegative.Text" xml:space="preserve"><value>Scandaten werden verarbeitet</value><comment>AppLocalizedPhrase.scanProgressProcessingNegative</comment></data>
-  <data name="scanProgressRenderingLook.Text" xml:space="preserve"><value>Entwicklungsvorschau wird gerendert</value><comment>AppLocalizedPhrase.scanProgressRenderingLook</comment></data>
   <data name="scanProgressExporting.Text" xml:space="preserve"><value>Export läuft</value><comment>AppLocalizedPhrase.scanProgressExporting</comment></data>
   <data name="scanProgressComplete.Text" xml:space="preserve"><value>Scan abgeschlossen</value><comment>AppLocalizedPhrase.scanProgressComplete</comment></data>
   <data name="scanProgressScannerBusy.Text" xml:space="preserve"><value>Scanner belegt</value><comment>AppLocalizedPhrase.scanProgressScannerBusy</comment></data>

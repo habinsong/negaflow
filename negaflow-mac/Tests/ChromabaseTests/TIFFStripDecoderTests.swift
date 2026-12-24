@@ -86,6 +86,55 @@ final class TIFFStripDecoderTests: XCTestCase {
         XCTAssertNil(TIFFStripDecoder.decode(whole, source: try XCTUnwrap(CGImageSourceCreateWithURL(whole as CFURL, nil))))
     }
 
+    /// 필요한 행만 풀어도 그 행은 전체를 푼 것과 같은 비트여야 한다.
+    func testPartialRowsMatchTheFullDecode() throws {
+        for (bits, littleEndian, predictor, compressed) in [(16, false, 2, true), (16, true, 1, false), (8, true, 2, true)] {
+            let url = try writeHandmade(width: 211, height: 640, bits: bits, channels: 4, extraSamples: 1,
+                                        littleEndian: littleEndian, predictor: predictor, rowsPerStrip: 3, compressed: compressed)
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+            let full = pixels(try XCTUnwrap(TIFFStripDecoder.decode(url, source: source)))
+            let wanted = IndexSet([0, 5, 6, 317, 639])
+            let rowsMatch = try XCTUnwrap(TIFFStripDecoder.withRows(wanted, of: url, source: source) { layout, bytes in
+                wanted.allSatisfy { row in
+                    let start = row * layout.bytesPerRow
+                    return full[start..<start + layout.bytesPerRow]
+                        .elementsEqual(UnsafeBufferPointer(start: bytes + start, count: layout.bytesPerRow))
+                }
+            })
+            XCTAssertTrue(rowsMatch)
+        }
+    }
+
+    /// 감마 추정은 `sampledRows` 밖의 행을 읽지 않고, 필요한 행만 푼 결과가 전체를 푼 결과와 같다.
+    func testGammaEstimateFromPartialRowsMatchesTheFullDecode() throws {
+        for height in [32, 101, 3_401] {
+            let rows = InputGammaEstimator.sampledRows(height: height)
+            var outside = 0
+            _ = InputGammaEstimator.sample(width: 64, height: height) { _, y in
+                if !rows.contains(y) { outside += 1 }
+                return SIMD3(repeating: 0.5)
+            }
+            XCTAssertEqual(outside, 0)
+        }
+        // 추정기가 보는 열마다 두 색이 선형광에서 섞이는 경계를 둔다.
+        let weights = [0.0, 0, 0.15, 0.32, 0.5, 0.72, 0.9, 1, 1]
+        let gamma = 1.8
+        let url = try writeHandmade(width: 1_917, height: 101, bits: 16, channels: 3, extraSamples: nil,
+                                    littleEndian: true, predictor: 1, rowsPerStrip: 3) { x, y, channel in
+            let column = (x + 2) / 20, distance = x - 8 - column * 20
+            let offset = Double((column + y / 12) % 17) * 0.008
+            let from = pow([0.08, 0.4, 0.14][channel] + offset, gamma)
+            let to = pow([0.65 - offset, 0.2 + offset, 0.75 - offset][channel], gamma)
+            let weight = weights[min(8, max(0, distance + 4))]
+            return Int((pow(from + weight * (to - from), 1 / gamma) * 65_535).rounded())
+        }
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let full = try XCTUnwrap(InputGammaEstimator.estimate(image))
+        XCTAssertEqual(InputGammaEstimator.estimate(url, source: source, image: image), full)
+        XCTAssertEqual(full.gamma, gamma, accuracy: 0.1)
+    }
+
     // MARK: - Comparison
 
     private func assertMatchesImageIO(_ url: URL, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -180,7 +229,8 @@ final class TIFFStripDecoderTests: XCTestCase {
 
     private func writeHandmade(width: Int, height: Int, bits: Int, channels: Int, extraSamples: Int?,
                                littleEndian: Bool, predictor: Int, rowsPerStrip: Int,
-                               truncateLastStrip: Bool = false, compressed: Bool = true) throws -> URL {
+                               truncateLastStrip: Bool = false, compressed: Bool = true,
+                               pixel: ((_ x: Int, _ y: Int, _ channel: Int) -> Int)? = nil) throws -> URL {
         let bytesPerSample = bits / 8
         let maximum = 1 << bits
         // 화소 → (예측기) → 파일 바이트 순서
@@ -192,7 +242,8 @@ final class TIFFStripDecoderTests: XCTestCase {
             for y in row0..<(row0 + rows) {
                 var line = (0..<(width * channels)).map { index -> Int in
                     let c = index % channels
-                    return c == 3 ? maximum - 1 : sample(index / channels, y, c, max: maximum)
+                    if c == 3 { return maximum - 1 }
+                    return pixel?(index / channels, y, c) ?? sample(index / channels, y, c, max: maximum)
                 }
                 if predictor == 2 {
                     for index in stride(from: line.count - 1, through: channels, by: -1) {

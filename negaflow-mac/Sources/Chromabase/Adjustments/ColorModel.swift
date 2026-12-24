@@ -28,7 +28,7 @@ public enum ColorModel {
         }
 
         if abs(params.vibrance) > 1e-3 {
-            img = applyVibrance(to: img, amount: params.vibrance * 0.8)
+            img = BoundedChromaScale.applyVibrance(to: img, amount: params.vibrance * 0.8)
         }
 
         if abs(params.saturation) > 1e-3 {
@@ -50,129 +50,74 @@ public enum ColorModel {
         return img
     }
 
-    private static func applyVibrance(to image: CIImage, amount: Double) -> CIImage {
-        if let filter = CIFilter(name: "CIVibrance") {
-            filter.setValue(image, forKey: kCIInputImageKey)
-            filter.setValue(amount, forKey: "inputAmount")
-            return filter.outputImage ?? image
-        }
-        return image.applyingFilter("CIColorControls", parameters: [
-            "inputSaturation": NSNumber(value: 1.0 + amount * 0.25),
-            "inputContrast": 1.0,
-            "inputBrightness": 0.0,
-        ])
-    }
 }
 
 // MARK: - TextureStage (plan §8.10 texture)
 //
 // Clarity / Sharpness / Grain / Halation / Vignette.
+//
+// 반경과 입자 크기는 모두 긴 변 6000 화소에서 잰 값을 그림 크기에 맞춰 줄인다. 화면용 축소본과 내보낸
+// 파일을 같은 크기로 보면 같은 그림이다.
 public enum TextureStage {
-    public static func apply(to image: CIImage, params: DevelopParameters) -> CIImage {
-        var img = image
-
+    /// `region` 은 크롭이 남긴 원본의 영역이다. 비네트는 잘려 나간 곳이 아니라 보이는 그림의 중심에서 잰다.
+    public static func apply(
+        to image: CIImage,
+        params: DevelopParameters,
+        region: AnalysisRegion? = nil
+    ) -> CIImage {
+        let extent = image.extent
         // 부분 대비 → 선명도 → 그레인 순서다. 그레인은 합성 질감이라 앞의 두 단계가 키우지 않게
         // 마지막에 얹는다.
-        img = DetailEnhancement.localContrast(img, clarity: params.clarity)
+        var img = DetailEnhancement.localContrast(image, clarity: params.clarity)
         img = DetailEnhancement.sharpen(img, sharpness: params.sharpness)
-
-        // Grain: zero-mean 휘도가중 노이즈 커널. CIRandomGenerator는 inputExtent를 지원하지
-        // 않으므로 출력을 crop해 src와 좌표를 맞춘다.
-        if params.grain > 1e-3,
-           let kernel = ChromabaseMetalKernels.colorKernel(named: "filmGrain"),
-           let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: image.extent) {
-            let amount = Float(params.grain * 0.055)
-            img = kernel.apply(extent: image.extent, arguments: [img, noise, amount])?
-                .cropped(to: image.extent) ?? img
+        if params.grain > 1e-3 {
+            img = grain(img, strength: params.grain, extent: extent)
         }
-
-        // Halation: 필름 안티할레이션 층 특성 — 명부에서 새어나오는 **붉은/주황 글로우**.
-        // 기존엔 desat 블러를 명부에 screen 합성해 명부를 그냥 하얗게 만들었다(사용자 지적).
-        // 여기선 명부만 추출→블러→웜 틴트(R↑B↓)→약하게 screen 가산해, 밝은 디테일 주변에
-        // 따뜻한 발산을 더한다(순검정 프레임은 명부가 없어 들뜨지 않음).
         if params.halation > 1e-3 {
-            let h = CGFloat(params.halation)
-            // 명부 추출: luma를 강한 대비/오프셋으로 thresholding → 명부=1, 그 외=0 마스크.
-            let luma = img.applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0),
-                "inputGVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0),
-                "inputBVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0),
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
-            ])
-            let highlightMask = luma.applyingFilter("CIColorControls", parameters: [
-                "inputSaturation": 0.0,
-                "inputContrast": 4.0,
-                "inputBrightness": -0.42,
-            ]).applyingFilter("CIColorClamp", parameters: [
-                "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 1),
-                "inputMaxComponents": CIVector(x: 1, y: 1, z: 1, w: 1),
-            ]).cropped(to: img.extent)
-            // 명부만 남긴 이미지(나머지는 검정)를 블러해 발산을 만든다.
-            let highlightsOnly = CIFilter(name: "CIBlendWithMask", parameters: [
-                kCIInputImageKey: img,
-                kCIInputBackgroundImageKey: CIImage(color: .black).cropped(to: img.extent),
-                "inputMaskImage": highlightMask,
-            ])?.outputImage?.cropped(to: img.extent) ?? img
-            let glow = highlightsOnly.applyingFilter("CIGaussianBlur", parameters: [
-                "inputRadius": NSNumber(value: 5.0 + h * 12.0),
-            ]).cropped(to: img.extent)
-            // 웜 틴트 + 강도 스케일(붉은 발산). 강도를 낮춰 명부 백화 대신 은은한 글로우로.
-            let warmGlow = glow.applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: 0.85 * h, y: 0, z: 0, w: 0),
-                "inputGVector": CIVector(x: 0, y: 0.40 * h, z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: 0.18 * h, w: 0),
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
-            ]).cropped(to: img.extent)
-            img = CIFilter(name: "CIScreenBlendMode", parameters: [
-                kCIInputImageKey: warmGlow,
-                kCIInputBackgroundImageKey: img,
-            ])?.outputImage?.cropped(to: img.extent) ?? img
+            img = halation(img, strength: params.halation, extent: extent)
         }
-
-        if abs(params.vignette) > 1e-3,
-           let mask = radialEdgeMask(for: image.extent) {
-            if params.vignette > 0 {
-                let edgeScale = 1.0 - params.vignette * 0.42
-                let darkened = img.applyingFilter("CIColorMatrix", parameters: [
-                    "inputRVector": CIVector(x: edgeScale, y: 0, z: 0, w: 0),
-                    "inputGVector": CIVector(x: 0, y: edgeScale, z: 0, w: 0),
-                    "inputBVector": CIVector(x: 0, y: 0, z: edgeScale, w: 0),
-                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
-                ]).cropped(to: image.extent)
-                img = darkened.applyingFilter("CIBlendWithMask", parameters: [
-                    "inputBackgroundImage": img,
-                    "inputMaskImage": mask,
-                ]).cropped(to: image.extent)
-            } else {
-                let edgeLift = -params.vignette * 0.16
-                let lifted = img.applyingFilter("CIColorMatrix", parameters: [
-                    "inputRVector": CIVector(x: 1, y: 0, z: 0, w: 0),
-                    "inputGVector": CIVector(x: 0, y: 1, z: 0, w: 0),
-                    "inputBVector": CIVector(x: 0, y: 0, z: 1, w: 0),
-                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
-                    "inputBiasVector": CIVector(x: edgeLift, y: edgeLift, z: edgeLift, w: 0),
-                ]).applyingFilter("CIColorClamp", parameters: [
-                    "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 1),
-                    "inputMaxComponents": CIVector(x: 1, y: 1, z: 1, w: 1),
-                ]).cropped(to: image.extent)
-                img = lifted.applyingFilter("CIBlendWithMask", parameters: [
-                    "inputBackgroundImage": img,
-                    "inputMaskImage": mask,
-                ]).cropped(to: image.extent)
-            }
+        if abs(params.vignette) > 1e-3 {
+            img = vignette(img, amount: params.vignette, extent: extent, region: region)
         }
-
-        return img.cropped(to: image.extent)
+        return img.cropped(to: extent)
     }
 
-    private static func radialEdgeMask(for extent: CGRect) -> CIImage? {
-        let minDimension = min(extent.width, extent.height)
-        return CIFilter(name: "CIRadialGradient", parameters: [
-            "inputCenter": CIVector(x: extent.midX, y: extent.midY),
-            "inputRadius0": NSNumber(value: minDimension * 0.34),
-            "inputRadius1": NSNumber(value: minDimension * 0.72),
-            "inputColor0": CIColor(red: 0, green: 0, blue: 0, alpha: 1),
-            "inputColor1": CIColor(red: 1, green: 1, blue: 1, alpha: 1),
-        ])?.outputImage?.cropped(to: extent)
+    private static func grain(_ image: CIImage, strength: Double, extent: CGRect) -> CIImage {
+        ChromabaseMetalKernels.colorKernel(named: "filmGrain")?.apply(extent: extent, arguments: [
+            image,
+            CIVector(x: extent.minX, y: extent.maxY),
+            DigitalFilmGrain.cellPixels(size: 1, extent: extent),
+            strength * 0.055,
+        ]) ?? image
+    }
+
+    /// 필름 안티할레이션 층을 지난 빛이 명부 둘레에 남기는 붉은 번짐. 명부가 없는 프레임은 들뜨지 않는다.
+    private static func halation(_ image: CIImage, strength: Double, extent: CGRect) -> CIImage {
+        guard let source = ChromabaseMetalKernels.colorKernel(named: "halationSource"),
+              let screen = ChromabaseMetalKernels.colorKernel(named: "halationScreen"),
+              let highlights = source.apply(extent: extent, arguments: [image]) else { return image }
+        let sigma = (5 + strength * 12) * max(extent.width, extent.height) / DetailEnhancement.referenceLongSide
+        // 가장자리 밖을 검정으로 두면 테두리의 번짐이 절반으로 준다.
+        let glow = highlights.clampedToExtent()
+            .applyingFilter("CIGaussianBlur", parameters: ["inputRadius": sigma])
+            .cropped(to: extent)
+        return screen.apply(extent: extent, arguments: [image, glow, strength]) ?? image
+    }
+
+    private static func vignette(
+        _ image: CIImage,
+        amount: Double,
+        extent: CGRect,
+        region: AnalysisRegion?
+    ) -> CIImage {
+        let unit = region?.unitRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        let width = unit.width * extent.width, height = unit.height * extent.height
+        return ChromabaseMetalKernels.colorKernel(named: "vignetteExposure")?.apply(extent: extent, arguments: [
+            image,
+            CIVector(x: extent.minX + unit.midX * extent.width,
+                     y: extent.minY + unit.midY * extent.height,
+                     z: min(width, height),
+                     w: amount),
+        ]) ?? image
     }
 }

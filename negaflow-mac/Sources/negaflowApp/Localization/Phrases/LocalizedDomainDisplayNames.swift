@@ -14,6 +14,16 @@ extension DevelopTarget {
     }
 }
 
+extension BWToningMode {
+    func displayName(language: AppLanguage) -> String {
+        switch self {
+        case .none: return AppLocalization.text(AppLocalizedPhrase.transformModeOff, language: language)
+        case .selenium: return AppLocalization.text(AppLocalizedPhrase.bwToningSelenium, language: language)
+        case .sepia: return AppLocalization.text(AppLocalizedPhrase.bwToningSepia, language: language)
+        }
+    }
+}
+
 extension ScannerProfile {
     /// 좁은 사이드바에서도 필름을 구분할 수 있게 제조사 접두어를 뗀 이름.
     /// "kodak ektachrome 100d" -> "Ektachrome 100D". 제조사를 빼면 코드만 남는 두 토막

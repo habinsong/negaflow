@@ -139,7 +139,11 @@ public sealed partial class DevelopWorkspaceView : UserControl
             LocalAdjustmentCard.StopDrawing();
             SyncLocalAdjustmentPrompt();
         };
-        PreviewCanvas.HandlePointerCancelled = GrainMendPanel.HandlePointerCancelled;
+        PreviewCanvas.HandlePointerCancelled = args =>
+        {
+            LocalAdjustmentCard.CanvasInput.Cancel();
+            GrainMendPanel.HandlePointerCancelled(args);
+        };
         PreviewCanvas.TryHandleKeyDown = GrainMendPanel.TryHandleKeyDown;
         PreviewCanvas.HostSizeChanged += (_, _) => GrainMendPanel.RenderGuidedSelection();
         // 모니터·화면 프로파일이 바뀌면 새 표로 다시 그립니다. 임대 버퍼를 다시 쓰지 않고 새로

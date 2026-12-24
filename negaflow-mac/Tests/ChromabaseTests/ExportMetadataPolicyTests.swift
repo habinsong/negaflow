@@ -67,8 +67,44 @@ final class ExportMetadataPolicyTests: XCTestCase {
                 policy == .all || policy == .removeLocation || policy == .copyrightOnly
             )
             XCTAssertEqual(packet.contains("tiff:Make=\"Source Camera\""), policy == .all || policy == .removeLocation)
-            XCTAssertEqual(packet.contains("exif:GPSLatitude=\"37.5\""), policy == .all)
+            XCTAssertEqual(packet.contains("exif:GPSLatitude=\"37,30.000000N\""), policy == .all)
         }
+    }
+
+    /// 남위·서경·해수면 아래가 XMP 를 거쳐도 그대로여야 한다. 십진수만 적으면 북위·동경으로 읽힌다.
+    func testXMPKeepsHemispheresAndDepthWhenReadBack() throws {
+        func written(_ gps: [CFString: ExportSourceMetadata.Value]) throws -> [CFString: Any] {
+            var sidecar = Sidecar(filmType: .colorNegative, parameters: DevelopParameters())
+            sidecar.exportSourceMetadata = ExportSourceMetadata(
+                gps: Dictionary(uniqueKeysWithValues: gps.map { ($0.key as String, $0.value) }))
+            let xmp = try XCTUnwrap(CGImageMetadataCreateFromXMPData(Data(sidecar.xmpPacket().utf8) as CFData))
+            let pixel = try XCTUnwrap(ChromabaseEngine.sharedLinearRenderContext.createCGImage(
+                CIImage(color: .blue), from: CGRect(x: 0, y: 0, width: 4, height: 4)))
+            let data = NSMutableData()
+            let output = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+            CGImageDestinationAddImageAndMetadata(output, pixel, xmp, nil)
+            XCTAssertTrue(CGImageDestinationFinalize(output))
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(data, nil))
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+            return properties?[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
+        }
+        for (latitude, north, longitude, east) in [
+            (33.8688, "S", 70.6693, "W"), (37.5, "N", 127.0, "E"), (59.9999999999, "N", 179.9999999999, "W"),
+        ] {
+            let gps = try written([
+                kCGImagePropertyGPSLatitude: .number(latitude), kCGImagePropertyGPSLatitudeRef: .string(north),
+                kCGImagePropertyGPSLongitude: .number(longitude), kCGImagePropertyGPSLongitudeRef: .string(east),
+                kCGImagePropertyGPSAltitude: .number(12.5), kCGImagePropertyGPSAltitudeRef: .integer(1),
+            ])
+            XCTAssertEqual(try XCTUnwrap(gps[kCGImagePropertyGPSLatitude] as? Double), latitude, accuracy: 1e-6)
+            XCTAssertEqual(gps[kCGImagePropertyGPSLatitudeRef] as? String, north)
+            XCTAssertEqual(try XCTUnwrap(gps[kCGImagePropertyGPSLongitude] as? Double), longitude, accuracy: 1e-6)
+            XCTAssertEqual(gps[kCGImagePropertyGPSLongitudeRef] as? String, east)
+            XCTAssertEqual(try XCTUnwrap(gps[kCGImagePropertyGPSAltitude] as? Double), 12.5, accuracy: 1e-3)
+            XCTAssertEqual(gps[kCGImagePropertyGPSAltitudeRef] as? Int, 1)
+        }
+        // 방위를 모르면 틀린 쪽으로 읽히느니 적지 않는다.
+        XCTAssertNil(try written([kCGImagePropertyGPSLatitude: .number(33.8)])[kCGImagePropertyGPSLatitude])
     }
 
     func testJPEGLocationRemovalAffectsActualEncodedMetadata() throws {

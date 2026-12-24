@@ -51,6 +51,7 @@ extension DefectSidecarFile {
             ))
         case DefectSidecarV2.readableVersions:
             do {
+                decoder.userInfo[DefectPreviewPoints.userInfoKey] = DefectPreviewPoints(propertyList: data)
                 let sidecar = try decoder.decode(DefectSidecarV2.self, from: data)
                 return .loaded(.currentV2(
                     rawData: data,

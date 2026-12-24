@@ -9,8 +9,12 @@
 //      RGBA 로 770MB 이고 풀이 최대 여섯 장 + 보존 여섯 장이라 9.2GB 를 잡을 수 있었습니다.
 //   ③ 첫 판에서 GPU 예산에 512MB 라는 **바이트 상수**를 하한으로 박았습니다. 기계마다 VRAM
 //      도 RAM 도 다르므로 그런 상수는 어느 기계에서는 그대로 거짓말이 됩니다.
+//   ④ 캐시가 상한까지 차 있을 때 다음 사진을 풀면 작업 버퍼만큼 상한을 넘었습니다. 큰 버퍼를
+//      잡기 직전에 오래된 사진부터 내려놓는지 봅니다.
 
+#include "negaflow/core/large_allocation.h"
 #include "negaflow/core/machine_memory.h"
+#include "negaflow/core/pixel_buffer.h"
 #include "negaflow/gpu/gpu_cache_budget.h"
 #include "negaflow/gpu/gpu_device.h"
 #include "negaflow/imageio/wic_tiff_decoder.h"
@@ -18,10 +22,15 @@
 #include "negaflow/output/working_to_srgb16.h"
 #include "negaflow/pipeline/frame_cache_limits.h"
 #include "negaflow/pipeline/gpu_accelerator.h"
+#include "export/support/decoded_source_store.h"
 #include "export/support/frame_cache_budget.h"
+#include "export/support/preview_raw_store.h"
 
 #include <cstdint>
 #include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -35,6 +44,112 @@ void expect(const bool condition, const char* const message) {
 }
 
 constexpr std::uint64_t megabyte = 1024ULL * 1024ULL;
+
+std::uint64_t g_asked_bytes = 0ULL;
+
+void remember_asked(const std::uint64_t bytes) noexcept { g_asked_bytes = bytes; }
+
+[[nodiscard]] std::shared_ptr<const negaflow::imaging::WorkingImage> image_of(
+    const std::uint32_t edge) {
+    auto image = std::make_shared<negaflow::imaging::WorkingImage>();
+    image->width = edge;
+    image->height = edge;
+    image->stride_pixels = edge;
+    image->pixels.resize(static_cast<std::size_t>(edge) * edge);
+    return image;
+}
+
+// 화상 버퍼는 큰 것만 잡기 전에 자리를 묻습니다.
+void test_large_pixels_ask_for_room() {
+    namespace detail = negaflow::pipeline::develop_export_detail;
+    negaflow::core::set_make_room(&remember_asked);
+    negaflow::core::PixelBuffer small{};
+    small.resize(1024U);
+    expect(g_asked_bytes == 0ULL, "작은 버퍼는 묻지 않습니다");
+    negaflow::core::PixelBuffer large{};
+    large.resize(2'000'000U);
+    expect(g_asked_bytes >= 32'000'000ULL, "큰 버퍼는 자기 크기를 묻습니다");
+
+    // 타일 버퍼처럼 하나하나는 작아도 합이 커지면 묻습니다. 노이즈 제거가 스레드마다 5 MB 를 여러 장
+    // 잡아 한 번도 묻지 않고 660 MB 를 늘렸습니다(2026-12-23).
+    g_asked_bytes = 0ULL;
+    std::vector<std::vector<float>> tiles{};
+    for (std::uint64_t held = 0ULL; held < 2ULL * negaflow::core::counted_allocation_interval;
+         held += 5ULL * megabyte) {
+        tiles.emplace_back(static_cast<std::size_t>(5ULL * megabyte / sizeof(float)));
+    }
+    expect(g_asked_bytes > 0ULL, "작은 버퍼도 합이 쌓이면 묻습니다");
+
+    // 예약은 끝날 때까지 다른 할당이 보는 합에 들어 있습니다.
+    {
+        const negaflow::core::MemoryReservation held{100ULL * megabyte};
+        expect(g_asked_bytes == 100ULL * megabyte, "예약은 자기 크기를 묻습니다");
+        expect(negaflow::core::reserved_bytes() == 100ULL * megabyte, "예약한 만큼 셉니다");
+    }
+    expect(negaflow::core::reserved_bytes() == 0ULL, "예약은 끝나면 풀립니다");
+    negaflow::core::set_make_room(&detail::make_room_in_frame_caches);
+}
+
+// 오래된 것부터, 화면에 있는 마지막 한 장과 지금 쓰이는 화상은 남기고 내려놓습니다.
+void test_stores_release_the_oldest_idle_frames() {
+    namespace detail = negaflow::pipeline::develop_export_detail;
+    const auto take = [](const std::wstring& name) {
+        return detail::decoded_source_try_take(name, {}, 0U, 0U, {});
+    };
+    const auto put = [](const std::wstring& name) {
+        detail::decoded_source_put(name, {}, 0U, 0U, image_of(256U), {});
+    };
+    detail::decoded_source_store_reset();
+    constexpr std::uint64_t one = 256ULL * 256ULL * 16ULL;
+    for (const wchar_t* name : {L"a", L"b", L"c", L"d"}) { put(name); }
+    expect(detail::decoded_source_store_release(1ULL) == one, "한 장이면 되는 만큼만 내려놓습니다");
+    expect(take(L"a") == nullptr, "가장 오래된 것이 나갑니다");
+    {
+        // 쓰이는 b 는 다시 등록돼 맨 뒤로 가고, 참조를 든 동안 남습니다.
+        const auto held = take(L"b");
+        put(L"d");
+        expect(held != nullptr && detail::decoded_source_store_release(100ULL * one) == one,
+            "쓰이지 않는 c 만 돌아옵니다");
+        expect(take(L"b") != nullptr && take(L"d") != nullptr, "쓰이는 것과 마지막 것은 남습니다");
+    }
+    detail::decoded_source_store_reset();
+
+    detail::preview_raw_store_reset();
+    for (const wchar_t* name : {L"a", L"b", L"c"}) {
+        detail::PreviewRawKey key{};
+        key.path = name;
+        detail::preview_raw_put_settled(key, image_of(256U), {});
+    }
+    expect(detail::preview_raw_store_release(100ULL * one) == 2ULL * one, "마지막 프록시는 남깁니다");
+    expect(detail::preview_raw_store_resident_bytes() == one, "나머지는 내려놓습니다");
+    detail::preview_raw_store_reset();
+}
+
+// 수동 한도는 캐시의 크기이므로 작업 버퍼 때문에 비우지 않습니다. 자동에서는 상한을 넘길 요청에
+// 비웁니다.
+void test_room_is_made_only_under_the_automatic_ceiling() {
+    namespace detail = negaflow::pipeline::develop_export_detail;
+    const std::uint64_t ceiling = detail::automatic_process_ceiling_bytes();
+    if (ceiling == 0ULL) {
+        return;
+    }
+    const auto fill = [] {
+        detail::decoded_source_store_reset();
+        detail::decoded_source_put(L"a", {}, 0U, 0U, image_of(256U), {});
+        detail::decoded_source_put(L"b", {}, 0U, 0U, image_of(256U), {});
+    };
+    fill();
+    const std::uint64_t full = detail::decoded_source_store_resident_bytes();
+    detail::make_room_in_frame_caches(16ULL * megabyte);
+    expect(detail::decoded_source_store_resident_bytes() == full, "상한 안이면 그대로 둡니다");
+    negaflow::pipeline::set_frame_cache_residency_limits({2U, 3U});
+    detail::make_room_in_frame_caches(ceiling);
+    expect(detail::decoded_source_store_resident_bytes() == full, "수동 한도에서는 비우지 않습니다");
+    negaflow::pipeline::set_frame_cache_residency_limits({0U, 0U});
+    detail::make_room_in_frame_caches(ceiling);
+    expect(detail::decoded_source_store_resident_bytes() == full / 2ULL, "넘길 요청이면 지난 사진을 내려놓습니다");
+    detail::decoded_source_store_reset();
+}
 
 }  // namespace
 
@@ -167,6 +282,10 @@ int main() {
             128ULL * 1000000ULL * 6ULL < negaflow::core::TiffProbeLimits{}.max_lzw_compressed_bytes,
             "잘 줄지 않는 128MP 압축 스캔도 상한 안입니다");
     }
+
+    test_large_pixels_ask_for_room();
+    test_stores_release_the_oldest_idle_frames();
+    test_room_is_made_only_under_the_automatic_ceiling();
 
     if (failures == 0) {
         std::cout << "memory_budget_tests ok\n";

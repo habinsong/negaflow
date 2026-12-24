@@ -1,6 +1,7 @@
 #include "negaflow/imaging/color_mixer.h"
 
-#include "negaflow/color/srgb_transfer.h"
+#include "perceptual_color.h"
+
 #include "negaflow/core/pointwise.h"
 
 #include <algorithm>
@@ -11,13 +12,20 @@
 namespace negaflow::imaging {
 namespace {
 
+using namespace perceptual_color;
+
 constexpr float identity_epsilon = 1.0e-4F;
-constexpr float chroma_epsilon = 1.0e-5F;
 constexpr float band_width = 0.14F;
 constexpr float hue_shift_scale = 0.0833F;
 constexpr float luminance_shift_scale = 0.16F;
 constexpr float gate_low = 0.04F;
 constexpr float gate_high = 0.18F;
+// 사용자 슬라이더의 밴드 중심입니다. 끝의 1 은 다시 빨강입니다.
+constexpr std::array<float, color_mixer_band_count + 1U> slider_centers{
+    0.0F, 1.0F / 12.0F, 1.0F / 6.0F, 1.0F / 3.0F, 0.5F,
+    2.0F / 3.0F, 0.75F, 5.0F / 6.0F, 1.0F,
+};
+// 아래는 필름 룩 프리셋의 값입니다.
 constexpr std::array<float, color_mixer_band_count> band_centers{
     0.0F,
     0.083333F,
@@ -28,92 +36,6 @@ constexpr std::array<float, color_mixer_band_count> band_centers{
     0.75F,
     0.833333F,
 };
-
-struct Rgb final {
-    float red;
-    float green;
-    float blue;
-};
-
-struct Hsl final {
-    float hue;
-    float saturation;
-    float lightness;
-};
-
-[[nodiscard]] float smoothstep(
-    const float lower,
-    const float upper,
-    const float value) noexcept {
-    const float t = std::clamp((value - lower) / (upper - lower), 0.0F, 1.0F);
-    return t * t * (3.0F - (2.0F * t));
-}
-
-[[nodiscard]] Hsl rgb_to_hsl(const Rgb color) noexcept {
-    const float maximum = std::max(color.red, std::max(color.green, color.blue));
-    const float minimum = std::min(color.red, std::min(color.green, color.blue));
-    const float lightness = (maximum + minimum) * 0.5F;
-    const float difference = maximum - minimum;
-
-    Hsl result{0.0F, 0.0F, lightness};
-    if (difference <= chroma_epsilon) {
-        return result;
-    }
-
-    result.saturation = lightness > 0.5F
-        ? difference / (2.0F - maximum - minimum)
-        : difference / (maximum + minimum);
-    if (maximum == color.red) {
-        result.hue = (color.green - color.blue) / difference;
-        if (color.green < color.blue) {
-            result.hue += 6.0F;
-        }
-    } else if (maximum == color.green) {
-        result.hue = ((color.blue - color.red) / difference) + 2.0F;
-    } else {
-        result.hue = ((color.red - color.green) / difference) + 4.0F;
-    }
-    result.hue /= 6.0F;
-    return result;
-}
-
-[[nodiscard]] float hue_to_rgb(
-    const float lower,
-    const float upper,
-    float hue) noexcept {
-    if (hue < 0.0F) {
-        hue += 1.0F;
-    }
-    if (hue > 1.0F) {
-        hue -= 1.0F;
-    }
-    if (hue < (1.0F / 6.0F)) {
-        return lower + ((upper - lower) * 6.0F * hue);
-    }
-    if (hue < 0.5F) {
-        return upper;
-    }
-    if (hue < (2.0F / 3.0F)) {
-        return lower + ((upper - lower) * ((2.0F / 3.0F) - hue) * 6.0F);
-    }
-    return lower;
-}
-
-[[nodiscard]] Rgb hsl_to_rgb(const Hsl color) noexcept {
-    if (color.saturation < chroma_epsilon) {
-        return {color.lightness, color.lightness, color.lightness};
-    }
-    const float upper = color.lightness < 0.5F
-        ? color.lightness * (1.0F + color.saturation)
-        : color.lightness + color.saturation -
-              (color.lightness * color.saturation);
-    const float lower = (2.0F * color.lightness) - upper;
-    return {
-        hue_to_rgb(lower, upper, color.hue + (1.0F / 3.0F)),
-        hue_to_rgb(lower, upper, color.hue),
-        hue_to_rgb(lower, upper, color.hue - (1.0F / 3.0F)),
-    };
-}
 
 [[nodiscard]] negaflow::core::KernelStatus validate_parameters(
     const ColorMixerParameters& parameters) noexcept {
@@ -134,24 +56,11 @@ struct Hsl final {
     return negaflow::core::KernelStatus::ok;
 }
 
-[[nodiscard]] Rgb apply_color_mixer_pixel(
+// 필름 룩 프리셋의 믹서입니다(macOS `colorMixerHSL`). 프리셋 값은 이 식에 맞춰 설계돼 있습니다.
+[[nodiscard]] Rgb apply_preset_pixel(
     const Rgb source,
     const ColorMixerParameters& parameters) noexcept {
-    // 사용자 슬라이더는 HSL 을 sRGB 인코딩 값에서 계산합니다(macOS `colorMixerHSL`). 선형 값의
-    // 색상환은 비틀려 있어 sRGB 주황(30°)이 13° 에 놓입니다. 프리셋은 설계된 선형 동작입니다.
-    const bool perceptual = parameters.perceptual;
-    const Rgb bounded_source{
-        std::clamp(source.red, 0.0F, 1.0F),
-        std::clamp(source.green, 0.0F, 1.0F),
-        std::clamp(source.blue, 0.0F, 1.0F),
-    };
-    Hsl hsl = rgb_to_hsl(perceptual
-        ? Rgb{
-              negaflow::color::linear_to_srgb_encoded(bounded_source.red),
-              negaflow::color::linear_to_srgb_encoded(bounded_source.green),
-              negaflow::color::linear_to_srgb_encoded(bounded_source.blue),
-          }
-        : bounded_source);
+    Hsl hsl = rgb_to_hsl(unit(source));
 
     float weight_sum = 0.0F;
     float hue_shift = 0.0F;
@@ -173,9 +82,7 @@ struct Hsl final {
     }
 
     const float gate = smoothstep(gate_low, gate_high, hsl.saturation);
-    const float shifted_hue =
-        hsl.hue + (hue_shift * hue_shift_scale * gate) + 1.0F;
-    hsl.hue = shifted_hue - std::floor(shifted_hue);
+    hsl.hue = wrap_hue(hsl.hue + (hue_shift * hue_shift_scale * gate));
     hsl.saturation = std::clamp(
         hsl.saturation * (1.0F + (saturation_factor * gate)),
         0.0F,
@@ -184,23 +91,56 @@ struct Hsl final {
         hsl.lightness + (luminance_factor * luminance_shift_scale * gate),
         0.0F,
         1.0F);
+    return unit(hsl_to_rgb(hsl));
+}
 
-    const Rgb result = hsl_to_rgb(hsl);
-    const Rgb bounded{
-        std::clamp(result.red, 0.0F, 1.0F),
-        std::clamp(result.green, 0.0F, 1.0F),
-        std::clamp(result.blue, 0.0F, 1.0F),
-    };
-    if (!perceptual) {
-        return bounded;
+// 사용자 슬라이더입니다(macOS `colorMixerPerceptual`). 색을 고르는 기준은 sRGB 인코딩 값의 HSL
+// 색조입니다 — 선형 값의 색상환은 sRGB 주황(30°)을 13° 에 둡니다.
+//   밴드 : 이웃한 두 색 중심 사이의 선형 보간. 중심 색에는 그 슬라이더가 100% 걸립니다.
+//   색조 : ±30°. 밝기와 채도는 그대로입니다.
+//   채도 : 휘도를 지키는 chroma 배율. −1 이면 같은 휘도의 회색입니다.
+//   광도 : 인코딩 HSL 밝기를 남은 거리의 32% 까지 옮깁니다. 거리에 비례하므로 어두운 색이 검정으로
+//          뭉개지지 않습니다.
+[[nodiscard]] Rgb apply_slider_pixel(
+    const Rgb source,
+    const ColorMixerParameters& parameters) noexcept {
+    const Rgb bounded = unit(source);
+    const Rgb encoded = encode(bounded);
+    const float gate = hue_confidence(encoded);
+    if (gate <= 0.0F) {
+        return source;
     }
-    // [0,1] 밖으로 나간 몫(광색역 음수, 1.0 넘는 하이라이트)은 보정 뒤 다시 더합니다. 범위 안
-    // 화소는 앞 판과 같습니다(macOS `colorMixerHSL`).
-    return {
-        negaflow::color::srgb_encoded_to_linear(bounded.red) + (source.red - bounded_source.red),
-        negaflow::color::srgb_encoded_to_linear(bounded.green) + (source.green - bounded_source.green),
-        negaflow::color::srgb_encoded_to_linear(bounded.blue) + (source.blue - bounded_source.blue),
-    };
+    const Hsl hsl = rgb_to_hsl(encoded);
+    std::size_t low = 0U;
+    while (low + 1U < color_mixer_band_count && hsl.hue >= slider_centers[low + 1U]) {
+        ++low;
+    }
+    const std::size_t high = (low + 1U) % color_mixer_band_count;
+    const float along = std::clamp(
+        (hsl.hue - slider_centers[low]) / (slider_centers[low + 1U] - slider_centers[low]),
+        0.0F,
+        1.0F);
+    const float turn = mix(parameters.hue[low], parameters.hue[high], along) * gate / 12.0F;
+    const float depth = mix(parameters.saturation[low], parameters.saturation[high], along) * gate;
+    const float light =
+        mix(parameters.luminance[low], parameters.luminance[high], along) * gate * 0.32F;
+
+    Rgb result = bounded;
+    if (std::abs(turn) > control_epsilon) {
+        result = rotate_hue_keeping_lightness(
+            result,
+            decode(hsl_to_rgb({wrap_hue(hsl.hue + turn), hsl.saturation, hsl.lightness})));
+    }
+    if (std::abs(depth) > control_epsilon) {
+        result = scale_chroma(result, 1.0F + depth);
+    }
+    if (std::abs(light) > control_epsilon) {
+        Hsl moved = rgb_to_hsl(encode(unit(result)));
+        moved.lightness +=
+            light * (light < 0.0F ? moved.lightness : 1.0F - moved.lightness);
+        result = decode(unit(hsl_to_rgb(moved)));
+    }
+    return restore_outside(result, source, bounded);
 }
 
 }  // namespace
@@ -254,9 +194,9 @@ negaflow::core::KernelStatus apply_color_mixer(
         input,
         output,
         [&parameters](const negaflow::core::Rgba32F source) noexcept {
-            const Rgb result = apply_color_mixer_pixel(
-                {source.red, source.green, source.blue},
-                parameters);
+            const Rgb color{source.red, source.green, source.blue};
+            const Rgb result = parameters.perceptual ? apply_slider_pixel(color, parameters)
+                                                     : apply_preset_pixel(color, parameters);
             return negaflow::core::Rgba32F{
                 result.red,
                 result.green,

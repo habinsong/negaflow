@@ -78,7 +78,7 @@ extension ImageLoader {
             try InputGammaDecoder.validate(cg)
             if let profile { _ = try InputGammaProfile.linearized(profile) }
         } catch { failure = (error as? InputGammaDecodeError) ?? .decodeFailed }
-        if profile == nil, failure == nil, let estimate = InputGammaEstimator.estimate(cg) {
+        if profile == nil, failure == nil, let estimate = InputGammaEstimator.estimate(url, source: source, image: cg) {
             curve = .estimatedPower(estimate.gamma, evidence: estimate.evidence, edgeCount: estimate.edgeCount)
         }
         return .init(curve: curve, manualError: failure)

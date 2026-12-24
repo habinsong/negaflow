@@ -64,10 +64,6 @@ extension ContentView {
                     errorLog: model.errorLog
                 )
             },
-            collapsible: {
-                statusProgressSlot
-                    .frame(width: 244, alignment: .leading)
-            },
             trailing: {
                 HStack(spacing: 10) {
                     compactFilmstripItemSizeHUD

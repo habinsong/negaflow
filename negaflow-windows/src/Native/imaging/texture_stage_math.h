@@ -111,16 +111,4 @@ enum class GaussianEdgeMode {
     return t * t * (3.0F - 2.0F * t);
 }
 
-[[nodiscard]] inline std::uint32_t coordinate_hash(
-    const std::uint32_t x,
-    const std::uint32_t y) noexcept {
-    std::uint32_t value = x * 0x9e3779b9U ^ y * 0x85ebca6bU ^ 0xc2b2ae35U;
-    value ^= value >> 16U;
-    value *= 0x7feb352dU;
-    value ^= value >> 15U;
-    value *= 0x846ca68bU;
-    value ^= value >> 16U;
-    return value;
-}
-
 }  // namespace negaflow::imaging::texture_stage_detail

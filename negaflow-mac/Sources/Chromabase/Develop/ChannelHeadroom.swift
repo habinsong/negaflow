@@ -8,7 +8,7 @@ import Foundation
 /// 어둡히면 채널비를 지킨다(`withLuma`). 그래서 화소의 선형 휘도 Y 와 최대 채널 M 두 값으로 최종 최대 채널이
 /// 정해진다:
 ///   노출 뒤  Yₑ = E(Y), Mₑ = M·Yₑ/Y
-///   톤 뒤    Y' = T(Yₑ)(BasicToneModel), M' = Y' < Yₑ ? min(Mₑ, 1)·Y'/Yₑ : min(min(Mₑ, 1) + Y' − Yₑ, 1)
+///   톤 뒤    Y' = T(Yₑ)(BasicToneModel), M' = Y' < Yₑ ? min(Mₑ·Y'/Yₑ, 1) : min(min(Mₑ, 1) + Y' − Yₑ, 1)
 /// 기본 톤 뒤의 단계(사용자 커브·스캐너 타깃·후처리)는 모형 밖이라 폐루프(`AutoAdjust.closedLoopTone`)가 확인
 /// 렌더를 중립 현상본과 화소마다 맞대어 다룬다. 어느 쪽이든 톤 뒤 휘도가 확산 화이트(`diffuseWhite`) 이하인
 /// 화소만 센다.
@@ -85,7 +85,7 @@ enum ChannelHeadroom {
         let toned = AutoAdjust.srgbDecode(BasicToneModel.apply(
             AutoAdjust.srgbEncode(y), contrast: d.contrast, density: d.density, highlight: d.highlight,
             shadow: d.shadow, whites: d.whites, blacks: d.blacks))
-        return (finalPeak(min(peak, 1), from: y, to: toned), toned)
+        return (finalPeak(peak, from: y, to: toned), toned)
     }
 
     private static func exposure(_ d: AutoAdjust.ToneDelta, _ filmType: FilmType) -> (gain: Double, blend: Double) {
@@ -115,7 +115,7 @@ enum ChannelHeadroom {
         for s in samples where s.y < clipLevel {
             let y = min(s.x * gain, 1)
             let toned = AutoAdjust.srgbDecode(min(max(BasicToneModel.whites(AutoAdjust.srgbEncode(y), whites), 0), 1))
-            if toned < diffuseWhite, pushedPast(s.y, finalPeak(min(s.y * gain, 1), from: y, to: toned)) { count += 1 }
+            if toned < diffuseWhite, pushedPast(s.y, finalPeak(s.y * gain, from: y, to: toned)) { count += 1 }
         }
         return Double(count) / Double(total)
     }
@@ -215,8 +215,9 @@ enum ChannelHeadroom {
         return Double(count) / Double(neutral.count)
     }
 
-    /// `withLuma` 의 최대 채널: 어둡히면 채널비, 밝히면 같은 값을 더하고 1 에서 멈춘다.
+    /// 톤 뒤 화면의 최대 채널: 어둡히면 채널비, 밝히면 같은 값을 더하고 1 에서 멈춘다. 1 을 넘어 들어온 몫은 톤이
+    /// 되돌려 놓으므로(`applyToneLuma`) 어둡힐 때는 자르지 않은 값에 비를 건다.
     private static func finalPeak(_ peak: Double, from y: Double, to toned: Double) -> Double {
-        toned < y && y > 1e-6 ? peak * toned / y : min(peak + toned - y, 1)
+        toned < y && y > 1e-6 ? min(peak * toned / y, 1) : min(min(peak, 1) + toned - y, 1)
     }
 }

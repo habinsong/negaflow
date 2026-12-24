@@ -84,6 +84,8 @@ Windows のインストーラーはユーザーフォルダーに入り、管理
 
 スキャナーをつなぐにはプラグインが別に必要です。SANE スキャナーには [`negaflow-scanner-sane`](https://github.com/habinsong/negaflow-scanner-sane) があり、macOS と Windows のどちらでも動きます。
 
+GPT、Claude、Gemini と話しながら negaflow を使うには、[`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp) プラグインを入れます。
+
 ## 機能
 
 > アナログフィルムを完成した写真にするための機能です。

@@ -245,6 +245,26 @@ final class DeferredDefectRecipeLoadTests: XCTestCase {
         XCTAssertEqual(restored.defectEdits.map(\.id), editIDs)
     }
 
+    /// 제거본 없이 항목만 읽은 사진(화면에 잠깐 떴다 지나간 사진)도 캐시를 맞출 때 항목을 내려놓는다.
+    /// 그러지 않으면 넘긴 사진마다 적외선 마스크가 쌓였다.
+    func testItemsReadWithoutACleanedRawAreReleasedWhenCachesAreTrimmed() async throws {
+        let (_, frame) = try makeSavedLibraryWithDefectFrame()
+        let relaunched = await relaunch()
+        let restored = try XCTUnwrap(relaunched.frames.first { $0.id == frame.id })
+        let loaded = await relaunched.loadDeferredDefectEdits(restored)
+        XCTAssertTrue(loaded)
+
+        relaunched.frameStore.selectedFrameID = restored.id
+        relaunched.trimFrameCachesToByteLimits()
+        XCTAssertEqual(restored.defectEdits.count, 1, "보는 사진의 항목은 둔다")
+
+        relaunched.frameStore.selectedFrameID = nil
+        relaunched.trimFrameCachesToByteLimits()
+        XCTAssertTrue(restored.defectEdits.isEmpty)
+        XCTAssertTrue(restored.defectEditsLoadDeferred)
+        XCTAssertTrue(relaunched.loadedDefectRecipeIDs.isEmpty)
+    }
+
     /// 선택한 사진, 되돌리기 기록이 남은 사진, 디스크와 세대가 다른 사진은 내려놓지 않는다.
     func testCleanedRawEvictionKeepsItemsThatAreInUseOrUncommitted() async throws {
         let (_, frame) = try makeSavedLibraryWithDefectFrame()

@@ -31,6 +31,7 @@
 | [产品结构](architecture/PRODUCT_ARCHITECTURE.md) | 应用、引擎、存储与导出之间的数据流 |
 | [目录存储结构](architecture/CATALOG_STORAGE.md) | SQLite 目录、旧 JSON 目录的导入、实测 |
 | [扫描仪插件结构](architecture/SCANNER_PLUGINS.md) | 外部进程、批准、扫描文件发布 |
+| [智能体插件结构](architecture/AGENT_PLUGIN.md) | AI 插件的批准、控制通道和权限 |
 | [图库保存归档](architecture/LIBRARY_ARCHIVE.md) | 原始文件与编辑记录的合并保存 |
 
 ## 规格

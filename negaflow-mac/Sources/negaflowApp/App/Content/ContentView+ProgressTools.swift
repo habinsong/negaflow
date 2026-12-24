@@ -6,13 +6,6 @@ import CoreImage
 import UniformTypeIdentifiers
 
 extension ContentView {
-    /// 하단 바 진행 슬롯 — 현상 진행 텍스트 전용이다. 스캔 진행률(막대 + %)은 캔버스 위
-    /// ScanProgressOverlay 하나로만 보여준다(하단 바에 중복 표시하지 않는다).
-    @ViewBuilder
-    var statusProgressSlot: some View {
-        DevelopProgressStatusView(controller: model.developController)
-    }
-
     func cropModeBinding(for frame: ScanFrame) -> Binding<Bool> {
         Binding(
             get: { cropFrameID == frame.id },
@@ -136,20 +129,6 @@ extension ContentView {
             default:
                 break
             }
-        }
-    }
-}
-
-private struct DevelopProgressStatusView: View {
-    @ObservedObject var controller: DevelopController
-
-    var body: some View {
-        if controller.processingActive, !controller.processingDetail.isEmpty {
-            Text(controller.processingDetail)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        } else {
-            Color.clear.frame(width: 1, height: 1)
         }
     }
 }

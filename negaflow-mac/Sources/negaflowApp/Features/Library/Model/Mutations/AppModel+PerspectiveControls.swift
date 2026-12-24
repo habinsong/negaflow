@@ -125,17 +125,12 @@ extension AppModel {
         _ developed: CGImage,
         orientation: ImageTransform
     ) -> ([Float], Int, Int)? {
-        var image = ImageTransformStage.apply(to: CIImage(cgImage: developed), transform: orientation, fill: .transparent)
-        let extent = image.extent
-        guard extent.width >= 16, extent.height >= 16 else { return nil }
-        let scale = min(1, CGFloat(PerspectiveLineDetector.analysisLongEdge) / max(extent.width, extent.height))
-        if scale < 1 {
-            image = image.applyingFilter("CILanczosScaleTransform", parameters: [
-                kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1.0,
-            ])
-        }
-        let width = Int((extent.width * scale).rounded(.down))
-        let height = Int((extent.height * scale).rounded(.down))
+        let image = ImageDownscale.lanczos(
+            ImageTransformStage.apply(to: CIImage(cgImage: developed), transform: orientation, fill: .transparent),
+            longEdge: CGFloat(PerspectiveLineDetector.analysisLongEdge)
+        )
+        let width = Int(image.extent.width)
+        let height = Int(image.extent.height)
         guard width >= 16, height >= 16,
               let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         var rgba = [UInt8](repeating: 0, count: width * height * 4)

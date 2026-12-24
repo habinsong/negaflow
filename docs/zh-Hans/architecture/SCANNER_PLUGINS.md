@@ -45,7 +45,7 @@ negaflow 的默认输入是导入图像。只有存在外部插件时，才会�
 | `id` | 唯一的插件 ID |
 | `name` | 界面上显示的名称 |
 | `pluginVersion` | 可选的插件版本字符串 |
-| `kind` | 省略时默认为 `"scanner"`；其他值均被拒绝 |
+| `kind` | 省略时默认为 `"scanner"`；`"agent"` 是[智能体插件](AGENT_PLUGIN.md)；其他值均被拒绝 |
 | `license` | 分发许可证 |
 | `homepage` | 项目地址 |
 | `executable` | 限制在插件目录内的相对路径（不允许 `.`、`..`、前导 `/`、符号链接或重解析点） |

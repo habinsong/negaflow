@@ -7,7 +7,6 @@ final class DevelopController: ObservableObject {
     nonisolated static let defaultMaxConcurrentDevelopments = 3
 
     @Published private(set) var processingActive: Bool = false
-    @Published private(set) var processingDetail: String = ""
 
     let maxConcurrentDevelopments: Int
 
@@ -198,26 +197,7 @@ final class DevelopController: ObservableObject {
 
     func developEnded() {
         inFlight = max(0, inFlight - 1)
-        if inFlight == 0 {
-            processingActive = false
-            processingDetail = ""
-        }
-    }
-
-    func updateProcessingDetail(
-        interactive: Bool,
-        proxyPixels: Int,
-        isScanning: Bool,
-        language: AppLanguage = .system
-    ) {
-        guard !isScanning else { return }
-        if inFlight > 1 {
-            processingDetail = AppLocalization.format(AppLocalizedPhrase.developingFramesFormat, language: language, inFlight)
-        } else {
-            processingDetail = interactive
-                ? AppLocalization.format(AppLocalizedPhrase.generatingPreviewFormat, language: language, proxyPixels)
-                : AppLocalization.format(AppLocalizedPhrase.generatingSettledPreviewFormat, language: language, proxyPixels)
-        }
+        if inFlight == 0 { processingActive = false }
     }
 }
 
