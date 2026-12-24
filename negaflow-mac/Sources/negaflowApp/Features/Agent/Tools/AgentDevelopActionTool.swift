@@ -71,7 +71,7 @@ struct AgentDevelopActionTool: AgentTool {
                 throw AgentToolError(model.statusMessage)
             }
         case .applyPreset:
-            let preset = try preset(arguments)
+            let preset = try self.preset(arguments)
             model.applyTransferredSettings(to: frames) { $0.applyUserDevelopPreset(preset, presets: model.presets) }
             await AgentRendering(model: model).render(frames)
         case .calibrateRoll: frames.forEach(model.calibrateChannelRange)

@@ -138,9 +138,9 @@ extension DefectEditItemRecord {
             }
             collected.set(cluster, at: index)
         }
-        let unpacked = collected.values.compactMap { $0 }
-        guard unpacked.count == clusters.count else { throw DefectRecipeValidationError.invalidMask }
-        return unpacked
+        let restored = collected.values.compactMap { $0 }
+        guard restored.count == clusters.count else { throw DefectRecipeValidationError.invalidMask }
+        return restored
     }
 
     private final class UnpackedClusters: @unchecked Sendable {

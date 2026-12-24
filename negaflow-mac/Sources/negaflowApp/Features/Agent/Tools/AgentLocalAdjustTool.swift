@@ -19,13 +19,13 @@ struct AgentLocalAdjustTool: AgentTool {
         let mode = try arguments.value("mode", as: LocalDodgeBurnMode.self)
         switch try arguments.value("action", as: Action.self) ?? .add {
         case .add:
-            guard let mask = try mask(arguments, on: frame) else { throw AgentToolError("mask is required") }
+            guard let mask = try self.mask(arguments, on: frame) else { throw AgentToolError("mask is required") }
             model.addLocalAdjustment(
                 LocalDodgeBurnAdjustment(mode: mode ?? .dodge, amount: amount ?? 0.3, mask: mask), to: frame
             )
         case .update:
             let id = try adjustment(arguments, on: frame).id
-            let mask = try mask(arguments, on: frame)
+            let mask = try self.mask(arguments, on: frame)
             model.updateLocalAdjustment(id: id, on: frame) {
                 if let mode { $0.mode = mode }
                 if let amount { $0.amount = amount }
