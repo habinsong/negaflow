@@ -46,12 +46,11 @@ public static class ScannerPluginProgressReader
             {
                 return null;
             }
-            if (!root.TryGetProperty("phase", out JsonElement phase) ||
-                phase.ValueKind != JsonValueKind.String ||
-                ScanProgressState.Parse(phase.GetString()) is not { } parsed)
-            {
-                return null;
-            }
+            // 단계가 없거나 모르는 이름이어도 진행률은 살립니다. macOS와 같습니다.
+            ScanPhase parsed = root.TryGetProperty("phase", out JsonElement phase) &&
+                phase.ValueKind == JsonValueKind.String
+                ? ScanProgressState.Parse(phase.GetString()) ?? ScanPhase.ScanningRGB
+                : ScanPhase.ScanningRGB;
             double? fraction = null;
             if (root.TryGetProperty("fraction", out JsonElement value) &&
                 value.ValueKind == JsonValueKind.Number &&

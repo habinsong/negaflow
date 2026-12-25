@@ -8,7 +8,8 @@ namespace Negaflow.Shell.Agent.Tools;
 internal sealed class AgentLocalAdjustTool(
     LibraryHostService library,
     AgentPhotoIndex photos,
-    AgentRendering rendering) : IAgentTool
+    AgentRendering rendering,
+    AgentPhotoReport report) : IAgentTool
 {
     private enum Action { Add, Update, Remove, Clear }
 
@@ -36,7 +37,7 @@ internal sealed class AgentLocalAdjustTool(
         items = (arguments.Choice("action", Actions) ?? Action.Add) switch
         {
             Action.Add => LocalAdjustmentEditing.Add(items, new LocalDodgeBurnAdjustment(
-                Guid.NewGuid(), mode ?? LocalDodgeBurnMode.Dodge, amount ?? 0.3, IsEnabled: true,
+                Guid.NewGuid(), Needed(mode, "mode"), Needed(amount, "amount"), IsEnabled: true,
                 Mask(arguments, photo) ?? throw new AgentToolException("mask is required"))),
             Action.Update => LocalAdjustmentEditing.Update(items, Find(arguments, items), item => item with
             {
@@ -49,12 +50,15 @@ internal sealed class AgentLocalAdjustTool(
             _ => [],
         };
         AgentDevelopEdit.Apply(library, [photo], current => current with { LocalDodgeBurn = items });
-        _ = await rendering.RenderAsync([photo], cancellationToken);
-        return new AgentReply(new JsonObject
+        rendering.Queue([photo]);
+        return await report.ReplyAsync([photo], new JsonObject
         {
             ["local_adjustments"] = AgentJson.Array(items.Select(item => (JsonNode?)Describe(item))),
-        });
+        }, cancellationToken);
     }
+
+    private static T Needed<T>(T? value, string name) where T : struct =>
+        value ?? throw new AgentToolException($"{name} is required");
 
     private static Guid Find(AgentArguments arguments, IReadOnlyList<LocalDodgeBurnAdjustment> items) =>
         AgentPhotoIndex.Match(
@@ -67,7 +71,7 @@ internal sealed class AgentLocalAdjustTool(
             return null;
         }
         AgentArguments mask = new(arguments["mask"]);
-        double? feather = mask.Double("feather", 0, 1);
+        double feather = Needed(mask.Double("feather", 0, 1), "mask.feather");
         LocalDodgeBurnPoint Source((double X, double Y) point) =>
             LocalAdjustmentPointMapper.ToSource(photo, new LocalDodgeBurnPoint(point.X, point.Y))
                 ?? throw new AgentToolException("the photo has no readable size yet");
@@ -79,22 +83,22 @@ internal sealed class AgentLocalAdjustTool(
             case LocalDodgeBurnMaskKind.Radial:
                 return LocalDodgeBurnMask.Radial(
                     Source(mask.Point("center") ?? throw new AgentToolException("mask.center is required")),
-                    mask.Double("radius", 0.01, 1) ?? 0.25,
-                    feather ?? 0.25);
+                    Needed(mask.Double("radius", 0.01, 1), "mask.radius"),
+                    feather);
             case LocalDodgeBurnMaskKind.Linear:
                 return mask.Point("start") is { } start && mask.Point("end") is { } end
-                    ? LocalDodgeBurnMask.Linear(Source(start), Source(end), feather ?? 0.25)
+                    ? LocalDodgeBurnMask.Linear(Source(start), Source(end), feather)
                     : throw new AgentToolException("mask.start and mask.end are required");
             case LocalDodgeBurnMaskKind.Polygon:
                 LocalDodgeBurnPoint[] corners = Points();
                 return corners.Length >= 3
-                    ? LocalDodgeBurnMask.Polygon(corners, feather ?? 0.05)
+                    ? LocalDodgeBurnMask.Polygon(corners, feather)
                     : throw new AgentToolException("mask.points needs at least 3 points");
             case LocalDodgeBurnMaskKind.Brush:
                 LocalDodgeBurnPoint[] line = Points();
                 return line.Length > 0
                     ? LocalDodgeBurnMask.Brush(
-                        [new LocalDodgeBurnStroke(line, mask.Double("thickness", 0.002, 1) ?? 0.04, feather ?? 0.02)])
+                        [new LocalDodgeBurnStroke(line, Needed(mask.Double("thickness", 0.002, 1), "mask.thickness"), feather)])
                     : throw new AgentToolException("mask.points is required");
             default:
                 throw new AgentToolException("mask.kind is required");

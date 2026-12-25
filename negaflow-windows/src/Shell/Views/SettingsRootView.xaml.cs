@@ -88,6 +88,17 @@ public sealed partial class SettingsRootView : UserControl
         // 처음 열었을 때의 언어에 그대로 남았습니다.
         if (workspaceState is { } state)
         {
+            isUpdating = true;
+            try
+            {
+                LocalizedElement.RefreshSelection(
+                    LanguageComboBox, AppearanceComboBox, ScanRotationComboBox,
+                    DiskPage.BackupScheduleComboBox, ExportPage.SoftProofSimulationComboBox);
+            }
+            finally
+            {
+                isUpdating = false;
+            }
             UpdateState(state.Current);
         }
     }

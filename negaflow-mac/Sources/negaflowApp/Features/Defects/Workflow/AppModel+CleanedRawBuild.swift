@@ -32,7 +32,7 @@ extension AppModel {
             frame.cleanRawRevision += 1
             frame.cleanRawTask?.cancel()
             discardCleanedRaw(frame)
-            Task { await developFrame(frame) }
+            scheduleDevelopment(of: frame)
             return
         }
         guard let recipeSnapshot = suppliedSnapshot ?? refreshDefectRecipeState(

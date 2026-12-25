@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Negaflow.Catalog;
 using Negaflow.Interop;
 using Negaflow.Shell.Develop;
@@ -9,6 +10,7 @@ internal sealed class AgentDevelopActionTool(
     LibraryHostService library,
     AgentPhotoIndex photos,
     AgentRendering rendering,
+    AgentPhotoReport report,
     AgentAutoAdjust automatic,
     NegativeLimits negativeLimits,
     IAgentPresets presets) : IAgentTool
@@ -108,13 +110,12 @@ internal sealed class AgentDevelopActionTool(
                 }
                 break;
         }
-        bool isQueued = action is not (Action.SaveSnapshot or Action.SavePreset) &&
-            await rendering.RenderAsync(frames, cancellationToken);
-        LibraryFrameSnapshot[] current = rendering.Current(frames);
-        return new AgentReply(AgentJson.Fields(
-            ("photos", frames.Count),
-            ("rendering", AgentJson.Flag(isQueued)),
-            ("settings", current.Length == 1 ? AgentDevelopFields.Changes(current[0]) : null)));
+        if (action is Action.SaveSnapshot or Action.SavePreset)
+        {
+            return new AgentReply(new JsonObject { ["count"] = frames.Count });
+        }
+        rendering.Queue(frames);
+        return await report.ReplyAsync(frames, [], cancellationToken);
     }
 
     private static AutoAdjustOperation Operation(Action action) =>
@@ -126,7 +127,7 @@ internal sealed class AgentDevelopActionTool(
     /// <summary>기록을 직접 고치는 편집을 되돌리기 한 단계로 묶습니다.</summary>
     private void Edit(
         IReadOnlyList<LibraryFrameSnapshot> frames,
-        Func<System.Text.Json.Nodes.JsonObject, LibraryFrameSnapshot, LibraryFrameWriteResult> change)
+        Func<JsonObject, LibraryFrameSnapshot, LibraryFrameWriteResult> change)
     {
         Dictionary<string, LibraryFrameSnapshot> byId = frames.ToDictionary(frame => frame.Id, StringComparer.Ordinal);
         AgentDevelopEdit.Check(library.EditFrameRecordsUndoable(

@@ -71,7 +71,8 @@ internal sealed class AgentGrainMendTool(
                     break;
             }
         }
-        _ = await rendering.RenderAsync(frames, cancellationToken);
+        rendering.Queue(frames);
+        await rendering.WaitUntilRenderedAsync(frames, AgentPhotoReport.RenderingWait, report: null, cancellationToken);
         LibraryFrameSnapshot[] current = rendering.Current(frames);
         return new AgentReply(AgentJson.Fields(
             ("photos", frames.Count),
@@ -111,7 +112,7 @@ internal sealed class AgentGrainMendTool(
         {
             throw new AgentToolException("strokes is required: a list of point lists");
         }
-        double thickness = arguments.Double("thickness", 0.001, 0.2) ?? DevelopPanelState.DefaultBrushThickness;
+        double thickness = Needed(arguments, "thickness", 0.001, 0.2);
         Check(editor.AddBrushStrokes(frame, [.. strokes.Select(points => new DefectStroke(points, thickness))]));
     }
 
@@ -127,13 +128,16 @@ internal sealed class AgentGrainMendTool(
         {
             throw new AgentToolException("source is outside the photo");
         }
-        double thickness = arguments.Double("thickness", 0.001, 0.2) ?? 0.02;
+        double thickness = Needed(arguments, "thickness", 0.001, 0.2);
         Check(editor.AddCloneStroke(
             frame, line, new DefectPoint(source.X, source.Y), alignedRawOffset: null, out _,
             thickness * Math.Min(size.PixelWidth, size.PixelHeight),
-            arguments.Double("hardness", 0, 1) ?? 0.5,
+            Needed(arguments, "hardness", 0, 1),
             DevelopPanelState.MinimumCloneDiameterPixels, DevelopPanelState.MaximumCloneDiameterPixels));
     }
+
+    private static double Needed(AgentArguments arguments, string name, double minimum, double maximum) =>
+        arguments.Double(name, minimum, maximum) ?? throw new AgentToolException($"{name} is required");
 
     private void Layer(LibraryFrameSnapshot frame, AgentArguments arguments)
     {

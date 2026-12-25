@@ -10,6 +10,7 @@ internal sealed class AgentTransformTool(
     LibraryHostService library,
     AgentPhotoIndex photos,
     AgentRendering rendering,
+    AgentPhotoReport report,
     IAgentImages images) : IAgentTool
 {
     private static readonly (string, PerspectiveMode)[] Modes =
@@ -105,12 +106,12 @@ internal sealed class AgentTransformTool(
         {
             await SolveAsync(automatic, frames, cancellationToken);
         }
-        bool isQueued = await rendering.RenderAsync(frames, cancellationToken);
+        rendering.Queue(frames);
         LibraryFrameSnapshot[] current = rendering.Current(frames);
-        return new AgentReply(AgentJson.Fields(
-            ("photos", frames.Count),
-            ("rendering", AgentJson.Flag(isQueued)),
-            ("transform", current.Length == 1 ? Describe(current[0].ImageTransform) : null)));
+        return await report.ReplyAsync(
+            frames,
+            AgentJson.Fields(("transform", current.Length == 1 ? Describe(current[0].ImageTransform) : null)),
+            cancellationToken);
     }
 
     /// <summary>화면과 같이 지금 그림에서 선을 찾아 자동 원근을 풉니다.</summary>

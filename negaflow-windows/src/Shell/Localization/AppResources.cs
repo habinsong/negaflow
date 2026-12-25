@@ -30,6 +30,14 @@ internal static class AppResources
     /// <summary>지금 언어입니다. 빈 문자열은 시스템 언어입니다.</summary>
     public static string Language { get; private set; } = AppLanguages.System;
 
+    /// <summary>화면에 실제로 나오는 언어. 시스템을 따르면 시스템 언어 가운데 앱이 가진 첫 언어입니다.</summary>
+    public static string DisplayLanguage => Language.Length > 0
+        ? Language
+        : Windows.Globalization.ApplicationLanguages.Languages
+            .Select(system => AppLanguages.All.FirstOrDefault(own =>
+                own.Length > 0 && own.AsSpan(0, 2).Equals(system.AsSpan(0, 2), StringComparison.OrdinalIgnoreCase)))
+            .FirstOrDefault(own => own is not null) ?? "en-US";
+
     /// <summary>언어가 바뀌었습니다. 열려 있는 화면은 문구를 다시 걸어야 합니다.</summary>
     public static event EventHandler? LanguageChanged;
 

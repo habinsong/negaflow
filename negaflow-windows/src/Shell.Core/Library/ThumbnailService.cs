@@ -218,6 +218,14 @@ public sealed partial class ThumbnailService : IAsyncDisposable
         return jpeg;
     }
 
+    /// <summary>지금 값으로 그린 썸네일만 줍니다. 옛 그림이면 null 입니다.</summary>
+    public byte[]? TryGetCurrent(LibraryFrameSnapshot frame)
+    {
+        ObserveFrame(frame);
+        return TryGetOrLoad(frame.Id) is not null && memory.TryGetValue(frame.Id, out ThumbnailCacheEntry? entry) &&
+            ThumbnailCacheIdentity.Create(frame)?.Accepts(entry.Identity) == true ? entry.Jpeg : null;
+    }
+
     public static bool MatchesRecipe(LibraryFrameSnapshot left, LibraryFrameSnapshot right) =>
         ThumbnailCacheIdentity.Create(left) is { } identity && identity == ThumbnailCacheIdentity.Create(right);
 

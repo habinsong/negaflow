@@ -20,6 +20,8 @@ internal static class SourceDeletionPlanTests
         InfraredCompanionTravelsWithItsSource();
         SharedSourceCollectsEveryFrameAndInfrared();
         NothingToDeleteWhenOnlyDerivedFramesAreChosen();
+        RecycledFilesKeepTheirNamesAndComeBack();
+        SharedFolderFilesAreRecycledAsCopies();
     }
 
     private static void InfraredCompanionTravelsWithItsSource()
@@ -83,5 +85,65 @@ internal static class SourceDeletionPlanTests
         Check(
             SourceDeletionPlan.For([preview], [original, preview]) is null,
             "preview_scan_deletes_no_source");
+    }
+
+    /// <summary>관리 공유를 못 여는 계정에서는 건너뜁니다.</summary>
+    private static void SharedFolderFilesAreRecycledAsCopies()
+    {
+        string folder = Directory.CreateTempSubdirectory("negaflow-share-").FullName;
+        string shared = @"\\localhost\" + folder.Replace(':', '$');
+        if (!Directory.Exists(shared))
+        {
+            Directory.Delete(folder, true);
+            return;
+        }
+        string[] paths = [Path.Combine(shared, "roll 0001.tif"), Path.Combine(shared, "roll 0002.tif")];
+        foreach (string path in paths)
+        {
+            File.WriteAllText(path, path);
+        }
+
+        SourceTrashResult staged = SourceTrashTransaction.Stage(paths, out IReadOnlyList<SourceTrashMove> moves);
+        Check(staged.IsSuccess, $"share_stage_succeeds: {staged}");
+        Check(!Directory.EnumerateFileSystemEntries(folder).Any(), "share_leaves_nothing_behind");
+        Check(moves.Select(move => move.OriginalPath).Order().SequenceEqual(paths), "share_records_the_original_names");
+        Check(moves.All(move => File.ReadAllText(move.TrashedPath) == move.OriginalPath), "share_keeps_the_contents");
+        Check(SourceTrashTransaction.Rollback(moves).Count == 0, "share_rollback_succeeds");
+        Check(paths.All(path => File.ReadAllText(path) == path), "share_rollback_restores_the_files");
+        Check(!moves.Any(move => File.Exists(move.TrashedPath)), "share_rollback_empties_the_bin");
+
+        // 하나를 지울 수 없으면 모두 제자리에 남습니다.
+        using (File.Open(paths[1], FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            staged = SourceTrashTransaction.Stage(paths, out moves);
+        }
+        Check(staged is { Outcome: SourceTrashOutcome.MoveFailed, RollbackFailures.Count: 0 } && staged.FailedPath == paths[1],
+            $"share_refusal_is_reported: {staged}");
+        Check(paths.All(path => File.ReadAllText(path) == path), "share_refusal_keeps_every_file");
+        Directory.Delete(folder, true);
+    }
+
+    private static void RecycledFilesKeepTheirNamesAndComeBack()
+    {
+        string folder = Directory.CreateTempSubdirectory("negaflow-recycle-").FullName;
+        string[] paths = [Path.Combine(folder, "roll 0001.tif"), Path.Combine(folder, "roll 0001.tif.ir.tiff")];
+        foreach (string path in paths)
+        {
+            File.WriteAllText(path, path);
+        }
+
+        SourceTrashResult staged = SourceTrashTransaction.Stage(paths, out IReadOnlyList<SourceTrashMove> moves);
+
+        Check(staged.IsSuccess, "recycle_stage_succeeds");
+        Check(!Directory.EnumerateFileSystemEntries(folder).Any(), "recycle_leaves_nothing_behind");
+        Check(
+            moves.Select(move => move.OriginalPath).Order().SequenceEqual(paths.Order()),
+            "recycle_records_the_original_names");
+        Check(moves.All(move => File.Exists(move.TrashedPath)), "recycle_reports_where_the_files_are");
+
+        Check(SourceTrashTransaction.Rollback(moves).Count == 0, "recycle_rollback_succeeds");
+        Check(paths.All(path => File.ReadAllText(path) == path), "recycle_rollback_restores_the_files");
+        Check(!moves.Any(move => File.Exists(move.TrashedPath)), "recycle_rollback_empties_the_bin");
+        Directory.Delete(folder, true);
     }
 }

@@ -24,7 +24,7 @@ struct AgentPhotoIndex {
         return photos[0]
     }
 
-    /// 사진 이름, `selected`, `all`, `folder:<경로>`, `collection:<이름>`, `roll:<이름>` 을 섞어 받는다.
+    /// 사진 이름, `selected`, `all`, `shown`, `shown:<자리>`, `folder:<경로>`, `collection:<이름>`, `roll:<이름>` 을 섞어 받는다.
     func resolve(_ names: [String]) throws -> [ScanFrame] {
         var seen = Set<UUID>()
         var result: [ScanFrame] = []
@@ -40,8 +40,10 @@ struct AgentPhotoIndex {
         switch name {
         case "selected": return model.actionableSelectedFrames
         case "all": return model.frames.filter { !$0.isPreviewScan }
+        case "shown": return shown
         default: break
         }
+        if let places = value(of: name, prefix: "shown:") { return try shown(at: places) }
         if let folder = value(of: name, prefix: "folder:") { return inFolder(folder) }
         if let collection = value(of: name, prefix: "collection:") {
             return try inCollection(collection)
@@ -53,6 +55,25 @@ struct AgentPhotoIndex {
         guard let match = matches.first else { throw AgentToolError("unknown photo \(name)") }
         guard matches.count == 1 else { throw AgentToolError("photo \(name) is ambiguous; use the full id \(match.id)") }
         return [match]
+    }
+
+    /// 화면에 보이는 차례의 사진. 폴더로 묶어 보는 중이면 열려 있는 사진의 폴더다.
+    var shown: [ScanFrame] {
+        let photos = ordered(model.interactionFrameIDs).filter { !$0.isPreviewScan }
+        return photos.isEmpty ? model.frames.filter { !$0.isPreviewScan } : photos
+    }
+
+    /// `2` 는 두 번째, `1..3` 은 앞의 세 장, `-1` 은 마지막 사진이다.
+    private func shown(at places: String) throws -> [ScanFrame] {
+        let photos = shown
+        let ends = places.components(separatedBy: "..").map { Int($0) }
+        guard ends.count <= 2, let from = ends[0], let to = ends[ends.count - 1], from != 0, to != 0 else {
+            throw AgentToolError("unknown place \(places); write shown:2, shown:1..3 or shown:-1")
+        }
+        let first = max(1, from < 0 ? photos.count + from + 1 : from)
+        let last = min(photos.count, to < 0 ? photos.count + to + 1 : to)
+        guard first <= last else { throw AgentToolError("no photo at place \(places); \(photos.count) are shown") }
+        return Array(photos[(first - 1)..<last])
     }
 
     private func value(of name: String, prefix: String) -> String? {

@@ -1519,6 +1519,10 @@
   <data name="libraryMoveSourceToTrash.Content" xml:space="preserve"><value>将源文件移到废纸篓</value><comment>AppLocalizedPhrase.moveSourceToTrash</comment></data>
   <data name="deleteSourceConfirmationTitle.Text" xml:space="preserve"><value>要将源文件移到废纸篓吗？</value><comment>AppLocalizedPhrase.deleteSourceConfirmationTitle</comment></data>
   <data name="deleteSourceConfirmationMessageFormat.Text" xml:space="preserve"><value>%d 个目录项目共享 %d 个源文件。它们将全部从 negaflow 中移除。%s</value><comment>AppLocalizedPhrase.deleteSourceConfirmationMessageFormat</comment></data>
+  <data name="sourceDeletionPlanChangedStatus.Text" xml:space="preserve"><value>源文件关联已更改，请重新确认删除对象。</value><comment>AppLocalizedPhrase.sourceDeletionPlanChangedStatus</comment></data>
+  <data name="sourceDeletionMoveFailedStatus.Text" xml:space="preserve"><value>无法将源文件移到废纸篓，目录未被更改。</value><comment>AppLocalizedPhrase.sourceDeletionMoveFailedStatus</comment></data>
+  <data name="sourceDeletionCatalogFailedStatus.Text" xml:space="preserve"><value>无法提交目录，源文件已恢复。</value><comment>AppLocalizedPhrase.sourceDeletionCatalogFailedStatus</comment></data>
+  <data name="sourceDeletionRollbackFailedStatus.Text" xml:space="preserve"><value>目录未被更改，但部分源文件无法恢复，请从废纸篓中恢复。</value><comment>AppLocalizedPhrase.sourceDeletionRollbackFailedStatus</comment></data>
   <data name="printSurface.Text" xml:space="preserve"><value>表面</value><comment>AppLocalizedText.printSurface</comment></data>
   <data name="printSurfaceGlossy.Text" xml:space="preserve"><value>光面</value><comment>AppLocalizedText.printSurfaceGlossy</comment></data>
   <data name="printSurfaceMatte.Text" xml:space="preserve"><value>哑光</value><comment>AppLocalizedText.printSurfaceMatte</comment></data>

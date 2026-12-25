@@ -55,16 +55,19 @@ struct AgentDevelopActionTool: AgentTool {
             // 고른 점은 원본에서 잰 뒤 값이 바뀐다. 이미 그 값이면 바뀌지 않으므로 오래 붙들지 않는다.
             let deadline = ContinuousClock.now + .seconds(8)
             while frame.params == before, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
-        case .copySettings: try await copySettings(arguments, to: frames)
-        case .saveSnapshot: frames.forEach { _ = model.saveSnapshot(for: $0) }
+        case .copySettings: try copySettings(arguments, to: frames)
+        case .saveSnapshot:
+            let name = arguments.optionalString("name")
+            frames.forEach { _ = model.saveSnapshot(for: $0, name: name) }
         case .applySnapshot:
             let name = try arguments.string("name")
-            for frame in frames {
+            let snapshots = try frames.map { frame in
                 guard let snapshot = frame.developSnapshots.last(where: { $0.name == name }) else {
                     throw AgentToolError("\(AgentPhotoIndex.reference(frame.id)) has no snapshot \(name)")
                 }
-                model.applySnapshot(snapshot, to: frame)
+                return snapshot
             }
+            for (frame, snapshot) in zip(frames, snapshots) { model.applySnapshot(snapshot, to: frame) }
         case .savePreset:
             let frame = try photos.one(arguments, key: "photos")
             guard model.saveUserDevelopPreset(from: frame, name: try arguments.string("name")) != nil else {
@@ -73,23 +76,19 @@ struct AgentDevelopActionTool: AgentTool {
         case .applyPreset:
             let preset = try self.preset(arguments)
             model.applyTransferredSettings(to: frames) { $0.applyUserDevelopPreset(preset, presets: model.presets) }
-            await AgentRendering(model: model).render(frames)
         case .calibrateRoll: frames.forEach(model.calibrateChannelRange)
-        case .render: await AgentRendering(model: model).render(frames)
+        case .render: break
         case .reset:
             let neutral = model.presets.first { $0.id == "neutral" }
             for frame in frames { model.resetAllDevelopAdjustments(frame, neutralPreset: neutral) }
         case .deletePreset: break
         }
         switch action {
-        case .clearAutoTone, .clearAutoWhiteBalance, .pickNeutral, .pickFilmBase, .applySnapshot, .calibrateRoll, .reset:
-            await AgentRendering(model: model).render(frames)
-        default: break
+        case .saveSnapshot, .savePreset, .deletePreset: return AgentReply(["count": AgentJSON(frames.count)])
+        case .autoTone, .autoWhiteBalance: break
+        default: await AgentRendering(model: model).render(frames)
         }
-        return AgentReply(.compact([
-            "photos": AgentJSON(frames.count),
-            "settings": frames.count == 1 ? AgentDevelopFields.changes(frames[0].params) : nil,
-        ]))
+        return try await AgentPhotoReport(model: model).reply(for: frames)
     }
 
     private func preset(_ arguments: AgentArguments) throws -> DevelopUserPreset {
@@ -98,7 +97,7 @@ struct AgentDevelopActionTool: AgentTool {
         )
     }
 
-    private func copySettings(_ arguments: AgentArguments, to frames: [ScanFrame]) async throws {
+    private func copySettings(_ arguments: AgentArguments, to frames: [ScanFrame]) throws {
         let snapshot = try photos.one(arguments, key: "from").developSettingsSnapshot
         let names = arguments.strings("scope")
         var scope = DevelopSettingsPasteScope.all
@@ -115,6 +114,5 @@ struct AgentDevelopActionTool: AgentTool {
             )
         }
         model.applyTransferredSettings(to: frames) { $0.applyDevelopSettingsSnapshot(snapshot, scope: scope) }
-        await AgentRendering(model: model).render(frames)
     }
 }

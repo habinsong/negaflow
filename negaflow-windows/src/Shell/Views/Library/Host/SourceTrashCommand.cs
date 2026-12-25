@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Negaflow.Catalog;
+using Negaflow.Shell.Diagnostics;
 using Negaflow.Shell.Library;
 using Negaflow.Shell.Localization;
 using Windows.UI;
@@ -92,10 +93,20 @@ internal static class SourceTrashCommand
             return;
         }
 
-        SourceTrashResult result = SourceDeletionCoordinator.Run(library, plan);
+        SourceTrashResult result = await SourceDeletionCoordinator.RunAsync(library, plan);
         if (result.IsSuccess)
         {
             afterDeleted?.Invoke();
+            return;
         }
+        AppStatusMessage.Shared.Post(string.Join('\n', result.RollbackFailures.Prepend(AppResources.Get(
+            result switch
+            {
+                { RollbackFailures.Count: > 0 } => "sourceDeletionRollbackFailedStatus",
+                { Outcome: SourceTrashOutcome.MoveFailed } => "sourceDeletionMoveFailedStatus",
+                { Outcome: SourceTrashOutcome.CatalogCommitFailed } => "sourceDeletionCatalogFailedStatus",
+                _ => "sourceDeletionPlanChangedStatus",
+            },
+            "Text"))));
     }
 }

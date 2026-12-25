@@ -286,7 +286,8 @@ final class PrintWorkspaceSettingsStore: ObservableObject {
             paperSize: paperSize,
             orientation: orientation,
             marginMM: marginMM,
-            dpi: dpi > 0 ? dpi : 300,
+            // 판은 72~600dpi 로만 만든다.
+            dpi: dpi > 0 ? min(max(dpi, 72), 600) : 300,
             perforationStyle: perforationStyle,
             photoAspectRatio: photoAspectRatio,
             presentationStyle: layoutMode.presentationStyle,

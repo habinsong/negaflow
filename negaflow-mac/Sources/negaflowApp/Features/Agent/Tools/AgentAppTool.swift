@@ -46,10 +46,12 @@ struct AgentAppTool: AgentTool {
 
     private var state: AgentJSON {
         let selected = model.actionableSelectedFrames
+        let count = model.frames.count { !$0.isPreviewScan }, shown = AgentPhotoIndex(model: model).shown.count
         return .compact([
             "tab": .string(model.activeWorkspaceModule.rawValue),
             "library": model.libraryLifecycleState == .ready ? nil : "loading",
-            "photo_count": AgentJSON(model.frames.count { !$0.isPreviewScan }),
+            "photo_count": AgentJSON(count),
+            "shown_count": shown == count ? nil : AgentJSON(shown),
             "selected_count": AgentJSON(selected.count),
             "selected": .array(selected.prefix(50).map { .string(AgentPhotoIndex.reference($0.id)) }),
             "active": AgentJSON(model.selectedFrame.map { AgentPhotoIndex.reference($0.id) }),

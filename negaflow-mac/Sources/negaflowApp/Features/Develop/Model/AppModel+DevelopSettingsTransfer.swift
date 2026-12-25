@@ -173,9 +173,11 @@ extension AppModel {
     }
 
     @discardableResult
-    func saveSnapshot(for frame: ScanFrame) -> UUID {
+    func saveSnapshot(for frame: ScanFrame, name: String? = nil) -> UUID {
         let nextNumber = frame.developSnapshots.count + 1
-        let snapshot = frame.makeDevelopSnapshot(name: text(AppLocalizedPhrase.snapshotNameFormat, nextNumber))
+        let snapshot = frame.makeDevelopSnapshot(
+            name: name ?? text(AppLocalizedPhrase.snapshotNameFormat, nextNumber)
+        )
         frame.developSnapshots.append(snapshot)
         statusMessage = text(AppLocalizedPhrase.snapshotSavedFormat, snapshot.name)
         return snapshot.id
@@ -231,7 +233,10 @@ extension AppModel {
     ) -> Task<Void, Never> {
         let frames = requestedFrames.filter { ownsFrame($0) && !$0.isPreviewScan }
         let previousTask = sequentialLibraryDevelopmentTask
+        let queueID = UUID()
+        queuedDevelopmentFrameIDs[queueID] = Set(frames.map(\.id))
         let task = Task { [weak self] in
+            defer { self?.queuedDevelopmentFrameIDs[queueID] = nil }
             await previousTask?.value
             guard let self, !Task.isCancelled else { return }
 
@@ -247,6 +252,7 @@ extension AppModel {
                     group.addTask { [weak self, weak frame] in
                         guard let self, let frame, !Task.isCancelled else { return }
                         await self.developFrameAfterSettingsTransfer(frame)
+                        await self.finishQueuedDevelopment(of: frame, in: queueID)
                     }
                 }
 
@@ -264,6 +270,15 @@ extension AppModel {
         }
         sequentialLibraryDevelopmentTask = task
         return task
+    }
+
+    /// 순서 대기열에서 차례를 기다리거나 그려지는 중인가.
+    func isDevelopmentQueued(_ frame: ScanFrame) -> Bool {
+        queuedDevelopmentFrameIDs.values.contains { $0.contains(frame.id) }
+    }
+
+    private func finishQueuedDevelopment(of frame: ScanFrame, in queueID: UUID) {
+        _ = queuedDevelopmentFrameIDs[queueID]?.remove(frame.id)
     }
 
     private func developFrameAfterSettingsTransfer(_ frame: ScanFrame) async {

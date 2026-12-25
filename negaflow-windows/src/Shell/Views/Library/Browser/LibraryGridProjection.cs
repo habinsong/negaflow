@@ -32,6 +32,13 @@ internal sealed class LibraryGridProjection
             "Text");
     }
 
+    /// <summary>격자에 보이는 차례의 사진. 폴더로 묶어 보는 중이면 열려 있는 사진의 폴더입니다.</summary>
+    internal IReadOnlyList<LibraryFrameListItem> Shown =>
+        view.FolderGroupedItems.Source is IReadOnlyList<LibraryBrowserFolderSection> sections
+            ? sections.FirstOrDefault(section => section.Items.Any(item => item.Id == view.libraryHost?.ActiveFrameId))?.Items
+                ?? [.. sections.SelectMany(section => section.Items)]
+            : view.FrameListView.ItemsSource as IReadOnlyList<LibraryFrameListItem> ?? [];
+
     internal void Show()
     {
         UpdateUnreadableFramesBar(view);

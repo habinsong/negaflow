@@ -62,15 +62,15 @@ internal sealed class AgentExporter : IAgentExporter
     private IReadOnlyList<string> LastFiles =>
         isPrint ? shell.PrintWorkspace.LastExportedFiles : shell.DevelopWorkspace.ExportRunner.LastFiles;
 
-    public void Start(bool printLayout, bool quick)
+    public void Start(AgentExportOrder order)
     {
-        Begin(printLayout);
-        if (printLayout)
+        Begin(order.PrintLayout);
+        if (order.PrintLayout)
         {
             // 판의 글자는 화면에 놓인 컨트롤을 그려서 얻습니다. 인화 화면이 보여야 그릴 수 있습니다.
             state.SelectWorkspace(WorkspaceModule.Print);
         }
-        if (!shell.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = RunAsync(printLayout, quick)))
+        if (!shell.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = RunAsync(order)))
         {
             starting = false;
         }
@@ -96,11 +96,11 @@ internal sealed class AgentExporter : IAgentExporter
         progress = ExportProgress.Idle;
     }
 
-    private Task RunAsync(bool printLayout, bool quick) => TrackAsync(printLayout
-        ? shell.PrintWorkspace.ExportSheetsAsync(quick)
-        : quick
-            ? shell.DevelopWorkspace.ExportRunner.RunQuickExportAsync()
-            : shell.DevelopWorkspace.ExportRunner.RunExportAsync());
+    private Task RunAsync(AgentExportOrder order) => TrackAsync(order.PrintLayout
+        ? shell.PrintWorkspace.ExportSheetsAsync(order)
+        : order.Quick
+            ? shell.DevelopWorkspace.ExportRunner.RunQuickExportAsync(order.QuickSettings, order.SoftProof)
+            : shell.DevelopWorkspace.ExportRunner.RunExportAsync(order.Settings, order.SoftProof));
 
     private async Task TrackAsync(Task export)
     {

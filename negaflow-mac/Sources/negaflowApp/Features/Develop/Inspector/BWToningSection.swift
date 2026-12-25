@@ -34,7 +34,7 @@ struct BWToningSection: View {
                     toning = BWToning()
                 } else {
                     let existingStrength = toning.clampedStrength
-                    toning = BWToning(mode: mode, strength: max(existingStrength, 0.45))
+                    toning = BWToning(mode: mode, strength: max(existingStrength, BWToning.engagedStrength))
                 }
                 onChange()
             }

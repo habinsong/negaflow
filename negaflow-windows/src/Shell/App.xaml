@@ -76,6 +76,9 @@
                         맞춥니다. 명시적인 하늘색 채널 색상은 이 토큰과 별개라 유지됩니다.
                     -->
                     <Color x:Key="SystemAccentColor">#007AFF</Color>
+                    <Color x:Key="SystemAccentColorLight1">#007AFF</Color>
+                    <Color x:Key="SystemAccentColorLight2">#007AFF</Color>
+                    <Color x:Key="SystemAccentColorLight3">#007AFF</Color>
                     <Color x:Key="SystemAccentColorDark1">#007AFF</Color>
                     <Color x:Key="SystemAccentColorDark2">#007AFF</Color>
                     <Color x:Key="SystemAccentColorDark3">#007AFF</Color>
@@ -130,6 +133,9 @@
                     <SolidColorBrush x:Key="NegaflowGlassSegmentThumbBrush" Color="#1C000000" />
                     <!-- WinUI 기본 강조색을 macOS의 어두운 테마 systemBlue로 고정합니다. -->
                     <Color x:Key="SystemAccentColor">#0A84FF</Color>
+                    <Color x:Key="SystemAccentColorLight1">#0A84FF</Color>
+                    <Color x:Key="SystemAccentColorLight2">#0A84FF</Color>
+                    <Color x:Key="SystemAccentColorLight3">#0A84FF</Color>
                     <Color x:Key="SystemAccentColorDark1">#0A84FF</Color>
                     <Color x:Key="SystemAccentColorDark2">#0A84FF</Color>
                     <Color x:Key="SystemAccentColorDark3">#0A84FF</Color>

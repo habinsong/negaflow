@@ -95,8 +95,13 @@ struct AgentGrainMendTool: AgentTool {
         guard InfraredFilmCompatibility(filmType: frame.filmType).allowsAutomaticCorrection else {
             throw AgentToolError("infrared cleaning does not work on this film type")
         }
-        model.runInfraredClean(frame)
+        let rendering = AgentRendering(model: model)
+        if !rendering.isCleaningDust(frame) { model.runInfraredClean(frame) }
+        while rendering.isCleaningDust(frame) { try await Task.sleep(for: .milliseconds(100)) }
         await settle(frame)
+        if let reason = frame.infraredCleanFailure {
+            throw AgentToolError("infrared cleaning failed on \(AgentPhotoIndex.reference(frame.id)): \(reason)")
+        }
     }
 
     private func brush(_ frame: ScanFrame, _ arguments: AgentArguments) throws {
@@ -104,7 +109,7 @@ struct AgentGrainMendTool: AgentTool {
             try (stroke.arrayValue ?? []).map { try AgentArguments.point($0, name: "strokes") }
         }.filter { !$0.isEmpty }
         guard !strokes.isEmpty else { throw AgentToolError("strokes is required: a list of point lists") }
-        let thickness = try arguments.double("thickness", in: 0.001...0.2) ?? 0.01
+        let thickness = try thickness(arguments)
         model.applyDefectStrokes(strokes.map { DefectStroke(points: $0, thickness: thickness) }, to: frame)
     }
 
@@ -117,12 +122,20 @@ struct AgentGrainMendTool: AgentTool {
         guard let base = frame.imageTransform.sourceUnit(atDisplayUnit: source, baseSize: size) else {
             throw AgentToolError("source is outside the photo")
         }
-        let thickness = try arguments.double("thickness", in: 0.001...0.2) ?? 0.02
+        let thickness = try thickness(arguments)
+        guard let hardness = try arguments.double("hardness", in: 0...1) else { throw AgentToolError("hardness is required") }
         _ = model.applyCloneStampStroke(
             displayUnits: line, sourceBase: base, existingOffset: nil,
             diameterPx: max(1, thickness * min(size.width, size.height)),
-            hardness: try arguments.double("hardness", in: 0...1) ?? 0.5, to: frame
+            hardness: hardness, to: frame
         )
+    }
+
+    private func thickness(_ arguments: AgentArguments) throws -> Double {
+        guard let value = try arguments.double("thickness", in: 0.001...0.2) else {
+            throw AgentToolError("thickness is required")
+        }
+        return value
     }
 
     private func layer(_ frame: ScanFrame, _ arguments: AgentArguments) throws {

@@ -66,6 +66,8 @@ final class AppModel: ObservableObject {
     @Published var printPackageExportProgress: PrintPackageExportProgress?
     /// 마지막 인화 내보내기가 쓴 파일.
     var lastPrintPackageOutputURLs: [URL] = []
+    /// 마지막 인화 내보내기가 실패한 이유.
+    var lastPrintPackageFailure: String?
     @Published var activeWorkspaceModule: WorkspaceModule = .develop {
         didSet {
             guard activeWorkspaceModule != oldValue else { return }
@@ -119,6 +121,8 @@ final class AppModel: ObservableObject {
     var neighborRenderHead: SelectionRenderHead?
     var presentedFirstImage: PresentedFirstImage?
     var sequentialLibraryDevelopmentTask: Task<Void, Never>?
+    /// 순서 대기열에서 아직 그리지 않은 사진(묶음별).
+    var queuedDevelopmentFrameIDs: [UUID: Set<UUID>] = [:]
     let relativeAdjustmentDevelopQueue = RelativeAdjustmentDevelopQueue()
     var relativeAdjustmentGesture: RelativeAdjustmentGesture?
     var printPackagePreviewTask: Task<Void, Never>?

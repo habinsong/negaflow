@@ -39,7 +39,7 @@ struct AgentPhotoSummary {
             "roll": AgentJSON(roll?.name),
             "collections": collections(of: photo),
             "defect_layers": photo.defectEdits.isEmpty ? nil : AgentJSON(photo.defectEdits.count),
-            "busy": photo.isDeveloping || photo.isRemovingDefects ? true : nil,
+            "busy": AgentRendering(model: model).isBusy(photo) ? true : nil,
         ]))
     }
 

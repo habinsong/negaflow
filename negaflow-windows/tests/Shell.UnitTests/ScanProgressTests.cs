@@ -261,6 +261,12 @@ internal static class ScanProgressTests
                 """{"type":"progress","requestID":"11111111-2222-3333-4444-555555555555","phase":"warmingLamp"}""",
                 request) is { Phase: ScanPhase.WarmingLamp, Fraction: null },
             "scan_progress_reads_a_line_without_a_fraction");
+
+        Check(
+            ScannerPluginProgressReader.TryRead(
+                """{"type":"progress","requestID":"11111111-2222-3333-4444-555555555555","phase":"digitizing","fraction":0.5}""",
+                request) is { Phase: ScanPhase.ScanningRGB, Fraction: 0.5 },
+            "scan_progress_keeps_the_fraction_of_an_unknown_phase");
     }
 
     private static DateTimeOffset Time(int milliseconds) =>

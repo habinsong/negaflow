@@ -29,11 +29,26 @@ public interface IAgentPreferences
     bool DeletePrintTemplate(Guid id);
 }
 
+/// <summary>내보내기 한 번에 쓸 설정. 화면의 설정은 그대로 둡니다.</summary>
+public sealed record AgentExportOrder(
+    bool PrintLayout,
+    bool Quick,
+    ExportSettings Settings,
+    QuickExportSettings QuickSettings,
+    SoftProofPreferences SoftProof)
+{
+    public string Folder => Quick ? QuickSettings.FolderPath : Settings.FolderPath;
+
+    /// <summary>화면의 지금 설정에 이번에만 쓸 값을 얹습니다.</summary>
+    public static AgentExportOrder From(ShellPreferences current, bool printLayout, bool quick) =>
+        new(printLayout, quick, current.ResolvedExport, current.ResolvedQuickExport, current.SoftProof);
+}
+
 /// <summary>화면의 내보내기 단추와 같은 일.</summary>
 public interface IAgentExporter : IAgentJob
 {
     /// <summary>지금 고른 사진을 내보내기 시작합니다. 끝나기를 기다리지 않습니다.</summary>
-    void Start(bool printLayout, bool quick);
+    void Start(AgentExportOrder order);
 
     /// <summary>실패한 것만 다시 냅니다. 다시 낼 것이 없으면 false 입니다.</summary>
     bool Retry();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Negaflow.Catalog;
 
 namespace Negaflow.Shell.Agent;
@@ -5,7 +6,7 @@ namespace Negaflow.Shell.Agent;
 /// <summary>
 /// 사진을 짧은 이름으로 부릅니다. UUID 전체는 스무 토큰이 넘어, 목록이 길면 그것만으로 문맥을 먹습니다.
 /// </summary>
-public sealed class AgentPhotoIndex(LibraryHostService library)
+public sealed class AgentPhotoIndex(LibraryHostService library, IAgentWorkspace workspace)
 {
     public const int ReferenceLength = 8;
     private const int MinimumPrefix = 6;
@@ -44,7 +45,7 @@ public sealed class AgentPhotoIndex(LibraryHostService library)
     }
 
     /// <summary>
-    /// 사진 이름, <c>selected</c>, <c>all</c>, <c>folder:&lt;경로&gt;</c>, <c>collection:&lt;이름&gt;</c>,
+    /// 사진 이름, <c>selected</c>, <c>all</c>, <c>shown</c>, <c>shown:&lt;자리&gt;</c>, <c>folder:&lt;경로&gt;</c>, <c>collection:&lt;이름&gt;</c>,
     /// <c>roll:&lt;이름&gt;</c> 을 섞어 받습니다.
     /// </summary>
     public IReadOnlyList<LibraryFrameSnapshot> Resolve(IReadOnlyList<string> names)
@@ -68,6 +69,12 @@ public sealed class AgentPhotoIndex(LibraryHostService library)
                 return Selected;
             case "all":
                 return Library.Frames.Where(frame => !frame.IsPreviewScan);
+            case "shown":
+                return Shown;
+        }
+        if (After(name, "shown:") is { } places)
+        {
+            return ShownAt(places);
         }
         if (After(name, "folder:") is { } folder)
         {
@@ -95,6 +102,36 @@ public sealed class AgentPhotoIndex(LibraryHostService library)
             0 => throw new AgentToolException($"unknown photo {name}"),
             _ => throw new AgentToolException($"photo {name} is ambiguous; use the full id {matches[0].Id}"),
         };
+    }
+
+    /// <summary>화면에 보이는 차례의 사진.</summary>
+    public IReadOnlyList<LibraryFrameSnapshot> Shown
+    {
+        get
+        {
+            LibraryFrameSnapshot[] shown = [.. Ordered(workspace.Shown).Where(frame => !frame.IsPreviewScan)];
+            return shown.Length > 0 ? shown : [.. Library.Frames.Where(frame => !frame.IsPreviewScan)];
+        }
+    }
+
+    /// <summary><c>2</c> 는 두 번째, <c>1..3</c> 은 앞의 세 장, <c>-1</c> 은 마지막 사진입니다.</summary>
+    private IEnumerable<LibraryFrameSnapshot> ShownAt(string places)
+    {
+        int[] ends =
+        [
+            .. places.Split("..").Select(text =>
+                int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int place) ? place : 0),
+        ];
+        if (ends.Length > 2 || ends.Contains(0))
+        {
+            throw new AgentToolException($"unknown place {places}; write shown:2, shown:1..3 or shown:-1");
+        }
+        IReadOnlyList<LibraryFrameSnapshot> shown = Shown;
+        int first = Math.Max(1, ends[0] < 0 ? shown.Count + ends[0] + 1 : ends[0]);
+        int last = Math.Min(shown.Count, ends[^1] < 0 ? shown.Count + ends[^1] + 1 : ends[^1]);
+        return first <= last
+            ? shown.Take(new Range(first - 1, last))
+            : throw new AgentToolException($"no photo at place {places}; {shown.Count} are shown");
     }
 
     private static string? After(string name, string prefix) =>

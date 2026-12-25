@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Negaflow.Catalog;
 
 namespace Negaflow.Shell.Agent;
@@ -30,11 +31,21 @@ public interface IAgentTool
     /// <summary>확인창에 동작 이름과 함께 보일 대상. 동작 이름은 화면이 언어에 맞춰 씁니다.</summary>
     string ApprovalDetail(AgentArguments arguments)
     {
-        IEnumerable<string?> named = [arguments.OptionalString("name"), arguments.OptionalString("path")];
+        IEnumerable<string?> named = new[] { "name", "path", "recipe", "template" }.Select(arguments.OptionalString);
         return string.Join('\n', named.Append(AgentToolText.List(this, arguments)).OfType<string>());
     }
 
     Task<AgentReply> RunAsync(AgentArguments arguments, CancellationToken cancellationToken);
+}
+
+/// <summary>오래 기다리는 동안 진행을 알리는 도구.</summary>
+internal interface IAgentReportingTool : IAgentTool
+{
+    /// <summary><paramref name="report"/> 는 기다리는 동안 바뀐 진행을 받습니다. 끝나면 빈 값이 옵니다.</summary>
+    Task<AgentReply> RunAsync(AgentArguments arguments, Action<JsonObject> report, CancellationToken cancellationToken);
+
+    Task<AgentReply> IAgentTool.RunAsync(AgentArguments arguments, CancellationToken cancellationToken) =>
+        RunAsync(arguments, static _ => { }, cancellationToken);
 }
 
 public static class AgentToolText
@@ -53,12 +64,18 @@ public static class AgentToolText
         {
             return null;
         }
-        if (photos.Count == 0)
+        return List([.. photos.Select(LibraryFrameNaming.DisplayName)]);
+    }
+
+    public static string? List(IReadOnlyList<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (names.Count == 0)
         {
             return null;
         }
-        string names = string.Join(", ", photos.Take(ShownNames).Select(LibraryFrameNaming.DisplayName));
-        return photos.Count > ShownNames ? $"{names} … ({photos.Count})" : names;
+        string shown = string.Join(", ", names.Take(ShownNames));
+        return names.Count > ShownNames ? $"{shown} … ({names.Count})" : shown;
     }
 }
 

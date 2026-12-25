@@ -107,6 +107,9 @@ public sealed record PrintPreferences
     /// </summary>
     public PrintWatermarkSettings Watermark { get; init; } = new();
 
+    /// <summary>macOS <c>compositionSettings(dpi:)</c>. 판은 72~600dpi 로만 만듭니다.</summary>
+    public PrintPreferences AtExportDpi(int dpi) => this with { Dpi = dpi > 0 ? Math.Clamp(dpi, 72, 600) : 300 };
+
     /// <summary>
     /// 이 값들로 만든 판 설정입니다. 레이아웃 모드가 공정을 고르면 그 겉모습이 함께 갑니다 —
     /// macOS <c>presentationStyle</c> 과 같은 대응입니다.

@@ -1519,6 +1519,10 @@
   <data name="libraryMoveSourceToTrash.Content" xml:space="preserve"><value>원본 파일을 휴지통으로 이동</value><comment>AppLocalizedPhrase.moveSourceToTrash</comment></data>
   <data name="deleteSourceConfirmationTitle.Text" xml:space="preserve"><value>원본 파일을 휴지통으로 이동할까요?</value><comment>AppLocalizedPhrase.deleteSourceConfirmationTitle</comment></data>
   <data name="deleteSourceConfirmationMessageFormat.Text" xml:space="preserve"><value>카탈로그 항목 %d개가 원본 파일 %d개를 공유합니다. 모두 negaflow에서 제거됩니다. %s</value><comment>AppLocalizedPhrase.deleteSourceConfirmationMessageFormat</comment></data>
+  <data name="sourceDeletionPlanChangedStatus.Text" xml:space="preserve"><value>원본 연결 상태가 변경되었습니다. 삭제 대상을 다시 확인해 주세요.</value><comment>AppLocalizedPhrase.sourceDeletionPlanChangedStatus</comment></data>
+  <data name="sourceDeletionMoveFailedStatus.Text" xml:space="preserve"><value>원본 파일을 휴지통으로 이동하지 못했습니다. 카탈로그는 변경하지 않았습니다.</value><comment>AppLocalizedPhrase.sourceDeletionMoveFailedStatus</comment></data>
+  <data name="sourceDeletionCatalogFailedStatus.Text" xml:space="preserve"><value>카탈로그를 커밋하지 못해 원본 파일을 복원했습니다.</value><comment>AppLocalizedPhrase.sourceDeletionCatalogFailedStatus</comment></data>
+  <data name="sourceDeletionRollbackFailedStatus.Text" xml:space="preserve"><value>카탈로그는 변경하지 않았지만 일부 원본 파일을 복원하지 못했습니다. 휴지통에서 복구해 주세요.</value><comment>AppLocalizedPhrase.sourceDeletionRollbackFailedStatus</comment></data>
   <data name="printSurface.Text" xml:space="preserve"><value>표면</value><comment>AppLocalizedText.printSurface</comment></data>
   <data name="printSurfaceGlossy.Text" xml:space="preserve"><value>유광</value><comment>AppLocalizedText.printSurfaceGlossy</comment></data>
   <data name="printSurfaceMatte.Text" xml:space="preserve"><value>무광</value><comment>AppLocalizedText.printSurfaceMatte</comment></data>

@@ -18,8 +18,13 @@ internal sealed class DevelopExportRunner
     /// <summary>마지막 내보내기에서 나간 사진 파일입니다.</summary>
     internal IReadOnlyList<string> LastFiles { get; private set; } = [];
 
-    internal Task RunExportAsync() => RunTrackedAsync(RunExportCoreAsync);
-    internal Task RunQuickExportAsync() => RunTrackedAsync(RunQuickExportCoreAsync);
+    /// <summary>설정을 넘기면 이번에만 씁니다. 넘기지 않으면 패널의 값입니다.</summary>
+    internal Task RunExportAsync(ExportSettings? settings = null, SoftProofPreferences? proof = null) =>
+        RunTrackedAsync(() => RunExportCoreAsync(settings ?? view.exportSettings, proof));
+
+    internal Task RunQuickExportAsync(QuickExportSettings? settings = null, SoftProofPreferences? proof = null) =>
+        RunTrackedAsync(() => RunQuickExportCoreAsync(settings ?? view.quickExportSettings, proof));
+
     private async Task RunTrackedAsync(Func<Task> operation)
     {
         try
@@ -27,6 +32,7 @@ internal sealed class DevelopExportRunner
             await outputTasks.RunAsync(() =>
             {
                 view.ClearFailures();
+                LastFiles = [];
                 // 도는 동안에는 **동작 단추만** 잠급니다. 알약 전체를 잠그면 폴더 열기까지 죽고,
                 // 되살리는 것은 `RefreshPreview` 의 `IsActionEnabled` 뿐이라 알약이 영영 꺼진
                 // 채로 남습니다 - 내보내기가 딱 한 번만 되던 원인입니다. macOS 도
@@ -111,12 +117,13 @@ internal sealed class DevelopExportRunner
     /// </remarks>
     private PrintOutputProfileChoice OutputProfileFor(
         IReadOnlyList<LibraryFrameSnapshot> frames,
+        SoftProofPreferences? proof,
         DevelopExportFormat format = DevelopExportFormat.Png16) =>
         // DNG는 선택한 표준 RGB의 선형 값과 ColorMatrix를 기록한다. 프린터 ICC 변환은 적용하지 않는다.
         format == DevelopExportFormat.Dng16
             ? PrintOutputProfileChoice.None
             : view.workspaceState is { } state
-                ? PrintOutputProfile.ForDevelop(frames, state.Current.SoftProof)
+                ? PrintOutputProfile.ForDevelop(frames, proof ?? state.Current.SoftProof)
                 : PrintOutputProfileChoice.None;
 
     /// <summary>고른 프로파일을 인코딩 값에 실어 줍니다.</summary>
@@ -149,14 +156,14 @@ internal sealed class DevelopExportRunner
     /// 출력 패널의 내보내기입니다. 빠른 내보내기와 같은 경로를 쓰되 목적지와 형식을 사용자가
     /// 정한 값으로 씁니다.
     /// </summary>
-    private async Task RunExportCoreAsync()
+    private async Task RunExportCoreAsync(ExportSettings chosen, SoftProofPreferences? proof)
     {
         if (view.panel?.SelectedFrame is not { } frame)
         {
             return;
         }
-        ExportSettings settings = view.exportSettings.Normalize();
-        PrintOutputProfileChoice profile = OutputProfileFor(SelectedExportFrames(frame), settings.Format);
+        ExportSettings settings = chosen.Normalize();
+        PrintOutputProfileChoice profile = OutputProfileFor(SelectedExportFrames(frame), proof, settings.Format);
         if (!HasRequiredProfile(profile))
         {
             return;
@@ -179,7 +186,9 @@ internal sealed class DevelopExportRunner
                 // 이미 있는 파일이면 빈 이름을 찾습니다. 배치는 이 자리를 지나는데 한 장은
                 // 지나지 않아, 같은 사진을 두 번째로 내보내면 언제나 `destination_exists` 였습니다.
                 : [new ExportBatchPlan(frame, settings, ExportBatchCoordinator.UniquePath(
-                    settings.Destination.PathFor(frame.SourcePath, view.sync.NamingContextFor(frame)),
+                    settings.Destination.PathFor(
+                        frame.SourcePath,
+                        ExportNamingContexts.For(frame, RollFor(frame), settings.SequenceStart)),
                     settings,
                     frame.SourcePath))],
             plan => ForFrame(plan.Snapshot, encoding),
@@ -201,18 +210,17 @@ internal sealed class DevelopExportRunner
     /// 패널이 스스로 들고 있어야 두 화면이 같이 삽니다.
     /// </para>
     /// </remarks>
-    private async Task RunQuickExportCoreAsync()
+    private async Task RunQuickExportCoreAsync(QuickExportSettings quick, SoftProofPreferences? proof)
     {
         if (view.panel?.SelectedFrame is not { } frame)
         {
             return;
         }
-        PrintOutputProfileChoice profile = OutputProfileFor(SelectedExportFrames(frame));
+        PrintOutputProfileChoice profile = OutputProfileFor(SelectedExportFrames(frame), proof);
         if (!HasRequiredProfile(profile))
         {
             return;
         }
-        QuickExportSettings quick = view.quickExportSettings;
         ExportTrace.Write(
             $"quick export press frame={frame.Id} format={quick.Format} " +
             $"icc={(profile.Profile is { } quickBytes ? quickBytes.Length : 0)}");

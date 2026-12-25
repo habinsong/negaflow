@@ -70,6 +70,8 @@ extension AppModel {
         selectionBoundFrameID: UUID? = nil
     ) async {
         guard developmentRequestIsCurrent(frame, selectionBoundFrameID: selectionBoundFrameID) else { return }
+        frame.developRequestCount += 1
+        defer { frame.developRequestCount -= 1 }
         LaunchTrace.markOnce("first developFrame begin")
         // 원본을 읽기 전에 iCloud 사본을 먼저 확보한다. 현상 슬롯을 잡은 뒤 커널 대기에 걸리면
         // 뒤따르는 현상이 전부 멈춘다.
@@ -119,6 +121,15 @@ extension AppModel {
         )
     }
 
+    /// 현상을 뒤에서 시작한다. 부른 순간부터 그리는 중으로 센다.
+    func scheduleDevelopment(of frame: ScanFrame, afterFastPreview: Bool = false) {
+        frame.developRequestCount += 1
+        Task {
+            defer { frame.developRequestCount -= 1 }
+            await afterFastPreview ? developFrameAfterFastPreview(frame) : developFrame(frame)
+        }
+    }
+
     func developmentRequestIsCurrent(
         _ frame: ScanFrame,
         selectionBoundFrameID: UUID?
@@ -129,6 +140,8 @@ extension AppModel {
     }
 
     func developFrameAfterFastPreview(_ frame: ScanFrame) async {
+        frame.developRequestCount += 1
+        defer { frame.developRequestCount -= 1 }
         // 원본 프리뷰 시드(백그라운드 디코드)를 먼저 기다린다. 네거티브는 이 단계에서
         // thumbnailImage 를 비워 두므로 seedFastPreview 가 포지티브 썸네일을 최초로 발행한다.
         if let seed = frame.initialThumbnailSeedTask, developSharesThumbnailSeedDecode(frame) {

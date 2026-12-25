@@ -24,9 +24,8 @@
 每个请求和每个响应都是一行 JSON。
 
 ```json
-{"id": 1, "op": "tool", "name": "develop_set", "args": {"photos": ["3f2a9c01"], "adjust": {"exposure": 0.3}}, "conversation": "…"}
-{"id": 1, "ok": true, "body": {"photos": 1, "rendering": true, "settings": {"exposure": 0.3}}}
-{"id": 2, "ok": true, "body": {}, "images": ["<base64 jpeg>"]}
+{"id": 1, "op": "tool", "name": "develop_set", "args": {"each": [{"photo": "3f2a9c01", "seen": "…", "set": {"exposure": 0.3}}]}, "conversation": "…"}
+{"id": 1, "ok": true, "body": {"photos": [{"id": "3f2a9c01", "n": 1, "settings": {"exposure": 0.3}, …}]}, "images": ["<base64 jpeg>"]}
 {"id": 1, "ok": false, "error": "…"}
 ```
 
@@ -37,6 +36,15 @@
 | `turn.begin`、`turn.end` | 标记一次用户请求的开始和结束，并指定权限 |
 | `turn.revertible`、`turn.revert` | 按请求撤销编辑 |
 | `approval.answer` | 用户对确认请求的回答 |
+| `decide.answer` | 聊天窗口的模型为 `decide` 事件中的照片决定的数值 |
+
+语言或外观更改时，应用会向打开的聊天窗口发送 `{"event": "application"}`。
+
+`job` 或 `develop_set` 等待期间，应用会向聊天窗口和调用方发送 `{"event": "progress", "tool": "scan", "done": 3, "total": 12, "fraction": 0.45}`。没有 `tool` 的事件表示等待结束。
+
+`develop_set` 在 `each` 中为每张照片接收一条数值；`same` 对全部 `photos` 使用同一组数值。`photo_view` 和改变照片外观的工具在渲染完成后返回带编号的拼版，以及每张照片的亮度、颜色和与默认值不同的设置。超过 64 张或等待 60 秒后，仍在渲染的内容会标记 `rendering`。
+
+`develop_set` 的 `asks` 把照片（`photos`）和针对这些照片的话（`ask`）成对列出；多次列出的照片只按最后一句处理。应用把这些照片分成 8 组左右，超过 64 张时每组最多 8 张，每组向聊天窗口发送一条 `{"event": "decide", "decision": "…", "ask": "…", "body": {…}, "images": […]}`。窗口以 `each`、`error` 或 `stopped` 回答。应用把全部数值作为一个撤销步骤写入，没有得到数值的照片列在 `missed` 中。回答被停止时不做任何更改。没有聊天窗口时，`asks` 返回错误。
 
 ## 权限
 
@@ -50,3 +58,5 @@
 只读对话只能使用读取类工具。其他 MCP 应用在没有对话窗口的情况下调用时，由 negaflow 自己弹出确认。
 
 工具与界面走同一条代码路径，因此编辑进入应用的撤销记录，原始文件保持不变。应用或已连接的扫描仪不支持的操作会以错误返回。
+
+随导出一起发送的设置只用于该次导出，应用的导出设置保持不变。

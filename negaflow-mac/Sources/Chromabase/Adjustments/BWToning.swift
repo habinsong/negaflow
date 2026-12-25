@@ -31,6 +31,8 @@ public struct BWToning: Codable, Sendable, Equatable {
     public var strength: Double
 
     public static let none = BWToning()
+    /// 톤 모드를 처음 켤 때의 세기.
+    public static let engagedStrength = 0.45
 
     public init(
         mode: BWToningMode = .none,

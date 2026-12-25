@@ -1,21 +1,24 @@
 import Foundation
 
 extension AppModel {
-    func moveSourceFiles(for requestedFrames: [ScanFrame], to destinationFolder: URL) {
+    @discardableResult
+    func moveSourceFiles(for requestedFrames: [ScanFrame], to destinationFolder: URL) -> Task<Bool, Never>? {
         let sourcePairs = sourcePairs(for: requestedFrames)
         switch SourceMovePlanner.files(sourcePairs, to: destinationFolder) {
         case .success(let plan):
-            Task { _ = await performSourceMove(plan) }
+            return Task { await performSourceMove(plan) }
         case .failure(let error):
             reportSourceMovePlanError(error)
+            return nil
         }
     }
 
-    func renameLibraryFolder(at sourceFolder: URL, to requestedName: String) {
+    @discardableResult
+    func renameLibraryFolder(at sourceFolder: URL, to requestedName: String) -> Task<Bool, Never>? {
         let name = FrameStorageNaming.sanitizeComponent(requestedName)
         guard !name.isEmpty else {
             statusMessage = text(AppLocalizedPhrase.sourceMoveFailedStatus)
-            return
+            return nil
         }
         let destination = sourceFolder.deletingLastPathComponent()
             .appendingPathComponent(name, isDirectory: true)
@@ -31,14 +34,14 @@ extension AppModel {
         } else {
             rollRename = nil
         }
-        moveLibraryFolder(from: sourceFolder, to: destination, rollRename: rollRename)
+        return moveLibraryFolder(from: sourceFolder, to: destination, rollRename: rollRename)
     }
 
     private func moveLibraryFolder(
         from sourceFolder: URL,
         to destinationFolder: URL,
         rollRename: (UUID, String)? = nil
-    ) {
+    ) -> Task<Bool, Never>? {
         let containedFrames = frames.filter {
             Self.isSourceURL($0.rawScanURL, inside: sourceFolder)
         }
@@ -48,9 +51,10 @@ extension AppModel {
             sources: sourcePairs(for: containedFrames)
         ) {
         case .success(let plan):
-            Task { _ = await performSourceMove(plan, rollRename: rollRename) }
+            return Task { await performSourceMove(plan, rollRename: rollRename) }
         case .failure(let error):
             reportSourceMovePlanError(error)
+            return nil
         }
     }
 

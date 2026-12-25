@@ -60,10 +60,13 @@ internal sealed class AgentAppTool(
     {
         IReadOnlyList<Catalog.LibraryFrameSnapshot> selected = photos.Selected;
         string message = workspace.Message;
+        int count = library.Frames.Count(frame => !frame.IsPreviewScan);
+        int shown = photos.Shown.Count;
         return AgentJson.Fields(
             ("tab", AgentJson.Name(workspace.Tab)),
             ("library", workspace.IsLibraryReady ? null : "loading"),
-            ("photo_count", library.Frames.Count(frame => !frame.IsPreviewScan)),
+            ("photo_count", count),
+            ("shown_count", shown == count ? null : shown),
             ("selected_count", selected.Count),
             ("selected", AgentJson.Array(selected.Take(ShownSelection).Select(frame => AgentPhotoIndex.Reference(frame.Id)))),
             ("active", library.ActiveFrameId is { } active ? AgentPhotoIndex.Reference(active) : null),

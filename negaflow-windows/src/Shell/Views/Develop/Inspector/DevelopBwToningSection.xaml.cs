@@ -43,6 +43,9 @@ public sealed partial class DevelopBwToningSection : UserControl
         BwToningOffItem.Content = AppResources.Get("developBwToningOff", "Content");
         BwToningSeleniumItem.Content = AppResources.Get("developBwToningSelenium", "Content");
         BwToningSepiaItem.Content = AppResources.Get("developBwToningSepia", "Content");
+        isSynchronizing = true;
+        LocalizedElement.RefreshSelection(BwToningModeSelector);
+        isSynchronizing = false;
         BwToningStrengthControl.Label = AppResources.Get("developBwToningStrength", "Text");
         BwToningShadowHueControl.Label = AppResources.Get("developBwToningShadowHue", "Text");
         BwToningHighlightHueControl.Label =

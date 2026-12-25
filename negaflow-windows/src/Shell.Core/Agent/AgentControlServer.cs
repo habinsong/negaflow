@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Negaflow.Catalog;
+using Negaflow.Shell.Agent.Tools;
 
 namespace Negaflow.Shell.Agent;
 
@@ -30,6 +31,7 @@ public sealed class AgentControlServer : IDisposable
 {
     public const int ProtocolVersion = 1;
     private const string ScanTool = "scan";
+    private static readonly TimeSpan DecisionWait = TimeSpan.FromMinutes(10);
 
     private readonly IAgentApplication application;
     private readonly AgentToolRouter router;
@@ -38,6 +40,7 @@ public sealed class AgentControlServer : IDisposable
     private readonly AgentControlPipe pipe;
     private readonly HashSet<AgentConnection> windows = [];
     private readonly Dictionary<string, TaskCompletionSource<bool>> approvals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TaskCompletionSource<AgentArguments>> decisions = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource lifetime = new();
 
     public AgentControlServer(
@@ -56,12 +59,23 @@ public sealed class AgentControlServer : IDisposable
 
     public void Start() => pipe.Start();
 
+    /// <summary>언어나 밝기가 바뀌었습니다. 열린 대화창이 <c>hello</c> 로 다시 읽습니다.</summary>
+    public void AnnounceApplication() => Announce(new JsonObject { ["event"] = "application" });
+
+    private void Announce(JsonObject message)
+    {
+        foreach (AgentConnection window in windows)
+        {
+            window.Send(message);
+        }
+    }
+
     public void Dispose()
     {
         lifetime.Cancel();
         pipe.Dispose();
         windows.Clear();
-        CancelApprovals();
+        CancelQuestions();
         lifetime.Dispose();
     }
 
@@ -72,7 +86,7 @@ public sealed class AgentControlServer : IDisposable
     {
         if (windows.Remove(connection) && windows.Count == 0)
         {
-            CancelApprovals();
+            CancelQuestions();
         }
     });
 
@@ -150,14 +164,21 @@ public sealed class AgentControlServer : IDisposable
             case "approval.answer":
                 Answer(arguments.String("approval"), arguments.Bool("allow") == true);
                 return AgentReply.Done;
+            case "decide.answer":
+                if (decisions.Remove(arguments.String("decision"), out TaskCompletionSource<AgentArguments>? asked))
+                {
+                    _ = asked.TrySetResult(arguments);
+                }
+                return AgentReply.Done;
             case "tool":
-                return await RunToolAsync(envelope.String("name"), arguments, conversation);
+                return await RunToolAsync(connection, envelope.String("name"), arguments, conversation);
             default:
                 throw new AgentToolException("unknown op");
         }
     }
 
-    private async Task<AgentReply> RunToolAsync(string name, AgentArguments arguments, string? conversation)
+    private async Task<AgentReply> RunToolAsync(
+        AgentConnection connection, string name, AgentArguments arguments, string? conversation)
     {
         IAgentTool tool = router.Find(name) ?? throw new AgentToolException($"unknown tool {name}");
         AgentToolEffect effect = tool.EffectOf(arguments);
@@ -173,7 +194,52 @@ public sealed class AgentControlServer : IDisposable
                 turns.Record(AffectedPhotos(tool, arguments), conversation);
             }
         }
-        return await tool.RunAsync(arguments, lifetime.Token);
+        void Report(JsonObject step) => AnnounceProgress(step, conversation, connection);
+        if (tool is AgentDevelopSetTool develop && arguments["asks"] is not null)
+        {
+            return conversation is null || windows.Count == 0
+                ? throw new AgentToolException("asks works only in the negaflow window; look at the photos and give each")
+                : await develop.RunAsync(
+                    arguments, Report, question => AskModelAsync(question, conversation), lifetime.Token);
+        }
+        return tool is IAgentReportingTool waiting
+            ? await waiting.RunAsync(arguments, Report, lifetime.Token)
+            : await tool.RunAsync(arguments, lifetime.Token);
+    }
+
+    /// <summary>대화창의 모델에게 사진 몇 장의 값을 묻습니다.</summary>
+    private async Task<AgentArguments> AskModelAsync(JsonObject question, string conversation)
+    {
+        string id = Guid.NewGuid().ToString("D");
+        TaskCompletionSource<AgentArguments> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        decisions.Add(id, answer);
+        question["event"] = "decide";
+        question["decision"] = id;
+        question["conversation"] = conversation;
+        Announce(question);
+        try
+        {
+            return await answer.Task.WaitAsync(DecisionWait, lifetime.Token);
+        }
+        catch (TimeoutException)
+        {
+            _ = decisions.Remove(id);
+            return new AgentArguments(new JsonObject { ["error"] = "no answer" });
+        }
+    }
+
+    private void AnnounceProgress(JsonObject step, string? conversation, AgentConnection caller)
+    {
+        step["event"] = "progress";
+        step["conversation"] = conversation;
+        if (conversation is not null)
+        {
+            Announce(step);
+        }
+        if (!windows.Contains(caller))
+        {
+            caller.Send(step);
+        }
     }
 
     private static IReadOnlyList<LibraryFrameSnapshot> AffectedPhotos(IAgentTool tool, AgentArguments arguments)
@@ -228,10 +294,7 @@ public sealed class AgentControlServer : IDisposable
             ("action", action),
             ("detail", detail),
             ("conversation", conversation));
-        foreach (AgentConnection window in windows)
-        {
-            window.Send(message);
-        }
+        Announce(message);
         return answer.Task;
     }
 
@@ -243,8 +306,14 @@ public sealed class AgentControlServer : IDisposable
         }
     }
 
-    private void CancelApprovals()
+    private void CancelQuestions()
     {
+        TaskCompletionSource<AgentArguments>[] asked = [.. decisions.Values];
+        decisions.Clear();
+        foreach (TaskCompletionSource<AgentArguments> answer in asked)
+        {
+            _ = answer.TrySetResult(new AgentArguments(new JsonObject { ["stopped"] = true }));
+        }
         TaskCompletionSource<bool>[] waiting = [.. approvals.Values];
         approvals.Clear();
         foreach (TaskCompletionSource<bool> answer in waiting)

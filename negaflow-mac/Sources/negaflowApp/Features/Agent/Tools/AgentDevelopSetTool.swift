@@ -1,15 +1,20 @@
 import Chromabase
 import Foundation
 
-/// 사진 여러 장에 현상 설정을 한 번에 적용한다. 되돌리기 한 단계로 묶인다.
+/// 사진마다 제 현상 값을 넣고 바뀐 사진을 돌려준다. 여러 장이어도 되돌리기 한 단계로 묶인다.
 @MainActor
-struct AgentDevelopSetTool: AgentTool {
+struct AgentDevelopSetTool: AgentReportingTool {
     let name = "develop_set"
     let model: AppModel
     let photos: AgentPhotoIndex
 
     func effect(of arguments: AgentArguments) -> AgentToolEffect { .change }
-    func affectedPhotos(_ arguments: AgentArguments) throws -> [ScanFrame] { try photos.resolve(arguments) }
+    func affectedPhotos(_ arguments: AgentArguments) throws -> [ScanFrame] {
+        let names = try arguments.strings("photos") + list("asks", in: arguments).flatMap { $0.strings("photos") }
+            + list("each", in: arguments).flatMap { $0.strings("photo") }
+        guard !names.isEmpty else { throw AgentToolError("photos, asks or each is required") }
+        return try photos.resolve(names)
+    }
 
     private struct Change {
         var process: DevelopmentProcess?
@@ -26,16 +31,21 @@ struct AgentDevelopSetTool: AgentTool {
         var offsets: [String: Double] = [:]
     }
 
-    func run(_ arguments: AgentArguments) async throws -> AgentReply {
-        let frames = try photos.resolve(arguments).filter { model.ownsFrame($0) }
-        let change = try change(arguments)
+    func run(_ arguments: AgentArguments, report: (AgentJSON) -> Void) async throws -> AgentReply {
+        let frames = try affectedPhotos(arguments).filter { model.ownsFrame($0) }
+        let common = try change(arguments, sliders: AgentArguments(arguments["same"]))
+        let own = try ownChanges(arguments)
+        let gamma = try arguments["input_gamma"].map(inputGamma)
         // 한 장이라도 값이 맞지 않으면 아무것도 바꾸지 않는다. 먼저 모두 계산하고 나서 넣는다.
         var results: [UUID: DevelopParameters] = [:]
-        for frame in frames { results[frame.id] = try result(of: change, on: frame) }
+        for frame in frames {
+            let shared = try result(of: common, on: frame.params)
+            results[frame.id] = try own[frame.id].map { try result(of: $0, on: shared) } ?? shared
+        }
 
         model.applyTransferredSettings(to: frames) { frame in
             guard let params = results[frame.id] else { return }
-            if let look = change.look { frame.preset = look }
+            if let look = common.look { frame.preset = look }
             frame.filmType = params.filmType
             frame.updateParams { $0 = params }
         }
@@ -45,17 +55,89 @@ struct AgentDevelopSetTool: AgentTool {
             model.developTarget = active.params.developTarget
             model.scannerProfileID = active.params.scannerProfileID
         }
-        if let gamma = arguments["input_gamma"] { try await setInputGamma(gamma, on: frames) }
+        if let gamma {
+            for frame in frames where frame.params.inputGamma != gamma {
+                guard await model.setInputGamma(gamma, for: frame) else { throw AgentToolError(model.statusMessage) }
+            }
+        }
 
-        let isQueued = await AgentRendering(model: model).render(frames)
-        return AgentReply(.compact([
-            "photos": AgentJSON(frames.count),
-            "rendering": isQueued ? true : nil,
-            "settings": frames.count == 1 ? AgentDevelopFields.changes(frames[0].params) : nil,
-        ]))
+        await AgentRendering(model: model).render(frames)
+        return try await AgentPhotoReport(model: model).reply(for: frames, report: report)
     }
 
-    private func change(_ arguments: AgentArguments) throws -> Change {
+    /// `asks` 로 맡긴 사진의 값을 받아 `each` 를 채운 뒤 넣는다. 값을 받지 못한 사진은 이유와 함께 `missed` 로 답한다.
+    func run(
+        _ arguments: AgentArguments, report: (AgentJSON) -> Void,
+        deciding: ([AgentAsk]) async throws -> (each: [AgentJSON], problems: [UUID: String])
+    ) async throws -> AgentReply {
+        let asks = try asks(arguments)
+        let asked = asks.flatMap(\.frames)
+        guard !asked.isEmpty else { return try await run(arguments, report: report) }
+        let answer = try await deciding(asks)
+        var usable: [UUID: AgentJSON] = [:], problems = answer.problems
+        for entry in answer.each {
+            guard let frame = try? photos.one(AgentArguments(entry)), asked.contains(where: { $0 === frame }) else { continue }
+            let own: AgentJSON = ["photo": .string(AgentPhotoIndex.reference(frame.id)), "set": entry["set"] ?? [:]]
+            do {
+                _ = try result(of: change(AgentArguments(nil), sliders: AgentArguments(own)), on: frame.params)
+                usable[frame.id] = own
+            } catch {
+                problems[frame.id] = (error as? AgentToolError)?.message ?? error.localizedDescription
+            }
+        }
+        guard !usable.isEmpty else {
+            throw AgentToolError("no photo got values: \(problems.values.min() ?? "the model named no photo"); give each")
+        }
+        let missed = asked.filter { usable[$0.id] == nil }.map {
+            ["photo": .string(AgentPhotoIndex.reference($0.id)), "reason": .string(problems[$0.id] ?? "no values")] as AgentJSON
+        }
+        var fields = arguments.fields
+        fields["each"] = .array((arguments["each"]?.arrayValue ?? []) + asked.compactMap { usable[$0.id] })
+        var reply = try await run(AgentArguments(.object(fields)), report: report)
+        if !missed.isEmpty { reply.body = reply.body.merging(["missed": .array(missed)]) }
+        return reply
+    }
+
+    private func list(_ key: String, in arguments: AgentArguments) throws -> [AgentArguments] {
+        guard let value = arguments[key] else { return [] }
+        guard let items = value.arrayValue else { throw AgentToolError("\(key) must be a list") }
+        return items.map { AgentArguments($0) }
+    }
+
+    /// 같은 말을 들을 사진끼리 묶는다. 여러 번 이름이 오른 사진은 마지막 말만 듣는다.
+    private func asks(_ arguments: AgentArguments) throws -> [AgentAsk] {
+        let own = try Set(list("each", in: arguments).map { try photos.one($0).id })
+        var order: [ScanFrame] = [], words: [UUID: String] = [:]
+        for item in try list("asks", in: arguments) {
+            let ask = try item.string("ask")
+            for frame in try photos.resolve(item) where model.ownsFrame(frame) && !own.contains(frame.id) {
+                if words[frame.id] == nil { order.append(frame) }
+                words[frame.id] = ask
+            }
+        }
+        var result: [AgentAsk] = []
+        for frame in order {
+            let text = words[frame.id, default: ""]
+            if let index = result.firstIndex(where: { $0.text == text }) { result[index].frames.append(frame) } else {
+                result.append(AgentAsk(text: text, frames: [frame]))
+            }
+        }
+        return result
+    }
+
+    /// 사진마다 따로 넣을 값. 함께 넣는 값 다음에 적용한다.
+    private func ownChanges(_ arguments: AgentArguments) throws -> [UUID: Change] {
+        var result: [UUID: Change] = [:]
+        for item in try list("each", in: arguments) {
+            let photo = try photos.one(item)
+            guard result.updateValue(try change(AgentArguments(nil), sliders: item), forKey: photo.id) == nil else {
+                throw AgentToolError("photo \(AgentPhotoIndex.reference(photo.id)) is in each twice")
+            }
+        }
+        return result
+    }
+
+    private func change(_ arguments: AgentArguments, sliders: AgentArguments) throws -> Change {
         var change = Change()
         change.process = try arguments.optionalString("process").map(DevelopmentProcess.init(agentName:))
         change.target = try arguments.value("target", as: DevelopTarget.self)
@@ -94,18 +176,21 @@ struct AgentDevelopSetTool: AgentTool {
             }
             change.baseMode = value
         }
-        change.settings = try arguments["set"].map(AgentDevelopFields.validated)
-        for (key, value) in arguments["adjust"]?.objectValue ?? [:] {
-            guard AgentDevelopFields.ranges[key] != nil, let number = value.doubleValue, number.isFinite else {
+        change.settings = try sliders["set"].map(AgentDevelopFields.validated)
+        for (key, value) in sliders["adjust"]?.objectValue ?? [:] {
+            guard let range = AgentDevelopFields.ranges[key], let number = value.doubleValue, number.isFinite else {
                 throw AgentToolError("adjust.\(key) is not a numeric setting")
+            }
+            guard abs(number) <= range.upperBound - range.lowerBound else {
+                throw AgentToolError("adjust.\(key) is too large; \(key) goes from \(range.lowerBound) to \(range.upperBound)")
             }
             change.offsets[key] = number
         }
         return change
     }
 
-    private func result(of change: Change, on frame: ScanFrame) throws -> DevelopParameters {
-        var params = frame.params
+    private func result(of change: Change, on current: DevelopParameters) throws -> DevelopParameters {
+        var params = current
         if let process = change.process {
             params.filmType = process.filmType
             params.isDigitalSource = process.isDigitalSource ? true : nil
@@ -157,16 +242,11 @@ struct AgentDevelopSetTool: AgentTool {
         return matches.contains { $0.id == id } ? id : nil
     }
 
-    private func setInputGamma(_ value: AgentJSON, on frames: [ScanFrame]) async throws {
-        let gamma: InputGammaInterpretation
-        if value.stringValue == "auto" { gamma = .automatic } else {
-            guard let number = value.doubleValue, let power = try? InputGammaInterpretation.power(number) else {
-                throw AgentToolError("input_gamma must be \"auto\" or a number between \(InputGammaInterpretation.range.lowerBound) and \(InputGammaInterpretation.range.upperBound)")
-            }
-            gamma = power
+    private func inputGamma(_ value: AgentJSON) throws -> InputGammaInterpretation {
+        if value.stringValue == "auto" { return .automatic }
+        guard let number = value.doubleValue, let power = try? InputGammaInterpretation.power(number) else {
+            throw AgentToolError("input_gamma must be \"auto\" or a number between \(InputGammaInterpretation.range.lowerBound) and \(InputGammaInterpretation.range.upperBound)")
         }
-        for frame in frames where frame.params.inputGamma != gamma {
-            guard await model.setInputGamma(gamma, for: frame) else { throw AgentToolError(model.statusMessage) }
-        }
+        return power
     }
 }

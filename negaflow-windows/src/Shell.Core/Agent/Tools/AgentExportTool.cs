@@ -56,21 +56,17 @@ internal sealed class AgentExportTool(
     private JsonNode Run(AgentArguments arguments)
     {
         Action action = arguments.Choice("action", Actions) ?? throw new AgentToolException("action is required");
-        if (action is Action.Export or Action.ApplyRecipe && arguments.OptionalString("recipe") is { } applied)
+        if (action is Action.Export or Action.QuickExport)
         {
-            ExportRecipe recipe = Recipe(applied);
-            preferences.UpdateExport(recipe.ApplyTo);
+            CheckOneTimeSettings(arguments, quick: action == Action.QuickExport);
+            return AgentExportStart.Run(
+                photos.Resolve(arguments), workspace, exporter, Order(arguments, quick: action == Action.QuickExport));
         }
-        Apply(new AgentArguments(arguments["settings"]));
-        ApplyQuick(new AgentArguments(arguments["quick_settings"]));
+        Keep(arguments, action == Action.ApplyRecipe ? arguments.OptionalString("recipe") : null);
         switch (action)
         {
             case Action.Settings or Action.ApplyRecipe:
                 return Settings();
-            case Action.Export or Action.QuickExport:
-                return AgentExportStart.Run(
-                    photos.Resolve(arguments), workspace, exporter, preferences,
-                    printLayout: arguments.Bool("print_layout") == true, quick: action == Action.QuickExport);
             case Action.SaveRecipe:
                 int before = preferences.Current.ExportRecipes.Recipes.Count;
                 string name = arguments.String("recipe");
@@ -96,12 +92,64 @@ internal sealed class AgentExportTool(
     private ExportRecipe Recipe(string name) => AgentPhotoIndex.Match(
         name, preferences.Current.ExportRecipes.Recipes, recipe => recipe.Id, recipe => recipe.Name, "recipe");
 
-    private void Apply(AgentArguments values)
+    /// <summary>함께 보낸 설정이 이번 내보내기에 쓰이는 것인지 봅니다.</summary>
+    private static void CheckOneTimeSettings(AgentArguments arguments, bool quick)
     {
-        if (values.Fields.Count == 0)
+        if (quick && (arguments.Has("settings") || arguments.Has("recipe")))
         {
-            return;
+            throw new AgentToolException("quick_export takes quick_settings; settings and recipe belong to export");
         }
+        if (!quick && arguments.Has("quick_settings"))
+        {
+            throw new AgentToolException("export takes settings; quick_settings belongs to quick_export");
+        }
+        if (new AgentArguments(arguments["settings"]).Has("soft_proof"))
+        {
+            throw new AgentToolException("soft_proof is an app setting; change it with action settings");
+        }
+    }
+
+    private AgentExportOrder Order(AgentArguments arguments, bool quick)
+    {
+        AgentExportOrder order = AgentExportOrder.From(
+            preferences.Current, printLayout: arguments.Bool("print_layout") == true, quick);
+        ExportSettings settings = arguments.OptionalString("recipe") is { } recipe
+            ? Recipe(recipe).ApplyTo(order.Settings)
+            : order.Settings;
+        AgentArguments values = new(arguments["settings"]);
+        return order with
+        {
+            Settings = Changed(settings, values).Normalize(),
+            QuickSettings = ChangedQuick(order.QuickSettings, new AgentArguments(arguments["quick_settings"])).Normalize(),
+            SoftProof = SoftProof(values, order.SoftProof),
+        };
+    }
+
+    /// <summary>값을 모두 읽은 다음 앱의 설정을 바꿉니다. 중간에 틀린 값이 있으면 아무것도 바뀌지 않습니다.</summary>
+    private void Keep(AgentArguments arguments, string? recipe)
+    {
+        AgentArguments values = new(arguments["settings"]);
+        ShellPreferences current = preferences.Current;
+        ExportSettings export = Changed(
+            recipe is null ? current.Export : Recipe(recipe).ApplyTo(current.Export), values);
+        QuickExportSettings quick = ChangedQuick(current.QuickExport, new AgentArguments(arguments["quick_settings"]));
+        SoftProofPreferences proof = SoftProof(values, current.SoftProof);
+        if (export != current.Export)
+        {
+            preferences.UpdateExport(_ => export);
+        }
+        if (quick != current.QuickExport)
+        {
+            preferences.UpdateQuickExport(_ => quick);
+        }
+        if (proof != current.SoftProof)
+        {
+            preferences.UpdateSoftProof(_ => proof);
+        }
+    }
+
+    private static ExportSettings Changed(ExportSettings current, AgentArguments values)
+    {
         if (values.Has("verification"))
         {
             throw new AgentToolException("negaflow for Windows has no verification setting; leave it out");
@@ -110,57 +158,43 @@ internal sealed class AgentExportTool(
         {
             throw new AgentToolException("negaflow for Windows has no rawScanTIFF format; use original_raw");
         }
-        // 값을 모두 읽은 다음 한 번에 바꿉니다. 중간에 틀린 값이 있으면 아무것도 바뀌지 않습니다.
-        ExportSettings next = preferences.Current.Export;
-        next = next with
+        return current with
         {
-            Format = values.Choice("format", Formats) ?? next.Format,
-            ColorSpace = values.Choice("color_space", ColorSpaces) ?? next.ColorSpace,
-            Dpi = values.Int("dpi", 1, 9_600) ?? next.Dpi,
-            LongEdge = values.Int("long_edge", 0, 60_000) ?? next.LongEdge,
-            JpegQuality = values.Double("jpeg_quality", 0, 1) ?? next.JpegQuality,
-            TiffCompression = Compression(values) ?? next.TiffCompression,
-            TiffBitDepth = BitDepth(values, "tiff_bits") ?? next.TiffBitDepth,
-            PngBitDepth = BitDepth(values, "png_bits") ?? next.PngBitDepth,
-            PreserveAlpha = values.Bool("preserve_alpha") ?? next.PreserveAlpha,
-            MetadataPolicy = values.Choice("metadata", MetadataPolicies) ?? next.MetadataPolicy,
-            OutputSharpening = values.Double("sharpening", 0, 1) ?? next.OutputSharpening,
-            OutputSharpeningMedium = values.Choice("sharpening_medium", Media) ?? next.OutputSharpeningMedium,
-            WriteSidecar = values.Bool("sidecar") ?? next.WriteSidecar,
-            WriteMainFlatMaster = values.Bool("flat_master") ?? next.WriteMainFlatMaster,
-            WriteOriginalRaw = values.Bool("original_raw") ?? next.WriteOriginalRaw,
-            NamingTemplate = NamePattern(values) ?? next.NamingTemplate,
-            SequenceStart = values.Int("sequence_start", 1, 999_999) ?? next.SequenceStart,
-            FolderPath = Folder(values) ?? next.FolderPath,
+            Format = values.Choice("format", Formats) ?? current.Format,
+            ColorSpace = values.Choice("color_space", ColorSpaces) ?? current.ColorSpace,
+            Dpi = values.Int("dpi", 1, 9_600) ?? current.Dpi,
+            LongEdge = values.Int("long_edge", 0, 60_000) ?? current.LongEdge,
+            JpegQuality = values.Double("jpeg_quality", 0, 1) ?? current.JpegQuality,
+            TiffCompression = Compression(values) ?? current.TiffCompression,
+            TiffBitDepth = BitDepth(values, "tiff_bits") ?? current.TiffBitDepth,
+            PngBitDepth = BitDepth(values, "png_bits") ?? current.PngBitDepth,
+            PreserveAlpha = values.Bool("preserve_alpha") ?? current.PreserveAlpha,
+            MetadataPolicy = values.Choice("metadata", MetadataPolicies) ?? current.MetadataPolicy,
+            OutputSharpening = values.Double("sharpening", 0, 1) ?? current.OutputSharpening,
+            OutputSharpeningMedium = values.Choice("sharpening_medium", Media) ?? current.OutputSharpeningMedium,
+            WriteSidecar = values.Bool("sidecar") ?? current.WriteSidecar,
+            WriteMainFlatMaster = values.Bool("flat_master") ?? current.WriteMainFlatMaster,
+            WriteOriginalRaw = values.Bool("original_raw") ?? current.WriteOriginalRaw,
+            NamingTemplate = NamePattern(values) ?? current.NamingTemplate,
+            SequenceStart = values.Int("sequence_start", 1, 999_999) ?? current.SequenceStart,
+            FolderPath = Folder(values) ?? current.FolderPath,
         };
-        SoftProofPreferences proof = SoftProof(values, preferences.Current.SoftProof);
-        preferences.UpdateExport(_ => next);
-        if (proof != preferences.Current.SoftProof)
-        {
-            preferences.UpdateSoftProof(_ => proof);
-        }
     }
 
-    private void ApplyQuick(AgentArguments values)
+    private static QuickExportSettings ChangedQuick(QuickExportSettings current, AgentArguments values)
     {
-        if (values.Fields.Count == 0)
-        {
-            return;
-        }
         if (values.Has("png_bits"))
         {
             throw new AgentToolException("quick export on Windows always writes 16-bit PNG; leave out png_bits");
         }
-        QuickExportSettings next = preferences.Current.QuickExport;
-        next = next with
+        return current with
         {
-            Format = values.Choice("format", QuickFormats) ?? next.Format,
-            Dpi = values.Int("dpi", 1, 9_600) ?? next.Dpi,
-            LongEdge = values.Int("long_edge", 0, 60_000) ?? next.LongEdge,
-            JpegQuality = values.Double("jpeg_quality", 0, 1) ?? next.JpegQuality,
-            FolderPath = Folder(values) ?? next.FolderPath,
+            Format = values.Choice("format", QuickFormats) ?? current.Format,
+            Dpi = values.Int("dpi", 1, 9_600) ?? current.Dpi,
+            LongEdge = values.Int("long_edge", 0, 60_000) ?? current.LongEdge,
+            JpegQuality = values.Double("jpeg_quality", 0, 1) ?? current.JpegQuality,
+            FolderPath = Folder(values) ?? current.FolderPath,
         };
-        preferences.UpdateQuickExport(_ => next);
     }
 
     /// <summary>화면은 LZW 를 내주지 않습니다. 같은 무손실인 Deflate 로 바꿉니다.</summary>
@@ -287,9 +321,7 @@ internal static class AgentExportStart
         IReadOnlyList<Catalog.LibraryFrameSnapshot> frames,
         IAgentWorkspace workspace,
         IAgentExporter exporter,
-        IAgentPreferences preferences,
-        bool printLayout,
-        bool quick)
+        AgentExportOrder order)
     {
         if (exporter.IsRunning)
         {
@@ -304,11 +336,9 @@ internal static class AgentExportStart
             throw new AgentToolException($"{AgentPhotoIndex.Reference(blocked.Id)} cannot be developed");
         }
         workspace.Select([.. frames.Select(frame => frame.Id)]);
-        exporter.Start(printLayout, quick);
+        exporter.Start(order);
         JsonObject status = exporter.Status as JsonObject ?? [];
-        status["folder"] = quick
-            ? preferences.Current.ResolvedQuickExport.FolderPath
-            : preferences.Current.ResolvedExport.FolderPath;
+        status["folder"] = order.Folder;
         return status;
     }
 }

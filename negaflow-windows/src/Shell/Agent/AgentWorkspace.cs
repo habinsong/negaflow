@@ -29,7 +29,17 @@ internal sealed class AgentWorkspace(
 
     public string Message => AppStatusMessage.Shared.Message;
 
+    public string? Error =>
+        AppErrorLog.Shared.Latest?.Message is { } error && error == Message ? error : null;
+
     public void Select(IReadOnlyList<string> frameIds) => shell.SelectPhotos(frameIds);
+
+    public IReadOnlyList<string> Shown =>
+    [
+        .. (Tab == WorkspaceModule.Library
+            ? shell.LibraryWorkspace.projection.Shown
+            : FilmstripPresentation.Project(library, state)).Select(item => item.Id),
+    ];
 
     public void FramesChanged() => shell.ReloadPhotos();
 

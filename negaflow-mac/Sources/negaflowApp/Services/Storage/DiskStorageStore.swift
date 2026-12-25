@@ -189,11 +189,13 @@ final class DiskStorageStore: ObservableObject {
     var thumbnailsURL: URL {
         managedURL(named: FolderName.thumbnails, customPath: thumbnailsPath)
     }
+    /// 내보내기 한 번에만 쓰는 폴더. 저장하지 않는다.
+    var temporaryExportURL: URL?
     var exportURL: URL {
-        managedURL(named: FolderName.export, customPath: exportPath)
+        temporaryExportURL ?? managedURL(named: FolderName.export, customPath: exportPath)
     }
     var quickExportURL: URL {
-        managedURL(named: FolderName.quickExport, customPath: quickExportPath)
+        temporaryExportURL ?? managedURL(named: FolderName.quickExport, customPath: quickExportPath)
     }
     /// 스캔 원본 TIFF 보관 폴더(루트 고정 하위). 캐시가 아니라 원본이므로 캐시 지우기 대상이 아니다.
     var scansURL: URL {

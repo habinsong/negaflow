@@ -24,9 +24,8 @@
 リクエストも応答も 1 行に JSON 1 件です。
 
 ```json
-{"id": 1, "op": "tool", "name": "develop_set", "args": {"photos": ["3f2a9c01"], "adjust": {"exposure": 0.3}}, "conversation": "…"}
-{"id": 1, "ok": true, "body": {"photos": 1, "rendering": true, "settings": {"exposure": 0.3}}}
-{"id": 2, "ok": true, "body": {}, "images": ["<base64 jpeg>"]}
+{"id": 1, "op": "tool", "name": "develop_set", "args": {"each": [{"photo": "3f2a9c01", "seen": "…", "set": {"exposure": 0.3}}]}, "conversation": "…"}
+{"id": 1, "ok": true, "body": {"photos": [{"id": "3f2a9c01", "n": 1, "settings": {"exposure": 0.3}, …}]}, "images": ["<base64 jpeg>"]}
 {"id": 1, "ok": false, "error": "…"}
 ```
 
@@ -37,6 +36,15 @@
 | `turn.begin`、`turn.end` | ユーザーの依頼 1 件の始まりと終わり、権限の指定 |
 | `turn.revertible`、`turn.revert` | 依頼の単位で編集を元に戻す |
 | `approval.answer` | 確認の依頼に対するユーザーの答え |
+| `decide.answer` | `decide` イベントで尋ねた写真について、チャットウィンドウのモデルが決めた値 |
+
+言語または外観が変わると、アプリは開いているチャットウィンドウに `{"event": "application"}` を送ります。
+
+`job` または `develop_set` が待っている間、アプリはチャットウィンドウと呼び出し元に `{"event": "progress", "tool": "scan", "done": 3, "total": 12, "fraction": 0.45}` を送ります。`tool` のないイベントは待機の終わりを表します。
+
+`develop_set` は `each` に写真ごとの値を 1 件ずつ受け取ります。`same` は `photos` 全体に同じ値を入れます。`photo_view` と見た目を変えるツールは描画が終わってから、番号付きのシートと、写真ごとの明るさ、色、初期値と異なる設定を返します。64 枚を超えるか 60 秒を過ぎると、描画中のものに `rendering` が付きます。
+
+`develop_set` の `asks` には、写真（`photos`）とその写真への言葉（`ask`）を組にして書きます。複数回書かれた写真は最後の言葉だけに従います。アプリはこれらの写真を 8 組前後に、64 枚を超えると最大 8 枚ずつに分け、組ごとに `{"event": "decide", "decision": "…", "ask": "…", "body": {…}, "images": […]}` をチャットウィンドウに送ります。ウィンドウは `each`、または `error`、`stopped` で答えます。アプリは取り消し 1 回分としてまとめて適用し、値のない写真を `missed` に記します。回答が止められた場合は何も変えません。チャットウィンドウがなければ `asks` はエラーを返します。
 
 ## 権限
 
@@ -50,3 +58,5 @@
 読み取りのみの会話では、読み取りのツールだけが動きます。ほかの MCP アプリが会話ウインドウなしで呼び出したときは、negaflow が自分で確認を出します。
 
 ツールは画面と同じコードを通ります。編集はアプリの取り消し履歴に入り、元ファイルは変わりません。アプリや接続中のスキャナーが対応していない作業はエラーで返します。
+
+書き出しと一緒に送った設定はその書き出しだけに使われ、アプリの書き出し設定は変わりません。

@@ -36,7 +36,11 @@ struct AgentLibraryEditTool: AgentTool {
 
     func affectedPhotos(_ arguments: AgentArguments) throws -> [ScanFrame] {
         guard arguments["photos"] != nil else { return [] }
-        return try photos.resolve(arguments)
+        let chosen = try photos.resolve(arguments)
+        guard arguments.optionalString("action") == Action.trashFiles.rawValue,
+              let plan = model.sourceDeletionPlan(for: chosen) else { return chosen }
+        let lost = Set(plan.groups.flatMap(\.frameIDs))
+        return model.frames.filter { lost.contains($0.id) }
     }
 
     /// 라이브러리 정리 가운데 차례 기록에 담기는 값은 별점과 깃발뿐이다.
@@ -46,9 +50,18 @@ struct AgentLibraryEditTool: AgentTool {
 
     func approvalDetail(_ arguments: AgentArguments) -> String {
         let target = arguments.optionalString("path") ?? arguments.optionalString("folder")
-            ?? arguments.optionalString("collection") ?? arguments.optionalString("roll")
+            ?? arguments.optionalString("collection").map(collectionTitle)
+            ?? arguments.optionalString("roll").map { (try? photos.roll($0))?.name ?? $0 }
+        let title = [target, arguments.optionalString("name")].compactMap { $0 }.joined(separator: " → ")
+        let files = arguments.strings("paths").map { ($0 as NSString).lastPathComponent }
         let names = (try? affectedPhotos(arguments))?.map(\.displayName) ?? []
-        return [target, Self.list(names)].compactMap { $0 }.joined(separator: "\n")
+        return [title.isEmpty ? nil : title, Self.list(files), Self.list(names)]
+            .compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private func collectionTitle(_ name: String) -> String {
+        (try? photos.manualCollection(name))?.name ?? (try? photos.smartCollection(name))?.name
+            ?? (try? photos.savedSearch(name))?.name ?? name
     }
 
     func run(_ arguments: AgentArguments) async throws -> AgentReply {
@@ -57,7 +70,7 @@ struct AgentLibraryEditTool: AgentTool {
         }
         switch action {
         case .importFiles: return try await importFiles(arguments)
-        case .createFolder, .renameFolder, .removeFolder, .moveFiles: return try folder(action, arguments)
+        case .createFolder, .renameFolder, .removeFolder, .moveFiles: return try await folder(action, arguments)
         case .createCollection, .renameCollection, .deleteCollection, .addToCollection, .removeFromCollection,
              .saveSearch:
             return try collection(action, arguments)
@@ -78,13 +91,17 @@ struct AgentLibraryEditTool: AgentTool {
         case .rename:
             let frame = try photos.one(arguments)
             guard let number = try arguments.int("number", in: 1...Int.max) else { throw AgentToolError("number is required") }
-            guard model.renamePhotoNumber(number, for: frame) else { throw AgentToolError(model.statusMessage) }
+            guard model.renamePhotoNumber(number, for: frame) else {
+                throw AgentToolError("photo number \(number) is already used in this folder")
+            }
         case .virtualCopy:
             let before = Set(model.frames.map(\.id))
-            try photos.resolve(arguments).forEach(model.createVirtualCopy)
-            return AgentReply(["created": .array(newPhotos(since: before))])
+            try await framesReadyToCopy(arguments).forEach(model.createVirtualCopy)
+            let created = newPhotos(since: before)
+            try require(!created.isEmpty)
+            return AgentReply(["created": .array(created)])
         case .proofCopy:
-            let frames = try photos.resolve(arguments)
+            let frames = try await framesReadyToCopy(arguments)
             let copies = frames.compactMap { model.createProofCopy(from: $0) }
             guard !copies.isEmpty else {
                 throw AgentToolError("proof copies need soft proof; turn it on with export settings soft_proof")
@@ -93,7 +110,7 @@ struct AgentLibraryEditTool: AgentTool {
         case .removeFromLibrary: model.removeFramesFromLibrary(try photos.resolve(arguments))
         case .trashFiles:
             guard let plan = model.sourceDeletionPlan(for: try photos.resolve(arguments)) else {
-                throw AgentToolError(model.statusMessage)
+                throw AgentToolError("these photos own no original file; use remove_from_library")
             }
             guard await model.performSourceDeletion(plan) else { throw AgentToolError(model.statusMessage) }
         case .relink: return try relink(arguments)
@@ -102,6 +119,17 @@ struct AgentLibraryEditTool: AgentTool {
             guard await model.createLibraryBackupNow() else { throw AgentToolError(model.statusMessage) }
         }
         return AgentReply()
+    }
+
+    /// 결함 제거 기록을 읽기 전에 복사하면 사본이 그 기록을 잃는다.
+    private func framesReadyToCopy(_ arguments: AgentArguments) async throws -> [ScanFrame] {
+        let frames = try photos.resolve(arguments)
+        for frame in frames {
+            guard await model.loadDeferredDefectEdits(frame) else {
+                throw AgentToolError("the dust removal of \(AgentPhotoIndex.reference(frame.id)) could not be read")
+            }
+        }
+        return frames
     }
 
     private func newPhotos(since before: Set<UUID>) -> [AgentJSON] {
@@ -159,7 +187,7 @@ struct AgentLibraryEditTool: AgentTool {
         return URL(fileURLWithPath: expanded, isDirectory: isDirectory.boolValue).standardizedFileURL
     }
 
-    private func folder(_ action: Action, _ arguments: AgentArguments) throws -> AgentReply {
+    private func folder(_ action: Action, _ arguments: AgentArguments) async throws -> AgentReply {
         switch action {
         case .createFolder:
             let parent = Self.fileURL(try arguments.string("path"))
@@ -168,19 +196,25 @@ struct AgentLibraryEditTool: AgentTool {
             }
             return AgentReply(["path": .string(folder.path)])
         case .renameFolder:
-            model.renameLibraryFolder(at: Self.fileURL(try arguments.string("path")), to: try arguments.string("name"))
+            let path = Self.fileURL(try arguments.string("path"))
+            try await finished(model.renameLibraryFolder(at: path, to: try arguments.string("name")))
         case .removeFolder:
             let path = Self.fileURL(try arguments.string("path")).path
             guard let folder = model.libraryFolders.first(where: { $0.url.path == path }) else {
                 throw AgentToolError("\(path) is not a library folder")
             }
             model.removeLibraryFolder(folder)
+            return AgentReply()
         default:
             let folder = Self.fileURL(try arguments.string("folder"))
             guard folder.hasDirectoryPath else { throw AgentToolError("\(folder.path) is not a folder") }
-            model.moveSourceFiles(for: try photos.resolve(arguments), to: folder)
+            try await finished(model.moveSourceFiles(for: try photos.resolve(arguments), to: folder))
         }
         return AgentReply(["message": .string(model.statusMessage)])
+    }
+
+    private func finished(_ move: Task<Bool, Never>?) async throws {
+        guard await move?.value == true else { throw AgentToolError(model.statusMessage) }
     }
 
     private func collection(_ action: Action, _ arguments: AgentArguments) throws -> AgentReply {
@@ -226,14 +260,11 @@ struct AgentLibraryEditTool: AgentTool {
     private func roll(_ action: Action, _ arguments: AgentArguments) throws -> AgentReply {
         if action == .createRoll {
             let film = try arguments.value("film_type", as: FilmType.self) ?? .colorNegative
+            let frames = arguments["photos"] == nil ? [] : try photos.resolve(arguments)
             guard let roll = model.createPhysicalRoll(
                 name: try arguments.string("name"), filmType: film, activate: arguments.bool("activate") == true
-            ) else { throw AgentToolError(model.statusMessage) }
-            if arguments["photos"] != nil {
-                for frame in try photos.resolve(arguments) {
-                    model.moveOriginalFrameFamily(containing: frame, toRollID: roll.id)
-                }
-            }
+            ) else { throw AgentToolError("the roll could not be created") }
+            for frame in frames { try require(model.moveOriginalFrameFamily(containing: frame, toRollID: roll.id)) }
             return AgentReply(["roll": .string(AgentPhotoIndex.reference(roll.id))])
         }
         let roll = try photos.roll(try arguments.string("roll"))
@@ -293,8 +324,6 @@ struct AgentLibraryEditTool: AgentTool {
     }
 
     private func require(_ succeeded: Bool) throws {
-        guard succeeded else {
-            throw AgentToolError(model.statusMessage.isEmpty ? "the change was not accepted" : model.statusMessage)
-        }
+        guard succeeded else { throw AgentToolError("the change was not accepted") }
     }
 }

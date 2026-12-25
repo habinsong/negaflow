@@ -27,6 +27,7 @@ public static class AgentToolbox
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(photos);
         LibraryHostService library = app.Library;
+        AgentPhotoReport report = new(app.Rendering, app.Images);
         return new AgentToolRouter(
         [
             new AgentAppTool(library, photos, app.Workspace, app.Scanner, app.Exporter),
@@ -34,15 +35,15 @@ public static class AgentToolbox
                 library, photos, app.Presets,
                 () => app.Preferences.Current.ExportRecipes.Recipes, () => app.Preferences.PrintTemplates),
             new AgentLibraryEditTool(library, photos, app.Rendering, app.Workspace, app.Preferences),
-            new AgentPhotoViewTool(photos, app.Rendering, app.Images),
+            new AgentPhotoViewTool(photos, report, app.Images),
             new AgentDevelopOptionsTool(),
             new AgentDevelopGetTool(photos),
-            new AgentDevelopSetTool(library, photos, app.Rendering),
+            new AgentDevelopSetTool(library, photos, app.Rendering, report),
             new AgentDevelopActionTool(
-                library, photos, app.Rendering,
+                library, photos, app.Rendering, report,
                 new AgentAutoAdjust(library, app.AutoAdjust, app.ToneLimits), app.NegativeLimits, app.Presets),
-            new AgentTransformTool(library, photos, app.Rendering, app.Images),
-            new AgentLocalAdjustTool(library, photos, app.Rendering),
+            new AgentTransformTool(library, photos, app.Rendering, report, app.Images),
+            new AgentLocalAdjustTool(library, photos, app.Rendering, report),
             new AgentGrainMendTool(
                 library, photos, app.Rendering, new AgentDefectDetector(library, app.DefectDetection)),
             new AgentExportTool(photos, app.Preferences, app.Workspace, app.Exporter),

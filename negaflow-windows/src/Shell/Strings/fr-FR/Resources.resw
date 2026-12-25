@@ -1519,6 +1519,10 @@ Chargez un scanner depuis Bibliothèque pour numériser un film.</value>
   <data name="libraryMoveSourceToTrash.Content" xml:space="preserve"><value>Placer le fichier source dans la corbeille</value><comment>AppLocalizedPhrase.moveSourceToTrash</comment></data>
   <data name="deleteSourceConfirmationTitle.Text" xml:space="preserve"><value>Placer le fichier source dans la corbeille ?</value><comment>AppLocalizedPhrase.deleteSourceConfirmationTitle</comment></data>
   <data name="deleteSourceConfirmationMessageFormat.Text" xml:space="preserve"><value>%d éléments du catalogue partagent %d fichier(s) source. Ils seront tous retirés de negaflow. %s</value><comment>AppLocalizedPhrase.deleteSourceConfirmationMessageFormat</comment></data>
+  <data name="sourceDeletionPlanChangedStatus.Text" xml:space="preserve"><value>L’ensemble des sources a changé. Vérifiez à nouveau la suppression.</value><comment>AppLocalizedPhrase.sourceDeletionPlanChangedStatus</comment></data>
+  <data name="sourceDeletionMoveFailedStatus.Text" xml:space="preserve"><value>Les sources n’ont pas pu être placées dans la corbeille. Le catalogue n’a pas été modifié.</value><comment>AppLocalizedPhrase.sourceDeletionMoveFailedStatus</comment></data>
+  <data name="sourceDeletionCatalogFailedStatus.Text" xml:space="preserve"><value>Le catalogue n’a pas pu être validé. Les sources ont été restaurées.</value><comment>AppLocalizedPhrase.sourceDeletionCatalogFailedStatus</comment></data>
+  <data name="sourceDeletionRollbackFailedStatus.Text" xml:space="preserve"><value>Le catalogue n’a pas été modifié, mais certaines sources n’ont pas pu être restaurées. Récupérez-les dans la corbeille.</value><comment>AppLocalizedPhrase.sourceDeletionRollbackFailedStatus</comment></data>
   <data name="printSurface.Text" xml:space="preserve"><value>Surface</value><comment>AppLocalizedText.printSurface</comment></data>
   <data name="printSurfaceGlossy.Text" xml:space="preserve"><value>Brillant</value><comment>AppLocalizedText.printSurfaceGlossy</comment></data>
   <data name="printSurfaceMatte.Text" xml:space="preserve"><value>Mat</value><comment>AppLocalizedText.printSurfaceMatte</comment></data>

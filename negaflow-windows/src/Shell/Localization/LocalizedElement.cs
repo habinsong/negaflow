@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace Negaflow.Shell.Localization;
 
@@ -59,7 +60,7 @@ internal static class LocalizedElement
 
     /// <summary>
     /// 창 제목처럼 <see cref="FrameworkElement"/> 가 아닌 자리를 위한 것입니다. 창은
-    /// 붙었다 떼였다 하지 않으므로 닫힐 때까지 듣습니다.
+    /// 붙었다 떼였다 하지 않으므로 닫힐 때까지 듣습니다. 글꼴도 함께 바꿉니다.
     /// </summary>
     public static void Track(Window window, Action localize)
     {
@@ -70,11 +71,30 @@ internal static class LocalizedElement
         {
             _ = sender;
             _ = args;
+            if (window.Content is FrameworkElement root)
+            {
+                LanguageFont.Change(root);
+            }
             localize();
         }
 
         AppResources.LanguageChanged += OnLanguageChanged;
         window.Closed += (_, _) => AppResources.LanguageChanged -= OnLanguageChanged;
+        LanguageFont.Apply(window.Content);
         localize();
+    }
+
+    /// <summary>
+    /// 닫힌 콤보 상자는 항목 문구를 바꿔도 옛 글자를 보여 줍니다. 같은 항목을 다시 고릅니다.
+    /// 고름 이벤트는 부르는 쪽에서 막아야 합니다.
+    /// </summary>
+    public static void RefreshSelection(params ComboBox[] boxes)
+    {
+        foreach (ComboBox box in boxes)
+        {
+            int index = box.SelectedIndex;
+            box.SelectedIndex = -1;
+            box.SelectedIndex = index;
+        }
     }
 }

@@ -191,7 +191,7 @@ extension AppModel {
             let analysisChanged = AnalysisRegion.cacheKey(for: settledTransform)
                 != frame.cachedDevelopedAnalysisKey
             if frame.debugOverlayEnabled || analysisChanged {
-                Task { await self.developFrame(frame) }
+                scheduleDevelopment(of: frame)
             }
             return
         }

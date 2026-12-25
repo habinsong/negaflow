@@ -1519,6 +1519,10 @@
   <data name="libraryMoveSourceToTrash.Content" xml:space="preserve"><value>元ファイルをゴミ箱に移動</value><comment>AppLocalizedPhrase.moveSourceToTrash</comment></data>
   <data name="deleteSourceConfirmationTitle.Text" xml:space="preserve"><value>元ファイルをゴミ箱に移動しますか？</value><comment>AppLocalizedPhrase.deleteSourceConfirmationTitle</comment></data>
   <data name="deleteSourceConfirmationMessageFormat.Text" xml:space="preserve"><value>%d件のカタログ項目が%d個の元ファイルを共有しています。すべてnegaflowから削除されます。%s</value><comment>AppLocalizedPhrase.deleteSourceConfirmationMessageFormat</comment></data>
+  <data name="sourceDeletionPlanChangedStatus.Text" xml:space="preserve"><value>原本の関連付けが変更されました。削除対象をもう一度確認してください。</value><comment>AppLocalizedPhrase.sourceDeletionPlanChangedStatus</comment></data>
+  <data name="sourceDeletionMoveFailedStatus.Text" xml:space="preserve"><value>元ファイルをゴミ箱に移動できませんでした。カタログは変更されていません。</value><comment>AppLocalizedPhrase.sourceDeletionMoveFailedStatus</comment></data>
+  <data name="sourceDeletionCatalogFailedStatus.Text" xml:space="preserve"><value>カタログを確定できなかったため、元ファイルを復元しました。</value><comment>AppLocalizedPhrase.sourceDeletionCatalogFailedStatus</comment></data>
+  <data name="sourceDeletionRollbackFailedStatus.Text" xml:space="preserve"><value>カタログは変更されていませんが、一部の元ファイルを復元できませんでした。ゴミ箱から復元してください。</value><comment>AppLocalizedPhrase.sourceDeletionRollbackFailedStatus</comment></data>
   <data name="printSurface.Text" xml:space="preserve"><value>表面</value><comment>AppLocalizedText.printSurface</comment></data>
   <data name="printSurfaceGlossy.Text" xml:space="preserve"><value>光沢</value><comment>AppLocalizedText.printSurfaceGlossy</comment></data>
   <data name="printSurfaceMatte.Text" xml:space="preserve"><value>マット</value><comment>AppLocalizedText.printSurfaceMatte</comment></data>

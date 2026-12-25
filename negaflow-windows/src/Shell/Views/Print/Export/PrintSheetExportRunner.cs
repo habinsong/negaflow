@@ -67,22 +67,24 @@ internal sealed class PrintSheetExportRunner
     }
 
     /// <summary>출력 탭의 "내보내기" 폴더로, 고른 형식으로 판을 씁니다.</summary>
-    internal Task RunExportAsync(ExportSettings settings) =>
-        outputTasks.RunAsync(() => RunAsync(settings, quick: false));
+    internal Task RunExportAsync(ExportSettings settings, SoftProofPreferences? proof = null) =>
+        outputTasks.RunAsync(() => RunAsync(settings, proof, quick: false));
 
     /// <summary>출력 탭의 "빠른 내보내기" 폴더로, 고른 형식으로 판을 씁니다.</summary>
-    internal Task RunQuickExportAsync(QuickExportSettings settings) =>
-        // 빠른 내보내기는 폴더·형식·품질만 다릅니다. 부속 파일은 macOS 와 같이 전부 끕니다.
+    internal Task RunQuickExportAsync(QuickExportSettings settings, SoftProofPreferences? proof = null) =>
+        // 빠른 내보내기는 폴더·형식·품질·dpi 만 다릅니다. 부속 파일은 macOS 와 같이 전부 끕니다.
         outputTasks.RunAsync(() => RunAsync(
             new ExportSettings
             {
                 FolderPath = settings.FolderPath,
                 Format = settings.Format,
                 JpegQuality = settings.JpegQuality,
+                Dpi = settings.Dpi,
             },
+            proof,
             quick: true));
 
-    private async Task RunAsync(ExportSettings settings, bool quick)
+    private async Task RunAsync(ExportSettings settings, SoftProofPreferences? proof, bool quick)
     {
         string destinationFolder = settings.FolderPath;
         Negaflow.Interop.DevelopExportFormat format = settings.Format;
@@ -91,6 +93,7 @@ internal sealed class PrintSheetExportRunner
         {
             return;
         }
+        LastFiles = [];
         IReadOnlyList<LibraryFrameSnapshot> selection = sources();
         if (state() is not { } presentation || selection.Count == 0)
         {
@@ -107,7 +110,7 @@ internal sealed class PrintSheetExportRunner
         // 있어야 하는데 없으면 **내보내지 않고** 알립니다 — 그대로 내면 랩이 받는 색이 달라집니다.
         PrintOutputProfileChoice profile = format == Negaflow.Interop.DevelopExportFormat.Dng16
             ? PrintOutputProfileChoice.None
-            : PrintOutputProfile.For(selection, presentation.Current.Print, presentation.Current.SoftProof);
+            : PrintOutputProfile.For(selection, presentation.Current.Print, proof ?? presentation.Current.SoftProof);
         if (profile.Missing)
         {
             reportFailure(AppResources.Get("printOutputProfileRequired", "Text"));
@@ -122,7 +125,6 @@ internal sealed class PrintSheetExportRunner
             PrintSheetArtifactPolicy.For(settings, quick, package);
 
         isRunning = true;
-        LastFiles = [];
         reportFailure(null);
         // 판을 쓰는 동안 도구 모음의 원형 표시를 돌립니다. 장수를 알고 있으므로 현상뷰와
         // 같은 방식으로 0/장수 에서 시작합니다.
@@ -135,7 +137,7 @@ internal sealed class PrintSheetExportRunner
             using IDisposable _pressed = ExportTrace.Measure("print sheet total");
             PrintSheetWriteResult result = await PrintSheetWriter.WriteAsync(
                 selection,
-                presentation.Current.Print,
+                presentation.Current.Print.AtExportDpi(settings.Dpi),
                 destinationFolder,
                 LibraryFrameNaming.DisplayName(selection[0]),
                 textRasterHost,

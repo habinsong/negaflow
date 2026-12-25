@@ -1,5 +1,6 @@
 import AppKit
 import Chromabase
+import Combine
 
 /// 플러그인의 요청을 받아 앱 동작으로 옮긴다. 실제 일은 `Tools/` 의 도구가 하고, 여기서는
 /// 연결·권한·되돌리기 묶음만 다룬다.
@@ -13,10 +14,12 @@ final class AgentControlServer {
     private let model: AppModel
     private let router: AgentToolRouter
     private let approvals = AgentApprovals()
+    private let decisions: AgentDecisions
     private let turns: AgentTurnHistory
     private var socket: AgentControlSocket?
     /// 대화창이 붙어 있는 연결. 확인 요청을 여기로 보낸다.
     private var windows: [ObjectIdentifier: AgentConnection] = [:]
+    private var presentation: AnyCancellable?
 
     private let path: String
 
@@ -24,6 +27,7 @@ final class AgentControlServer {
         self.model = model
         self.path = path
         turns = AgentTurnHistory(model: model)
+        decisions = AgentDecisions(model: model)
         router = AgentToolRouter(model: model)
     }
 
@@ -39,18 +43,34 @@ final class AgentControlServer {
         )
         try socket.start()
         self.socket = socket
+        let preferences = model.presentationPreferencesStore
+        // 값이 바뀌기 직전에 오므로 한 차례 뒤에 알린다.
+        presentation = preferences.$appearanceMode.dropFirst().map { _ in () }
+            .merge(with: preferences.$appLanguage.dropFirst().map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                // 언어나 밝기가 바뀌었다. 열린 대화창이 `hello` 로 다시 읽는다.
+                MainActor.assumeIsolated { self?.announce(["event": "application"]) }
+            }
+    }
+
+    private func announce(_ event: AgentJSON) {
+        windows.values.forEach { $0.send(event) }
     }
 
     func stop() {
+        presentation = nil
         socket?.stop()
         socket = nil
         windows.removeAll()
         approvals.cancelAll()
+        decisions.cancelAll()
     }
 
     private func connectionClosed(_ connection: AgentConnection) {
         guard windows.removeValue(forKey: ObjectIdentifier(connection)) != nil, windows.isEmpty else { return }
         approvals.cancelAll()
+        decisions.cancelAll()
     }
 
     private func handle(_ line: Data, from connection: AgentConnection) async {
@@ -100,9 +120,13 @@ final class AgentControlServer {
         case "approval.answer":
             approvals.answer(try arguments.string("approval"), allowed: arguments.bool("allow") == true)
             return AgentReply()
+        case "decide.answer":
+            decisions.answer(try arguments.string("decision"), request["args"] ?? .null)
+            return AgentReply()
         case "tool":
             return try await runTool(
-                try AgentArguments(request).string("name"), arguments: arguments, conversation: conversation
+                try AgentArguments(request).string("name"), arguments: arguments, conversation: conversation,
+                connection: connection
             )
         default:
             throw AgentToolError("unknown op")
@@ -119,7 +143,9 @@ final class AgentControlServer {
         ]
     }
 
-    private func runTool(_ name: String, arguments: AgentArguments, conversation: String?) async throws -> AgentReply {
+    private func runTool(
+        _ name: String, arguments: AgentArguments, conversation: String?, connection: AgentConnection
+    ) async throws -> AgentReply {
         guard let tool = router.tool(named: name) else { throw AgentToolError("unknown tool \(name)") }
         let effect = tool.effect(of: arguments)
         if effect != .read {
@@ -131,7 +157,21 @@ final class AgentControlServer {
                 turns.record(photos, conversation: conversation)
             }
         }
-        return try await tool.run(arguments)
+        let report = { (step: AgentJSON) in
+            let event = step.merging(["event": "progress", "conversation": AgentJSON(conversation)])
+            if conversation != nil { self.announce(event) }
+            if self.windows[ObjectIdentifier(connection)] == nil { connection.send(event) }
+        }
+        if let tool = tool as? AgentDevelopSetTool, arguments["asks"] != nil {
+            guard let conversation, !windows.isEmpty else {
+                throw AgentToolError("asks works only in the negaflow window; look at the photos and give each")
+            }
+            return try await tool.run(arguments, report: report) { asks in
+                try await decisions.values(for: asks, conversation: conversation, send: announce, report: report)
+            }
+        }
+        guard let tool = tool as? any AgentReportingTool else { return try await tool.run(arguments) }
+        return try await tool.run(arguments, report: report)
     }
 
     /// 원본이나 보정을 잃는 일은 어떤 모델이 어떤 권한으로 부르든 사용자가 허락해야 한다.
@@ -150,7 +190,7 @@ final class AgentControlServer {
             tool: tool.name, action: action, detail: detail, conversation: conversation
         ) { message in
             guard !windows.isEmpty, conversation != nil else { return false }
-            windows.values.forEach { $0.send(message) }
+            announce(message)
             return true
         } fallback: {
             self.askInApplication(action: action, detail: detail)

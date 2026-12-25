@@ -112,6 +112,18 @@ internal sealed class FlatbedRegionEditor
         changed();
     }
 
+    /// <summary>앞에서부터 스캔을 마친 프레임을 뺍니다.</summary>
+    internal void RemoveScanned(int count)
+    {
+        if (count <= 0 || Regions.Count == 0)
+        {
+            return;
+        }
+        Regions = [.. Regions.Skip(count)];
+        SelectedRegionId = Regions.Count > 0 ? Regions[0].Id : null;
+        changed();
+    }
+
     internal void Select(string? regionId)
     {
         if (regionId is not null &&

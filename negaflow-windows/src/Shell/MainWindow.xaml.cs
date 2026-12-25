@@ -3,6 +3,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Negaflow.Shell.Localization;
 using Windows.Graphics;
 using Rect = Windows.Foundation.Rect;
 
@@ -149,6 +150,7 @@ public sealed partial class MainWindow : Window
             InitializeComponent();
         }
         WindowIcon.Apply(AppWindow);
+        LocalizedElement.Track(this, static () => { });
 
         // 셸 자체를 `x:Load="False"` 로 미루는 것도 해 봤으나 되돌렸습니다 - `FindName` 이
         // 창의 네임스코프에서 셸을 찾지 못해 그 뒤가 통째로 `NullReferenceException` 이었고,

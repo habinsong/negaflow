@@ -45,6 +45,12 @@ enum AgentDevelopFields {
         return ranges
     }()
 
+    /// 모델에게 주는 범위. 범위가 같은 칸을 묶는다.
+    static let sliders: AgentJSON = .object(Dictionary(grouping: ranges.keys) { key in
+        let range = ranges[key]!
+        return [range.lowerBound, range.upperBound].map { AgentJSON.number($0).text }.joined(separator: " to ")
+    }.mapValues { .array($0.sorted().map(AgentJSON.string)) })
+
     static let flags: Set<String> = ["autoBalance", "autoLevels", "autoNeutralBalance"]
     static let groups: Set<String> = ["pointCurves", "colorMixer", "colorGrading", "calibration", "bwToning"]
 
@@ -118,7 +124,7 @@ enum AgentDevelopFields {
         // 톤 모드를 바꾸면 화면처럼 그 모드의 기본 색상각에서 시작한다.
         if let name = change["bwToning"]?["mode"]?.stringValue, let mode = BWToningMode(rawValue: name),
            mode != params.bwToning.mode {
-            base.bwToning = BWToning(mode: mode, strength: mode == .none ? 0 : max(params.bwToning.clampedStrength, 0.45))
+            base.bwToning = BWToning(mode: mode, strength: mode == .none ? 0 : max(params.bwToning.clampedStrength, BWToning.engagedStrength))
         }
         do {
             var result = try AgentJSON.encoding(base).merging(change).decoded(as: DevelopParameters.self)

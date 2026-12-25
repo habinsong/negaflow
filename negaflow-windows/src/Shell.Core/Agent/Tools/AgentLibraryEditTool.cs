@@ -36,8 +36,21 @@ internal sealed class AgentLibraryEditTool(
         _ => AgentToolEffect.Change,
     };
 
-    public IReadOnlyList<LibraryFrameSnapshot> AffectedPhotos(AgentArguments arguments) =>
-        arguments.Has("photos") ? photos.Resolve(arguments) : [];
+    public IReadOnlyList<LibraryFrameSnapshot> AffectedPhotos(AgentArguments arguments)
+    {
+        if (!arguments.Has("photos"))
+        {
+            return [];
+        }
+        IReadOnlyList<LibraryFrameSnapshot> chosen = photos.Resolve(arguments);
+        if (arguments.OptionalString("action") != "trash_files" ||
+            SourceDeletionPlan.For(chosen, library.Frames) is not { } plan)
+        {
+            return chosen;
+        }
+        HashSet<string> lost = [.. plan.Groups.SelectMany(group => group.FrameIds)];
+        return [.. library.Frames.Where(frame => lost.Contains(frame.Id))];
+    }
 
     /// <summary>라이브러리 정리 가운데 차례 기록에 담기는 값은 별점과 깃발뿐입니다.</summary>
     public bool CanRevert(AgentArguments arguments) => arguments.OptionalString("action") == "rate";
@@ -45,10 +58,25 @@ internal sealed class AgentLibraryEditTool(
     public string ApprovalDetail(AgentArguments arguments)
     {
         string? target = arguments.OptionalString("path") ?? arguments.OptionalString("folder") ??
-            arguments.OptionalString("collection") ?? arguments.OptionalString("roll");
-        string?[] lines = [target, AgentToolText.List(this, arguments)];
+            CollectionTitle(arguments.OptionalString("collection")) ?? RollTitle(arguments.OptionalString("roll"));
+        string? name = arguments.OptionalString("name");
+        string?[] lines =
+        [
+            target is null || name is null ? target ?? name : $"{target} → {name}",
+            AgentToolText.List([.. arguments.Strings("paths")
+                .Select(path => Path.GetFileName(path.TrimEnd('/', '\\')) is { Length: > 0 } file ? file : path)]),
+            AgentToolText.List(this, arguments),
+        ];
         return string.Join('\n', lines.OfType<string>());
     }
+
+    private string? CollectionTitle(string? name) => name is null
+        ? null
+        : Find(() => photos.Collection(name))?.Name ??
+          Find(() => photos.StoredSearch(name, LibraryStoredSearchKind.SmartCollection))?.Name ??
+          Find(() => photos.StoredSearch(name, LibraryStoredSearchKind.SavedSearch))?.Name ?? name;
+
+    private string? RollTitle(string? name) => name is null ? null : Find(() => photos.Roll(name))?.Name ?? name;
 
     public async Task<AgentReply> RunAsync(AgentArguments arguments, CancellationToken cancellationToken)
     {
@@ -59,7 +87,12 @@ internal sealed class AgentLibraryEditTool(
         }
         try
         {
-            return action == "backup" ? await BackUpAsync() : Run(action, arguments);
+            return action switch
+            {
+                "backup" => await BackUpAsync(),
+                "trash_files" => await TrashAsync(arguments),
+                _ => Run(action, arguments),
+            };
         }
         finally
         {
@@ -81,6 +114,16 @@ internal sealed class AgentLibraryEditTool(
         return backup.IsSuccess
             ? AgentReply.Done
             : throw new AgentToolException($"the library could not be backed up ({backup.Error})");
+    }
+
+    private async Task<AgentReply> TrashAsync(AgentArguments arguments)
+    {
+        SourceDeletionPlan plan = SourceDeletionPlan.For(photos.Resolve(arguments), library.Frames) ??
+            throw new AgentToolException("these photos own no original file; use remove_from_library");
+        SourceTrashResult trashed = await SourceDeletionCoordinator.RunAsync(library, plan);
+        return trashed.IsSuccess
+            ? AgentReply.Done
+            : throw new AgentToolException($"the files were not moved to the recycle bin ({trashed.Outcome}) {trashed.FailedPath}".TrimEnd());
     }
 
     private AgentReply Run(string action, AgentArguments arguments)
@@ -128,13 +171,6 @@ internal sealed class AgentLibraryEditTool(
             case "remove_from_library":
                 Require(library.RemoveFrames(photos.Resolve(arguments).Select(frame => frame.Id)) > 0);
                 break;
-            case "trash_files":
-                SourceDeletionPlan plan = SourceDeletionPlan.For(photos.Resolve(arguments), library.Frames) ??
-                    throw new AgentToolException("these photos own no original file; use remove_from_library");
-                SourceTrashResult trashed = SourceDeletionCoordinator.Run(library, plan);
-                return trashed.IsSuccess
-                    ? AgentReply.Done
-                    : throw new AgentToolException($"the files were not moved to the recycle bin ({trashed.Outcome}) {trashed.FailedPath}".TrimEnd());
             case "relink":
                 return Relink(arguments);
             case "refresh":

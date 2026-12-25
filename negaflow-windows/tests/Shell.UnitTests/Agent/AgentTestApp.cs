@@ -6,6 +6,7 @@ using Negaflow.Catalog;
 using Negaflow.Interop;
 using Negaflow.Shell.Agent;
 using Negaflow.Shell.Develop;
+using Negaflow.Shell.Library;
 using Negaflow.Shell.Print;
 using Negaflow.Shell.Storage;
 using static Negaflow.Shell.UnitTests.DevelopTestResults;
@@ -72,9 +73,10 @@ internal sealed class AgentTestApp : IAgentApplication, IAgentWorkspace, IAgentP
     private readonly UiThread ui = new();
     private readonly AgentControlServer server;
     private readonly string pipeName = "negaflow-agent-test-" + Guid.NewGuid().ToString("N");
+    private readonly ThumbnailService? thumbnails;
     private ShellPreferences preferences = new();
 
-    public AgentTestApp()
+    public AgentTestApp(IDevelopExporter? thumbnailExporter = null)
     {
         var roots = StorageRootResolver.ResolveForTests(root).Roots!;
         using (CatalogSession seed = CatalogSession.Open(roots).Session!)
@@ -95,24 +97,31 @@ internal sealed class AgentTestApp : IAgentApplication, IAgentWorkspace, IAgentP
             host.Open(roots);
             return host;
         });
+        thumbnails = thumbnailExporter is null ? null : new ThumbnailService(
+            thumbnailExporter, new ThumbnailLifecycleTests.PixelCodec(), ui, Path.Combine(root, "thumbnails"));
+        Rendering = new AgentRendering(Library, thumbnails);
         server = ui.Run(() => new AgentControlServer(
             this,
             Library,
             AgentToolbox.Create(
                 new AgentSurroundings(
                     Library, this, this, this, this, this, this,
-                    new AgentRendering(Library, thumbnails: null),
+                    Rendering,
                     new AutoAdjustCoordinator(exporter, ui),
                     new GrainMendDetectCoordinator(exporter, ui),
                     new ToneLimits(5, 1, 2, 0, 1),
                     new NegativeLimits(0.001f, 1)),
-                new AgentPhotoIndex(Library)),
+                new AgentPhotoIndex(Library, this)),
             ui,
             pipeName));
         server.Start();
     }
 
     public LibraryHostService Library { get; }
+
+    public AgentRendering Rendering { get; }
+
+    public T OnUi<T>(Func<T> action) => ui.Run(action);
 
     /// <summary>앞 여덟 글자가 서로 다른 GUID 꼴.</summary>
     public static string Id(int index) => $"{index:D8}-0000-4000-8000-000000000000";
@@ -125,7 +134,7 @@ internal sealed class AgentTestApp : IAgentApplication, IAgentWorkspace, IAgentP
 
     public AgentTestClient Connect() => new(pipeName);
 
-    public List<(bool Print, bool Quick, string[] Photos)> Exports { get; } = [];
+    public List<(AgentExportOrder Order, string[] Photos)> Exports { get; } = [];
 
     // 화면 대역
     public WorkspaceModule Tab { get; set; } = WorkspaceModule.Library;
@@ -137,6 +146,10 @@ internal sealed class AgentTestApp : IAgentApplication, IAgentWorkspace, IAgentP
     public bool DevelopsImports => false;
 
     public string Message => string.Empty;
+
+    public string? Error => null;
+
+    public IReadOnlyList<string> Shown { get; set; } = [];
 
     public void Select(IReadOnlyList<string> frameIds) =>
         Library.SetSelection(frameIds, frameIds.Count > 0 ? frameIds[0] : null);
@@ -181,12 +194,15 @@ internal sealed class AgentTestApp : IAgentApplication, IAgentWorkspace, IAgentP
 
     public string NextSnapshotName(LibraryFrameSnapshot photo) => "Snapshot";
 
-    bool IAgentJob.IsRunning => false;
+    /// <summary>하고 있는 긴 일의 상태. 없으면 쉬는 중입니다.</summary>
+    public volatile JsonObject? Work;
 
-    JsonNode? IAgentJob.Status => Exports.Count > 0 ? new JsonObject { ["running"] = false } : null;
+    bool IAgentJob.IsRunning => Work is not null;
 
-    void IAgentExporter.Start(bool printLayout, bool quick) =>
-        Exports.Add((printLayout, quick, [.. Library.SelectedFrames.Select(frame => frame.Id)]));
+    JsonNode? IAgentJob.Status => Work is not null ? Work : Exports.Count > 0 ? new JsonObject { ["running"] = false } : null;
+
+    void IAgentExporter.Start(AgentExportOrder order) =>
+        Exports.Add((order, [.. Library.SelectedFrames.Select(frame => frame.Id)]));
 
     public bool Retry() => false;
 
@@ -215,6 +231,12 @@ internal sealed class AgentTestApp : IAgentApplication, IAgentWorkspace, IAgentP
     public Task<byte[]> EncodeJpegAsync(AgentPixels pixels) =>
         Task.FromResult(Encoding.ASCII.GetBytes($"{pixels.Width}x{pixels.Height}"));
 
+    public void AnnounceApplication() => _ = ui.Run(() =>
+    {
+        server.AnnounceApplication();
+        return true;
+    });
+
     public JsonObject Describe() => new() { ["language"] = "ko-KR", ["appearance"] = "dark" };
 
     public bool AllowsChanges => true;
@@ -229,6 +251,7 @@ internal sealed class AgentTestApp : IAgentApplication, IAgentWorkspace, IAgentP
             Library.Dispose();
             return true;
         });
+        thumbnails?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         ui.Dispose();
         try { Directory.Delete(root, recursive: true); }
         catch (IOException) { }
@@ -281,10 +304,16 @@ internal sealed class AgentTestClient : IDisposable
         return Receive();
     }
 
+    /// <summary>기다리는 동안 오는 진행 알림은 건너뜁니다.</summary>
     public JsonObject Tool(string name, string args, string? conversation = null)
     {
         SendTool(name, args, conversation);
-        return Receive();
+        JsonObject message = Receive();
+        while (message["event"]?.GetValue<string>() == "progress")
+        {
+            message = Receive();
+        }
+        return message;
     }
 
     public void SendTool(string name, string args, string? conversation = null) =>

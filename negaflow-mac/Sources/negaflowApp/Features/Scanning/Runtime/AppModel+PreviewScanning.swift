@@ -63,6 +63,7 @@ extension AppModel {
         activeScannerBackend = backend
         batchTotal = effectiveCount
         isScanning = true
+        statusMessage = text(preview ? AppLocalizedPhrase.previewScanPreparing : AppLocalizedPhrase.filmScanPreparing)
         scanFraction = 0
         lastProgressFraction = 0
         lastProgressPhase = .idle

@@ -262,8 +262,9 @@ internal sealed class AgentScanTool(IAgentScanner scanner, IAgentWorkspace works
                     ("angle", region.StraightenAngle == 0 ? null : region.StraightenAngle)))))
                 : null),
             ("preview_photo", session.PreviewFrameId is { } preview ? AgentPhotoIndex.Reference(preview) : null),
-            ("scanning", session.IsScanning),
-            ("message", session.LastFailureDetail ?? (message.Length == 0 ? null : message)));
+            ("scanning", scanner.IsRunning),
+            ("error", scanner.IsRunning ? null : session.LastFailureDetail),
+            ("status_bar", message.Length == 0 ? null : message));
     }
 
     private static JsonArray Integers(IEnumerable<int> values) =>

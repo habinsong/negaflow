@@ -56,6 +56,7 @@ extension AppModel {
         guard !frame.defectEdits.contains(where: { $0.isInfrared }) else { return }
 
         frame.infraredAutoCleanAttempted = true
+        frame.infraredCleanFailure = nil
         statusMessage = text(AppLocalizedPhrase.infraredCleanDetectingStatus)
         let trace = AppDiagnostics.start(.infraredDefect, category: .defects)
         let rawURL = frame.rawScanURL
@@ -118,7 +119,7 @@ extension AppModel {
         // 기다린다. 시도 표시가 곧 "IR 경로가 정착 현상을 책임진다"는 뜻이다.
         runInfraredCleanIfNeeded(frame)
         guard frame.infraredAutoCleanAttempted else {
-            Task { await developFrameAfterFastPreview(frame) }
+            scheduleDevelopment(of: frame, afterFastPreview: true)
             return
         }
         Task { [weak self, weak frame] in
@@ -131,7 +132,7 @@ extension AppModel {
     /// IR 보정이 레이어를 남기지 못했을 때(결함 없음·실패·취소) 원본 그대로 정착 현상한다.
     /// 성공 경로는 cleaned raw 빌드가 끝나면서 현상을 발행하므로 여기서 돌리지 않는다.
     func developAfterInfraredProducedNothing(_ frame: ScanFrame) {
-        Task { await developFrameAfterFastPreview(frame) }
+        scheduleDevelopment(of: frame, afterFastPreview: true)
     }
 
     @discardableResult

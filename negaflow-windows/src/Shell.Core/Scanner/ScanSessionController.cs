@@ -603,6 +603,10 @@ public sealed class ScanSessionController
                 _ = library.RemoveScannerPreviewFrames();
                 previewFrameId = null;
             }
+            else if (!preview && UsesFlatbedRegionWorkflow)
+            {
+                regionEditor.RemoveScanned(execution.Outcome.Published);
+            }
             return execution.Outcome;
         }
         finally

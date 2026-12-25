@@ -88,8 +88,8 @@ internal sealed class AgentPrintTool(
                 return Options();
             case Action.Export or Action.QuickExport:
                 return AgentExportStart.Run(
-                    photos.Resolve(arguments), workspace, exporter, preferences,
-                    printLayout: true, quick: action == Action.QuickExport);
+                    photos.Resolve(arguments), workspace, exporter,
+                    AgentExportOrder.From(preferences.Current, printLayout: true, quick: action == Action.QuickExport));
             case Action.SaveTemplate when !preferences.SavePrintTemplate(arguments.String("template")):
                 throw new AgentToolException("the template could not be saved; the name may already be used");
             case Action.DeleteTemplate when !preferences.DeletePrintTemplate(Template(arguments).Id):

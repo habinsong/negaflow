@@ -115,16 +115,22 @@ internal sealed class AgentController : IAgentApplication, IDisposable
     }
 
     JsonObject IAgentApplication.Describe() => AgentJson.Fields(
-        ("language", CurrentLanguage()),
+        ("language", AppResources.DisplayLanguage),
         ("appearance", shell.ActualTheme == ElementTheme.Dark ? "dark" : "light"),
         ("bundle", null));
 
     bool IAgentApplication.AllowsChanges => library.State == LibraryHostState.Open;
 
-    Task<bool> IAgentApplication.ConfirmAsync(string? action, string detail) => ShowDialogAsync(
-        action ?? Plugin?.Manifest.Name ?? string.Empty,
-        detail,
-        AgentApprovalText.Text(AgentApprovalText.Allow, CurrentLanguage()));
+    Task<bool> IAgentApplication.ConfirmAsync(string? action, string detail)
+    {
+        string language = AppResources.DisplayLanguage;
+        string?[] lines = [action is null ? null : AgentApprovalText.Text(action, language), detail];
+        return ShowDialogAsync(
+            AgentApprovalText.Text(AgentApprovalText.Title, language),
+            string.Join('\n', lines.OfType<string>()),
+            AgentApprovalText.Text(AgentApprovalText.Allow, language),
+            ContentDialogButton.Close);
+    }
 
     public void Dispose()
     {
@@ -135,13 +141,9 @@ internal sealed class AgentController : IAgentApplication, IDisposable
         StopServer();
     }
 
-    /// <summary>화면에 실제로 나오는 언어. 시스템을 따르면 시스템 언어 가운데 앱이 가진 첫 언어입니다.</summary>
-    private static string CurrentLanguage() => AppResources.Language is { Length: > 0 } chosen
-        ? chosen
-        : Windows.Globalization.ApplicationLanguages.Languages
-            .Select(system => AppLanguages.All.FirstOrDefault(own =>
-                own.Length > 0 && own.AsSpan(0, 2).Equals(system.AsSpan(0, 2), StringComparison.OrdinalIgnoreCase)))
-            .FirstOrDefault(own => own is not null) ?? "en-US";
+    private void OnThemeChanged(FrameworkElement sender, object args) => server?.AnnounceApplication();
+
+    private void OnLanguageChanged(object? sender, EventArgs args) => server?.AnnounceApplication();
 
     private Task<bool> ConfirmApprovalAsync(InstalledScannerPlugin plugin) => ShowDialogAsync(
         plugin.Manifest.Name,
@@ -152,9 +154,11 @@ internal sealed class AgentController : IAgentApplication, IDisposable
                 : null,
             plugin.ExecutablePath,
         }.OfType<string>()),
-        AppResources.Get("scanPluginApprove", "Content"));
+        AppResources.Get("scanPluginApprove", "Content"),
+        ContentDialogButton.Primary);
 
-    private async Task<bool> ShowDialogAsync(string title, string detail, string allow)
+    private async Task<bool> ShowDialogAsync(
+        string title, string detail, string allow, ContentDialogButton preferred)
     {
         if (shell.XamlRoot is not { } root)
         {
@@ -168,7 +172,7 @@ internal sealed class AgentController : IAgentApplication, IDisposable
             Content = new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
             PrimaryButtonText = allow,
             CloseButtonText = AppResources.Get("commonCancel", "Content"),
-            DefaultButton = ContentDialogButton.Primary,
+            DefaultButton = preferred,
         };
         try
         {
@@ -199,9 +203,10 @@ internal sealed class AgentController : IAgentApplication, IDisposable
             return;
         }
         NativeDevelopExporterAdapter exporter = new();
+        AgentWorkspace workspace = new(shell, state, library);
         AgentSurroundings surroundings = new(
             library,
-            new AgentWorkspace(shell, state, library),
+            workspace,
             new AgentPreferences(shell, state),
             new AgentPresets(shell),
             new AgentExporter(shell, state),
@@ -213,13 +218,17 @@ internal sealed class AgentController : IAgentApplication, IDisposable
             toneLimits,
             negativeLimits);
         server = new AgentControlServer(
-            this, library, AgentToolbox.Create(surroundings, new AgentPhotoIndex(library)), dispatcher,
+            this, library, AgentToolbox.Create(surroundings, new AgentPhotoIndex(library, workspace)), dispatcher,
             AgentControlPipe.DefaultName);
         server.Start();
+        shell.ActualThemeChanged += OnThemeChanged;
+        AppResources.LanguageChanged += OnLanguageChanged;
     }
 
     private void StopServer()
     {
+        shell.ActualThemeChanged -= OnThemeChanged;
+        AppResources.LanguageChanged -= OnLanguageChanged;
         server?.Dispose();
         server = null;
     }

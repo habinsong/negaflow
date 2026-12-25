@@ -12,9 +12,11 @@ extension AppModel {
             developAfterInfraredProducedNothing(frame)
         case .failure(.coverageTooHigh):
             statusMessage = text(AppLocalizedPhrase.infraredCleanCoverageAbortStatus)
+            frame.infraredCleanFailure = statusMessage
             developAfterInfraredProducedNothing(frame)
         case .failure(.alignmentUnreliable):
             statusMessage = infraredText(.alignmentUnreliable)
+            frame.infraredCleanFailure = statusMessage
             developAfterInfraredProducedNothing(frame)
         case .failure(.cancelled):
             rearmInfraredAutoClean(frame)
@@ -24,6 +26,7 @@ extension AppModel {
             // 읽기/정합 실패는 이 원본에 대해 확정된 결과다 — 표시를 유지해 그 사진을 볼 때마다
             // 같은 실패를 다시 돌리지 않는다(원본이 바뀌면 relink 경로가 표시를 되돌린다).
             statusMessage = text(AppLocalizedPhrase.infraredCleanFailedStatus)
+            frame.infraredCleanFailure = statusMessage
             developAfterInfraredProducedNothing(frame)
         case .success(let detection):
             guard !detection.clusters.isEmpty, !detection.components.isEmpty else {
@@ -60,6 +63,15 @@ extension AppModel {
                 detection.components.count
             )
         }
+    }
+}
+
+extension ScanFrame {
+    /// 적외선 채널로 지운 결함 수.
+    var infraredDefectCount: Int? {
+        defectEdits.lazy.compactMap { item in
+            if case .infrared(let count) = item.label { count } else { nil }
+        }.first
     }
 }
 

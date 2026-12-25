@@ -24,9 +24,8 @@ Das Plug-in läuft als eigener Prozess. Ein Tabwechsel oder das Schließen von n
 Jede Anfrage und jede Antwort ist eine Zeile JSON.
 
 ```json
-{"id": 1, "op": "tool", "name": "develop_set", "args": {"photos": ["3f2a9c01"], "adjust": {"exposure": 0.3}}, "conversation": "…"}
-{"id": 1, "ok": true, "body": {"photos": 1, "rendering": true, "settings": {"exposure": 0.3}}}
-{"id": 2, "ok": true, "body": {}, "images": ["<base64 jpeg>"]}
+{"id": 1, "op": "tool", "name": "develop_set", "args": {"each": [{"photo": "3f2a9c01", "seen": "…", "set": {"exposure": 0.3}}]}, "conversation": "…"}
+{"id": 1, "ok": true, "body": {"photos": [{"id": "3f2a9c01", "n": 1, "settings": {"exposure": 0.3}, …}]}, "images": ["<base64 jpeg>"]}
 {"id": 1, "ok": false, "error": "…"}
 ```
 
@@ -37,6 +36,15 @@ Jede Anfrage und jede Antwort ist eine Zeile JSON.
 | `turn.begin`, `turn.end` | Rahmt eine Benutzeranfrage ein und legt ihre Berechtigung fest |
 | `turn.revertible`, `turn.revert` | Macht die Änderungen einer Anfrage rückgängig |
 | `approval.answer` | Die Antwort des Benutzers auf eine Rückfrage |
+| `decide.answer` | Die Werte, die das Modell des Chatfensters für die Fotos eines `decide`-Ereignisses gewählt hat |
+
+Wenn sich Sprache oder Darstellung ändert, sendet die App `{"event": "application"}` an das offene Chatfenster.
+
+Während `job` oder `develop_set` wartet, sendet die App dem Chatfenster und dem Aufrufer `{"event": "progress", "tool": "scan", "done": 3, "total": 12, "fraction": 0.45}`. Ein Ereignis ohne `tool` bedeutet, dass das Warten beendet ist.
+
+`develop_set` nimmt in `each` einen Eintrag pro Foto; `same` setzt dieselben Werte für alle `photos`. `photo_view` und die Werkzeuge, die das Aussehen ändern, antworten nach dem Rendern mit nummerierten Bögen und je Foto mit Helligkeit, Farbe und den vom Standard abweichenden Einstellungen. Bei mehr als 64 Fotos oder nach 60 Sekunden kennzeichnet `rendering`, was noch gezeichnet wird.
+
+In `develop_set` ordnet `asks` den `photos` jeweils den Satz zu, der für sie gilt (`ask`); für ein mehrfach genanntes Foto gilt nur der letzte. Die App teilt alle diese Fotos in rund acht Gruppen, ab 65 Fotos in Gruppen von höchstens acht, und sendet dem Chatfenster je Gruppe `{"event": "decide", "decision": "…", "ask": "…", "body": {…}, "images": […]}`. Das Fenster antwortet mit `each`, `error` oder `stopped`. Die App übernimmt alles in einem Rückgängig-Schritt, nennt Fotos ohne Werte in `missed` und ändert nichts, wenn die Antwort gestoppt wurde. Ohne Chatfenster gibt `asks` einen Fehler zurück.
 
 ## Berechtigungen
 
@@ -50,3 +58,5 @@ Jede Anfrage und jede Antwort ist eine Zeile JSON.
 Ein Gespräch mit der Berechtigung „Nur lesen“ hat nur Lesewerkzeuge. Ruft eine andere MCP-App ohne Gesprächsfenster an, stellt negaflow die Rückfrage selbst.
 
 Die Werkzeuge nutzen denselben Code wie die Oberfläche. Änderungen landen im Rückgängig-Verlauf der App, Originaldateien bleiben unverändert. Was die App oder der verbundene Scanner nicht unterstützt, kommt als Fehler zurück.
+
+Mit einem Export gesendete Einstellungen gelten nur für diesen Export; die Exporteinstellungen der App bleiben unverändert.

@@ -1,3 +1,4 @@
+using Negaflow.Shell.Agent;
 using Negaflow.Shell.Print;
 
 namespace Negaflow.Shell.Views;
@@ -16,9 +17,9 @@ public sealed partial class PrintWorkspaceView
         SynchronizePrint();
     }
 
-    internal Task ExportSheetsAsync(bool quick) => printSheetExport is not { } runner
+    internal Task ExportSheetsAsync(AgentExportOrder order) => printSheetExport is not { } runner
         ? Task.CompletedTask
-        : quick
-            ? runner.RunQuickExportAsync(PrintExportPanel.QuickSettings)
-            : runner.RunExportAsync(PrintExportPanel.Settings);
+        : order.Quick
+            ? runner.RunQuickExportAsync(order.QuickSettings, order.SoftProof)
+            : runner.RunExportAsync(order.Settings, order.SoftProof);
 }

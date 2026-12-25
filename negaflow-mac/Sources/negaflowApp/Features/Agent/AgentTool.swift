@@ -23,12 +23,23 @@ protocol AgentTool {
     func run(_ arguments: AgentArguments) async throws -> AgentReply
 }
 
+/// 오래 기다리는 동안 진행을 알리는 도구.
+@MainActor
+protocol AgentReportingTool: AgentTool {
+    /// `report` 는 기다리는 동안 바뀐 진행을 받는다. 끝나면 빈 값이 온다.
+    func run(_ arguments: AgentArguments, report: (AgentJSON) -> Void) async throws -> AgentReply
+}
+
+extension AgentReportingTool {
+    func run(_ arguments: AgentArguments) async throws -> AgentReply { try await run(arguments) { _ in } }
+}
+
 extension AgentTool {
     func affectedPhotos(_ arguments: AgentArguments) throws -> [ScanFrame] { [] }
     func canRevert(_ arguments: AgentArguments) -> Bool { true }
 
     func approvalDetail(_ arguments: AgentArguments) -> String {
-        let named = ["name", "path"].compactMap { arguments.optionalString($0) }
+        let named = ["name", "path", "recipe", "template"].compactMap { arguments.optionalString($0) }
         let photos = ((try? affectedPhotos(arguments)) ?? []).map(\.displayName)
         return (named + [Self.list(photos)]).compactMap { $0 }.joined(separator: "\n")
     }
@@ -46,6 +57,7 @@ struct AgentToolRouter {
     init(model: AppModel) {
         let photos = AgentPhotoIndex(model: model)
         let run = AgentExportRun(model: model)
+        let scan = AgentScanRun(model: model)
         let all: [any AgentTool] = [
             AgentAppTool(model: model, photos: photos),
             AgentLibraryBrowseTool(model: model, photos: photos),
@@ -60,8 +72,8 @@ struct AgentToolRouter {
             AgentGrainMendTool(model: model, photos: photos),
             AgentExportTool(model: model, photos: photos, run: run),
             AgentPrintTool(model: model, photos: photos, run: run),
-            AgentScanTool(model: model, photos: photos),
-            AgentJobTool(model: model, photos: photos, run: run),
+            AgentScanTool(model: model, photos: photos, scan: scan),
+            AgentJobTool(model: model, run: run, scan: scan),
         ]
         tools = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     }

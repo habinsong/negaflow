@@ -74,6 +74,18 @@ internal static class AgentDevelopFields
             (photo, value) => photo with { AutoNeutralBalance = value }),
     ];
 
+    /// <summary>모델에게 주는 범위. 범위가 같은 칸을 묶습니다.</summary>
+    public static JsonObject Sliders()
+    {
+        JsonObject sliders = [];
+        foreach (var group in Numbers.GroupBy(field => (field.Minimum, field.Maximum)))
+        {
+            sliders[FormattableString.Invariant($"{group.Key.Minimum} to {group.Key.Maximum}")] =
+                AgentJson.Array(group.Select(field => field.Name).Order(StringComparer.Ordinal));
+        }
+        return sliders;
+    }
+
     public static NumberField? Number(string name) =>
         Numbers.FirstOrDefault(field => string.Equals(field.Name, name, StringComparison.Ordinal));
 

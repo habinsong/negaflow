@@ -91,7 +91,12 @@ internal static class ScannerScanExecutor
                 // 스캔이 **도는 동안** 진행 줄을 읽어 넘깁니다. 끝난 뒤에 넘기면 이미 지나간
                 // 이야기라 화면에 그릴 수가 없습니다.
                 onStandardOutputLine: ProgressLineReader(scanWire.RequestId, onProgress));
-            if (!process.IsSuccess)
+            // 오류를 알린 플러그인은 0 이 아닌 코드로 끝나므로 보낸 문구를 종료 코드보다 먼저 봅니다.
+            ScannerPluginStreamValidation? stream =
+                process.Status is ScannerPluginProcessStatus.Succeeded or ScannerPluginProcessStatus.Failed
+                    ? ScannerPluginProtocol.ValidateV2(process.StandardOutputLines, scanWire.RequestId)
+                    : null;
+            if (!process.IsSuccess && stream?.TerminalEvent?.Type != "error")
             {
                 // **한 이름으로 접지 않습니다.** 프로세스는 이미 갈래를 알고 있으므로 그대로
                 // 옮깁니다 - 앞 판은 전부 `ProcessFailed` 였고, 사용자가 스캔을 멈춘 것까지
@@ -122,10 +127,7 @@ internal static class ScannerScanExecutor
                 return new(status, process, null, null);
             }
 
-            ScannerPluginStreamValidation stream = ScannerPluginProtocol.ValidateV2(
-                process.StandardOutputLines,
-                scanWire.RequestId);
-            if (!stream.IsSuccess)
+            if (!stream!.IsSuccess)
             {
                 ScannerDiagnosticsLog.WriteFailure(
                     $"ProtocolViolation ({stream.Status})",

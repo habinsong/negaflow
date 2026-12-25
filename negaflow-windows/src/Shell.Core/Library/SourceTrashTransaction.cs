@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace Negaflow.Shell.Library;
 
 public enum SourceTrashOutcome
@@ -12,7 +10,8 @@ public enum SourceTrashOutcome
 }
 
 /// <summary>휴지통으로 옮긴 한 건입니다. 되돌릴 때 씁니다.</summary>
-public readonly record struct SourceTrashMove(string OriginalPath, string TrashedPath);
+/// <param name="OriginalRemains">휴지통에 든 것은 복사본이고 원본은 아직 제자리에 있습니다.</param>
+public readonly record struct SourceTrashMove(string OriginalPath, string TrashedPath, bool OriginalRemains = false);
 
 public sealed record SourceTrashResult(
     SourceTrashOutcome Outcome,
@@ -30,28 +29,18 @@ public sealed record SourceTrashResult(
 /// 하나라도 실패하면 이미 옮긴 것을 역순으로 되돌려 반쯤 지운 상태를 남기지 않습니다.
 /// </summary>
 /// <remarks>
-/// <para>
-/// 지우는 것이 아니라 <b>옮기는</b> 것입니다. 사용자가 탐색기에서 되돌릴 수 있어야 하므로
-/// <c>SHFileOperation</c> 에 <c>FOF_ALLOWUNDO</c> 를 겁니다 — <c>File.Delete</c> 는 휴지통을
-/// 거치지 않고 바로 없앱니다.
-/// </para>
-/// <para>
-/// 되돌리기(rollback)는 휴지통에서 원래 자리로 옮기는 것인데, Windows 휴지통은 옮긴 파일의
-/// 새 경로를 알려 주지 않습니다. 그래서 <b>옮기기 전에</b> 같은 볼륨의 임시 자리로 한 번
-/// 옮겨 두고, 전부 성공했을 때만 그 임시본을 휴지통에 넣습니다. 실패하면 임시본을 제자리로
-/// 되돌리면 되므로 파일이 사라지지 않습니다.
-/// </para>
+/// 네트워크와 이동식 드라이브에는 휴지통이 없습니다. 그곳의 파일은 이 컴퓨터로 복사해 내용을 맞춰 본 뒤
+/// 그 복사본을 휴지통에 넣고, 원본은 맨 나중에 지웁니다.
 /// </remarks>
 public static class SourceTrashTransaction
 {
-    /// <summary>존재 확인 후 임시 자리로 옮깁니다. 아직 휴지통에 넣지 않습니다.</summary>
+    /// <summary>존재를 확인하고 휴지통으로 옮깁니다. 카탈로그는 그 뒤에 지웁니다.</summary>
     public static SourceTrashResult Stage(
         IReadOnlyList<string> paths,
         out IReadOnlyList<SourceTrashMove> staged)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        List<SourceTrashMove> moved = [];
-        staged = moved;
+        staged = [];
 
         string[] unique = [.. paths
             .Where(path => !string.IsNullOrWhiteSpace(path))
@@ -67,42 +56,56 @@ public static class SourceTrashTransaction
             return new SourceTrashResult(SourceTrashOutcome.MissingFiles, missing, null, []);
         }
 
+        using LocalCopies copies = new();
+        // 휴지통에 넣을 파일 → 원래 자리.
+        Dictionary<string, string> origins = new(StringComparer.OrdinalIgnoreCase);
         foreach (string path in unique)
         {
-            try
+            if ((RecycleBin.Covers(path) ? path : copies.Add(path)) is not { } local || !RecycleBin.Fits(local))
             {
-                string holding = HoldingPathFor(path);
-                File.Move(path, holding);
-                moved.Add(new SourceTrashMove(path, holding));
+                return new SourceTrashResult(SourceTrashOutcome.MoveFailed, [], path, []);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException
-                or NotSupportedException or ArgumentException or PathTooLongException)
+            origins[local] = path;
+        }
+
+        SourceTrashMove[] moved = [.. RecycleBin.Move([.. origins.Keys]).Select(move =>
+        {
+            string origin = origins.GetValueOrDefault(move.OriginalPath, move.OriginalPath);
+            return new SourceTrashMove(
+                origin, move.TrashedPath, !string.Equals(origin, move.OriginalPath, StringComparison.OrdinalIgnoreCase));
+        })];
+        string? failed = unique.FirstOrDefault(path =>
+            !moved.Any(move => string.Equals(move.OriginalPath, path, StringComparison.OrdinalIgnoreCase)));
+        for (int index = 0; index < moved.Length && failed is null; ++index)
+        {
+            if (moved[index].OriginalRemains)
             {
-                IReadOnlyList<string> failures = Rollback(moved);
-                moved.Clear();
-                return new SourceTrashResult(
-                    SourceTrashOutcome.MoveFailed, [], path, failures);
+                moved[index] = moved[index] with { OriginalRemains = !TryDelete(moved[index].OriginalPath) };
+                failed = moved[index].OriginalRemains ? moved[index].OriginalPath : null;
             }
         }
+        if (failed is not null)
+        {
+            return new SourceTrashResult(SourceTrashOutcome.MoveFailed, [], failed, Rollback(moved));
+        }
+        staged = moved;
         return SourceTrashResult.Committed;
     }
 
-    /// <summary>임시본을 실제로 휴지통에 넣습니다. 카탈로그까지 성공한 뒤에만 부릅니다.</summary>
-    public static IReadOnlyList<string> Commit(IReadOnlyList<SourceTrashMove> staged)
+    private static bool TryDelete(string path)
     {
-        ArgumentNullException.ThrowIfNull(staged);
-        List<string> failures = [];
-        foreach (SourceTrashMove move in staged)
+        try
         {
-            if (!MoveToRecycleBin(move.TrashedPath))
-            {
-                failures.Add(move.OriginalPath);
-            }
+            File.Delete(path);
+            return true;
         }
-        return failures;
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
-    /// <summary>임시본을 제자리로 되돌립니다. 역순으로 돌려 마지막 것부터 원위치합니다.</summary>
+    /// <summary>휴지통에서 제자리로 되돌립니다. 마지막 것부터 돌립니다.</summary>
     public static IReadOnlyList<string> Rollback(IReadOnlyList<SourceTrashMove> staged)
     {
         ArgumentNullException.ThrowIfNull(staged);
@@ -112,7 +115,14 @@ public static class SourceTrashTransaction
             SourceTrashMove move = staged[index];
             try
             {
-                File.Move(move.TrashedPath, move.OriginalPath, overwrite: false);
+                if (move.OriginalRemains)
+                {
+                    RecycleBin.Discard(move);
+                }
+                else
+                {
+                    RecycleBin.Restore(move);
+                }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException
                 or NotSupportedException or ArgumentException or PathTooLongException)
@@ -122,60 +132,4 @@ public static class SourceTrashTransaction
         }
         return failures;
     }
-
-    /// <summary>
-    /// 임시 자리입니다. <b>같은 폴더</b>에 숨김 이름으로 둡니다 — 다른 볼륨으로 옮기면
-    /// 파일을 통째로 복사하게 되어 100MB 원본에서 느려지고, 되돌리기도 그만큼 느려집니다.
-    /// </summary>
-    private static string HoldingPathFor(string path)
-    {
-        string directory = Path.GetDirectoryName(path) ?? Path.GetTempPath();
-        string name = Path.GetFileName(path);
-        for (int suffix = 0; ; ++suffix)
-        {
-            string candidate = Path.Combine(
-                directory,
-                suffix == 0
-                    ? $".negaflow-trash-{name}"
-                    : $".negaflow-trash-{suffix}-{name}");
-            if (!File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-    }
-
-    private static bool MoveToRecycleBin(string path)
-    {
-        // 경로 목록은 이중 null 로 끝나야 합니다.
-        SHFILEOPSTRUCTW operation = new()
-        {
-            Function = FO_DELETE,
-            From = path + "\0\0",
-            Flags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT,
-        };
-        return SHFileOperationW(ref operation) == 0 && !operation.AnyOperationsAborted;
-    }
-
-    private const uint FO_DELETE = 0x0003;
-    private const ushort FOF_SILENT = 0x0004;
-    private const ushort FOF_NOCONFIRMATION = 0x0010;
-    private const ushort FOF_ALLOWUNDO = 0x0040;
-    private const ushort FOF_NOERRORUI = 0x0400;
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct SHFILEOPSTRUCTW
-    {
-        public nint Window;
-        public uint Function;
-        [MarshalAs(UnmanagedType.LPWStr)] public string From;
-        [MarshalAs(UnmanagedType.LPWStr)] public string? To;
-        public ushort Flags;
-        [MarshalAs(UnmanagedType.Bool)] public bool AnyOperationsAborted;
-        public nint NameMappings;
-        [MarshalAs(UnmanagedType.LPWStr)] public string? ProgressTitle;
-    }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern int SHFileOperationW(ref SHFILEOPSTRUCTW operation);
 }

@@ -169,6 +169,13 @@ internal static class ScannerPluginTests
                 return;
             }
 
+            InstalledScannerPlugin failing = FailingPlugin(Path.Combine(root, "failing"));
+            ScannerPluginScanResult broken = ScannerScanExecutor.ScanAsync(
+                failing, failing.TrustIdentity, scanRequest, CancellationToken.None).GetAwaiter().GetResult();
+            Check(broken is { Status: ScannerPluginScanStatus.PluginError, FailureDetail: "the lamp did not answer" },
+                "scanner_plugin_error_text_survives_a_failing_exit_code",
+                () => $"{broken.Status} {broken.FailureDetail}");
+
             var appliedOptions = new Dictionary<string, object?>
             {
                 ["deviceID"] = wire.DeviceId,
@@ -394,4 +401,20 @@ internal static class ScannerPluginTests
         }
     }
 
+
+    private static InstalledScannerPlugin FailingPlugin(string root)
+    {
+        string folder = Path.Combine(root, "fixture");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "manifest.json"),
+            """{"schemaVersion":1,"protocolVersion":2,"id":"scanner-failing","name":"Failing fixture","executable":"adapter.cmd","kind":"scanner","pluginVersion":"1.0"}""");
+        File.WriteAllText(Path.Combine(folder, "adapter.cmd"),
+            "@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0adapter.ps1\"\r\nexit /b 1\r\n");
+        File.WriteAllText(Path.Combine(folder, "adapter.ps1"),
+            """
+            $request = [Console]::In.ReadLine() | ConvertFrom-Json
+            [Console]::Out.WriteLine((@{ type = 'error'; protocolVersion = 2; requestID = $request.requestID; sequence = 0; message = 'the lamp did not answer' } | ConvertTo-Json -Compress))
+            """);
+        return ScannerPluginDiscovery.Discover(root)[0];
+    }
 }

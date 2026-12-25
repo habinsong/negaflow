@@ -8,6 +8,7 @@ struct AgentScanTool: AgentTool {
     let name = "scan"
     let model: AppModel
     let photos: AgentPhotoIndex
+    let scan: AgentScanRun
 
     private enum Action: String, CaseIterable {
         case status, detect, setup, preview, scan, cancel
@@ -46,7 +47,7 @@ struct AgentScanTool: AgentTool {
         switch action {
         case .preview:
             guard model.canPreview else { throw AgentToolError("this scanner has no preview scan") }
-            start { await model.runScan(preview: true) }
+            await scan.start { await model.runScan(preview: true) }
         case .scan:
             guard model.canStartFullScan else {
                 throw AgentToolError(
@@ -56,7 +57,7 @@ struct AgentScanTool: AgentTool {
                 )
             }
             let count = try arguments.int("count", in: 1...Self.maximumFrameCount) ?? 1
-            start { await model.scanFrames(count: count, preview: false) }
+            await scan.start { await model.scanFrames(count: count, preview: false) }
         case .findFrames:
             try requireFlatbedPreview()
             if model.flatbedFrameDetectionMode == .automatic { await model.refreshFlatbedScanRegions() }
@@ -66,9 +67,6 @@ struct AgentScanTool: AgentTool {
         }
         return AgentReply(status)
     }
-
-    /// 스캔은 몇 분 걸린다. 시작만 하고 답해, 모델이 `job` 으로 기다리거나 다른 일을 하게 한다.
-    private func start(_ body: @escaping @MainActor () async -> Void) { Task { await body() } }
 
     private func requireFlatbedPreview() throws {
         guard model.usesFlatbedRegionWorkflow else { throw AgentToolError("only flatbed scanners use film frames") }
@@ -91,6 +89,10 @@ struct AgentScanTool: AgentTool {
     }
 
     private func setup(_ arguments: AgentArguments) async throws {
+        let target = try arguments.value("target", as: DevelopTarget.self)
+        guard target == nil || model.actionableFrame == nil else {
+            throw AgentToolError("set the target after scanning with develop_set")
+        }
         if let id = arguments.optionalString("device"), id != model.selectedDeviceID {
             guard model.devices.contains(where: { $0.id == id }) else { throw AgentToolError("unknown device \(id)") }
             model.selectedDeviceID = id
@@ -130,9 +132,7 @@ struct AgentScanTool: AgentTool {
             model.updateScanFolderName(folder)
             model.commitScanFolderName()
         }
-        if let target = try arguments.value("target", as: DevelopTarget.self), model.actionableFrame == nil {
-            model.applyDevelopTarget(target, to: nil)
-        }
+        if let target { model.applyDevelopTarget(target, to: nil) }
     }
 
     private func setLevel(
@@ -201,7 +201,7 @@ struct AgentScanTool: AgentTool {
             }) : nil,
             "preview_photo": AgentJSON(model.flatbedPreviewFrameID.map(AgentPhotoIndex.reference)),
             "scanning": .bool(model.isScanning),
-            "message": model.statusMessage.isEmpty ? nil : .string(model.statusMessage),
+            "status_bar": model.statusMessage.isEmpty ? nil : .string(model.statusMessage),
         ])
     }
 }

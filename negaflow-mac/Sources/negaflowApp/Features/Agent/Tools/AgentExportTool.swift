@@ -27,23 +27,27 @@ struct AgentExportTool: AgentTool {
         guard let action = try arguments.value("action", as: Action.self) else {
             throw AgentToolError("action is required")
         }
-        if let name = arguments.optionalString("recipe"), action == .export || action == .applyRecipe {
-            model.applyExportRecipe(try recipe(name))
-        }
-        try apply(AgentArguments(arguments["settings"]))
-        try applyQuick(AgentArguments(arguments["quick_settings"]))
-        switch action {
-        case .settings, .applyRecipe: return AgentReply(settings)
-        case .export, .quickExport:
+        let recipe = action == .export || action == .applyRecipe
+            ? try arguments.optionalString("recipe").map(self.recipe) : nil
+        let isExport = action == .export || action == .quickExport
+        if isExport { try checkOneTimeSettings(arguments, quick: action == .quickExport) }
+        let changes = try self.changes(AgentArguments(arguments["settings"]), keeps: !isExport)
+            + quickChanges(AgentArguments(arguments["quick_settings"]), keeps: !isExport)
+        if isExport {
             return try run.start(
                 try photos.resolve(arguments), module: arguments.bool("print_layout") == true ? .print : .develop,
-                quick: action == .quickExport
+                quick: action == .quickExport, changes: (recipe.map(self.changes(of:)) ?? []) + changes
             )
+        }
+        if let recipe { model.applyExportRecipe(recipe) }
+        changes.forEach { _ = $0() }
+        switch action {
+        case .settings, .applyRecipe, .export, .quickExport: return AgentReply(settings)
         case .saveRecipe:
             guard model.saveCurrentExportRecipe(name: try arguments.string("recipe")) != nil else {
                 throw AgentToolError("the recipe could not be saved; the name may already be used")
             }
-        case .deleteRecipe: model.deleteExportRecipe(try recipe(try arguments.string("recipe")))
+        case .deleteRecipe: model.deleteExportRecipe(try self.recipe(try arguments.string("recipe")))
         case .pause: model.pauseExportBatch()
         case .resume: model.resumeExportBatch()
         case .cancel: run.cancel()
@@ -56,44 +60,101 @@ struct AgentExportTool: AgentTool {
         try photos.match(name, in: model.exportRecipes, id: \.id, title: \.name, kind: "recipe")
     }
 
-    private func apply(_ values: AgentArguments) throws {
-        if let format = try values.value("format", among: Self.formats) { model.exportFormat = format }
-        if let space = try values.value("color_space", as: ExportColorSpace.self) { model.exportColorSpace = space }
-        if let dpi = try values.int("dpi", in: 1...9_600) { model.exportDPI = dpi }
-        if let edge = try values.int("long_edge", in: 0...60_000) { model.exportLongEdge = edge }
-        if let quality = try values.double("jpeg_quality", in: 0...1) { model.exportJPEGQuality = quality }
-        if let value = try values.value("tiff_compression", as: ExportTIFFCompression.self) { model.exportTIFFCompression = value }
-        if let bits = try bitDepth(values, "tiff_bits") { model.exportTIFFBitDepth = bits }
-        if let bits = try bitDepth(values, "png_bits") { model.exportPNGBitDepth = bits }
-        if let value = values.bool("preserve_alpha") { model.exportPreserveAlpha = value }
-        if let value = try values.value("metadata", as: ExportMetadataPolicy.self) { model.exportMetadataPolicy = value }
-        if let amount = try values.double("sharpening", in: 0...1) { model.exportOutputSharpening = amount }
-        if let value = try values.value("sharpening_medium", as: OutputSharpeningMedium.self) {
-            model.exportOutputSharpeningMedium = value
+    /// 함께 보낸 설정이 이번 내보내기에 쓰이는 것인지 본다.
+    private func checkOneTimeSettings(_ arguments: AgentArguments, quick: Bool) throws {
+        if quick, arguments["settings"] != nil || arguments["recipe"] != nil {
+            throw AgentToolError("quick_export takes quick_settings; settings and recipe belong to export")
         }
-        if let value = values.bool("sidecar") { model.exportWriteSidecar = value }
-        if let value = values.bool("flat_master") { model.exportWriteMainFlatMaster = value }
-        if let value = values.bool("original_raw") { model.exportWriteOriginalRaw = value }
+        if !quick, arguments["quick_settings"] != nil {
+            throw AgentToolError("export takes settings; quick_settings belongs to quick_export")
+        }
+        let settings = AgentArguments(arguments["settings"])
+        if settings["soft_proof"] != nil || settings["verification"] != nil {
+            throw AgentToolError("soft_proof and verification are app settings; change them with action settings")
+        }
+    }
+
+    private func set<Value>(_ path: ReferenceWritableKeyPath<AppModel, Value>, _ value: Value) -> AgentExportChange {
+        {
+            let before = model[keyPath: path]
+            model[keyPath: path] = value
+            return { model[keyPath: path] = before }
+        }
+    }
+
+    private func changes(of recipe: ExportRecipe) -> [AgentExportChange] {
+        let settings = recipe.settings, options = settings.options
+        return [
+            set(\.exportFormat, settings.format),
+            set(\.exportColorSpace, options.colorSpace),
+            set(\.exportDPI, options.dpi),
+            set(\.exportLongEdge, options.longEdge ?? 0),
+            set(\.exportJPEGQuality, options.jpegQuality),
+            set(\.exportTIFFCompression, options.tiffCompression),
+            set(\.exportTIFFBitDepth, options.tiffBitDepth),
+            set(\.exportPNGBitDepth, options.pngBitDepth),
+            set(\.exportPreserveAlpha, options.preserveAlpha),
+            set(\.exportMetadataPolicy, options.metadataPolicy),
+            set(\.exportOutputSharpening, options.outputSharpening),
+            set(\.exportOutputSharpeningMedium, options.outputSharpeningMedium),
+            set(\.exportWriteSidecar, settings.writeSidecar),
+            set(\.exportWriteMainFlatMaster, settings.writeMainFlatMaster),
+            set(\.exportWriteOriginalRaw, settings.writeOriginalRaw),
+            set(\.exportNamingTemplate, settings.filenameTemplate),
+            set(\.selectedExportRecipeID, recipe.id),
+        ]
+    }
+
+    /// 앱의 저장 위치를 바꾸거나, 이번 내보내기에만 쓸 폴더를 정한다.
+    private func folder(
+        _ values: AgentArguments, _ path: ReferenceWritableKeyPath<AppModel, String?>, keeps: Bool
+    ) throws -> AgentExportChange? {
+        guard let folder = try values.optionalString("folder").map(folder) else { return nil }
+        return keeps ? set(path, folder) : set(\.diskStorage.temporaryExportURL, URL(fileURLWithPath: folder, isDirectory: true))
+    }
+
+    private func changes(_ values: AgentArguments, keeps: Bool) throws -> [AgentExportChange] {
+        var changes: [AgentExportChange] = []
+        if let format = try values.value("format", among: Self.formats) { changes.append(set(\.exportFormat, format)) }
+        if let space = try values.value("color_space", as: ExportColorSpace.self) { changes.append(set(\.exportColorSpace, space)) }
+        if let dpi = try values.int("dpi", in: 1...9_600) { changes.append(set(\.exportDPI, dpi)) }
+        if let edge = try values.int("long_edge", in: 0...60_000) { changes.append(set(\.exportLongEdge, edge)) }
+        if let quality = try values.double("jpeg_quality", in: 0...1) { changes.append(set(\.exportJPEGQuality, quality)) }
+        if let value = try values.value("tiff_compression", as: ExportTIFFCompression.self) { changes.append(set(\.exportTIFFCompression, value)) }
+        if let bits = try bitDepth(values, "tiff_bits") { changes.append(set(\.exportTIFFBitDepth, bits)) }
+        if let bits = try bitDepth(values, "png_bits") { changes.append(set(\.exportPNGBitDepth, bits)) }
+        if let value = values.bool("preserve_alpha") { changes.append(set(\.exportPreserveAlpha, value)) }
+        if let value = try values.value("metadata", as: ExportMetadataPolicy.self) { changes.append(set(\.exportMetadataPolicy, value)) }
+        if let amount = try values.double("sharpening", in: 0...1) { changes.append(set(\.exportOutputSharpening, amount)) }
+        if let value = try values.value("sharpening_medium", as: OutputSharpeningMedium.self) {
+            changes.append(set(\.exportOutputSharpeningMedium, value))
+        }
+        if let value = values.bool("sidecar") { changes.append(set(\.exportWriteSidecar, value)) }
+        if let value = values.bool("flat_master") { changes.append(set(\.exportWriteMainFlatMaster, value)) }
+        if let value = values.bool("original_raw") { changes.append(set(\.exportWriteOriginalRaw, value)) }
         if let pattern = values.optionalString("name_pattern") {
             guard ExportNamingTemplate.isValid(pattern) else {
                 throw AgentToolError("name_pattern can use {\(ExportNamingTemplate.tokens.joined(separator: "}, {"))}")
             }
-            model.exportNamingTemplate = pattern
+            changes.append(set(\.exportNamingTemplate, pattern))
         }
-        if let start = try values.int("sequence_start", in: 1...999_999) { model.exportSequenceStart = start }
-        if let value = try values.value("verification", as: ExportVerificationLevel.self) { model.exportVerificationLevel = value }
-        if let path = values.optionalString("folder") { model.exportFolderPath = try folder(path) }
-        if values["printer_profile"] != nil { try setPrinterProfile(values.optionalString("printer_profile")) }
+        if let start = try values.int("sequence_start", in: 1...999_999) { changes.append(set(\.exportSequenceStart, start)) }
+        if let value = try values.value("verification", as: ExportVerificationLevel.self) { changes.append(set(\.exportVerificationLevel, value)) }
+        if let change = try folder(values, \.exportFolderPath, keeps: keeps) { changes.append(change) }
+        if values["printer_profile"] != nil { changes.append(try printerProfile(values.optionalString("printer_profile"))) }
         if values["soft_proof"] != nil { try setSoftProof(AgentArguments(values["soft_proof"])) }
+        return changes
     }
 
-    private func applyQuick(_ values: AgentArguments) throws {
-        if let format = try values.value("format", among: [ExportFormat.jpeg, .png]) { model.quickExportFormat = format }
-        if let dpi = try values.int("dpi", in: 1...9_600) { model.quickExportDPI = dpi }
-        if let edge = try values.int("long_edge", in: 0...60_000) { model.quickExportLongEdge = edge }
-        if let quality = try values.double("jpeg_quality", in: 0...1) { model.quickExportJPEGQuality = quality }
-        if let bits = try bitDepth(values, "png_bits") { model.quickExportPNGBitDepth = bits }
-        if let path = values.optionalString("folder") { model.quickExportFolderPath = try folder(path) }
+    private func quickChanges(_ values: AgentArguments, keeps: Bool) throws -> [AgentExportChange] {
+        var changes: [AgentExportChange] = []
+        if let format = try values.value("format", among: [ExportFormat.jpeg, .png]) { changes.append(set(\.quickExportFormat, format)) }
+        if let dpi = try values.int("dpi", in: 1...9_600) { changes.append(set(\.quickExportDPI, dpi)) }
+        if let edge = try values.int("long_edge", in: 0...60_000) { changes.append(set(\.quickExportLongEdge, edge)) }
+        if let quality = try values.double("jpeg_quality", in: 0...1) { changes.append(set(\.quickExportJPEGQuality, quality)) }
+        if let bits = try bitDepth(values, "png_bits") { changes.append(set(\.quickExportPNGBitDepth, bits)) }
+        if let change = try folder(values, \.quickExportFolderPath, keeps: keeps) { changes.append(change) }
+        return changes
     }
 
     private func bitDepth(_ values: AgentArguments, _ key: String) throws -> ExportBitDepth? {
@@ -108,16 +169,29 @@ struct AgentExportTool: AgentTool {
         return url.path
     }
 
-    private func setPrinterProfile(_ path: String?) throws {
-        guard let path, path != "none" else { model.clearPrinterOutputICCProfile(); return }
-        let url = AgentLibraryEditTool.fileURL(path)
-        guard let data = try? Data(contentsOf: url),
-              model.setPrinterOutputICCProfile(data: data, name: url.deletingPathExtension().lastPathComponent) else {
-            throw AgentToolError("\(url.path) is not a usable RGB ICC profile")
+    private func printerProfile(_ path: String?) throws -> AgentExportChange {
+        var profile: ICCOutputProfileSnapshot?
+        if let path, path != "none" {
+            let url = AgentLibraryEditTool.fileURL(path)
+            profile = (try? Data(contentsOf: url)).flatMap {
+                ICCOutputProfileSnapshot(profileName: url.deletingPathExtension().lastPathComponent, iccProfileData: $0)
+            }
+            guard profile != nil else { throw AgentToolError("\(url.path) is not a usable RGB ICC profile") }
+        }
+        return { [profile] in
+            let before = model.selectedPrinterOutputProfile
+            setPrinterProfile(profile)
+            return { setPrinterProfile(before) }
         }
     }
 
+    private func setPrinterProfile(_ profile: ICCOutputProfileSnapshot?) {
+        guard let profile else { return model.clearPrinterOutputICCProfile() }
+        model.setPrinterOutputICCProfile(data: profile.iccProfileData, name: profile.profileName)
+    }
+
     private func setSoftProof(_ values: AgentArguments) throws {
+        let simulation = try values.value("simulation", as: SoftProofSimulation.self)
         if let path = values.optionalString("profile") {
             if path == "none" { model.clearSoftProofICCProfile() } else {
                 let url = AgentLibraryEditTool.fileURL(path)
@@ -127,7 +201,7 @@ struct AgentExportTool: AgentTool {
                 }
             }
         }
-        if let value = try values.value("simulation", as: SoftProofSimulation.self) { model.softProofSimulation = value }
+        if let simulation { model.softProofSimulation = simulation }
         if let value = values.bool("gamut_warning") { model.destinationGamutWarningEnabled = value }
         if let value = values.bool("enabled") { model.softProofEnabled = value }
     }

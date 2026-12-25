@@ -40,6 +40,7 @@ internal static class ScannerFlatbedBatchTests
         {
             RunOne(frameCount);
         }
+        VerifyStoppedBatchKeepsTheRest();
         VerifyPluginResolvedOncePerBatch();
         VerifyPluginErrorTextReachesTheCaller();
         VerifyBatchPublishesOnTheUiContext();
@@ -461,6 +462,79 @@ internal static class ScannerFlatbedBatchTests
             {
                 if (Directory.Exists(isolatedBase) &&
                     StoragePathPolicy.IsLexicallyContained(parent, isolatedBase))
+                {
+                    Directory.Delete(isolatedBase, recursive: true);
+                }
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    /// <summary>배치가 중간에 멈추면 못 뜬 프레임과 프리뷰만 남습니다.</summary>
+    private static void VerifyStoppedBatchKeepsTheRest()
+    {
+        string parent = Path.Combine(AppContext.BaseDirectory, "scan-batch-stopped-tests");
+        string isolatedBase = Path.Combine(parent, $"{Environment.ProcessId}-{Guid.NewGuid():N}");
+        if (StorageRootResolver.ResolveForTests(isolatedBase).Roots is not { } roots)
+        {
+            Check(false, "stopped_batch_storage_root");
+            return;
+        }
+        var dispatcher = new ImmediateUiDispatcher();
+        try
+        {
+            using (CatalogSession session = CatalogSession.Open(roots).Session!)
+            {
+                Check(session.ReadOrCreate().IsSuccess, "stopped_batch_catalog_create");
+            }
+            var scanner = new ScanSessionController(
+                new FakeScannerGateway(Path.Combine(isolatedBase, "no-plugins")),
+                new ScannerPluginTrustStore(Path.Combine(isolatedBase, "trust.json")),
+                dispatcher,
+                new SimulatedScannerGateway(ScannerWorkflowTests.ReadTiffHeaderForTests));
+            scanner.SetSimulatorEnabled(true);
+            scanner.RefreshDevicesAsync().GetAwaiter().GetResult();
+            scanner.SelectDeviceAsync(SimulatedScannerGateway.FlatbedScannerId).GetAwaiter().GetResult();
+            using var library = new LibraryHostService(
+                dispatcher,
+                new ScannerWorkflowTests.ThrowingDevelopExporter(),
+                ScannerWorkflowTests.ReadTiffHeaderForTests);
+            Check(library.Open(roots) == LibraryHostState.Open, "stopped_batch_library_open");
+            string directory = ScanStorageLayout.EnsureRollDirectory(
+                Path.Combine(roots.LibraryRoot, "Scans"), FilmType.ColorNegative, "Stopped", DateTime.Now);
+            _ = scanner.RunAsync(
+                library, _ => ScanStorageLayout.NextAvailablePath(directory, "Preview"), preview: true)
+                .GetAwaiter().GetResult();
+            for (int index = 0; index < 4; ++index)
+            {
+                _ = scanner.AddRegion();
+            }
+            string[] rest = [.. scanner.Regions.Skip(2).Select(region => region.Id)];
+            string notDirectory = Path.Combine(isolatedBase, "file");
+            File.WriteAllText(notDirectory, string.Empty);
+            int scans = 0;
+            ScanRunOutcome outcome = scanner.RunAsync(
+                library,
+                _ => ++scans <= 2
+                    ? ScanStorageLayout.NextAvailablePath(directory, "Stopped")
+                    : Path.Combine(notDirectory, "scan.tif"),
+                preview: false).GetAwaiter().GetResult();
+            Check(outcome.Published == 2, "stopped_batch_publishes_two", () => $"{outcome}");
+            Check(scanner.Regions.Select(region => region.Id).SequenceEqual(rest), "stopped_batch_keeps_the_rest");
+            Check(library.Frames.Count(frame => frame.IsPreviewScan) == 1, "stopped_batch_keeps_the_preview");
+
+            ScanRunOutcome second = scanner.RunAsync(
+                library, _ => ScanStorageLayout.NextAvailablePath(directory, "Stopped"), preview: false)
+                .GetAwaiter().GetResult();
+            Check(second.Published == 2 && library.Frames.Count == 4, "stopped_batch_scans_the_rest");
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(isolatedBase) && StoragePathPolicy.IsLexicallyContained(parent, isolatedBase))
                 {
                     Directory.Delete(isolatedBase, recursive: true);
                 }

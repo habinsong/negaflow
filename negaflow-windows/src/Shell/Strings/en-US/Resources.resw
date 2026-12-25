@@ -1519,6 +1519,10 @@ Load a scanner from Library to scan film.</value>
   <data name="libraryMoveSourceToTrash.Content" xml:space="preserve"><value>Move Source File to Trash</value><comment>AppLocalizedPhrase.moveSourceToTrash</comment></data>
   <data name="deleteSourceConfirmationTitle.Text" xml:space="preserve"><value>Move the source file to Trash?</value><comment>AppLocalizedPhrase.deleteSourceConfirmationTitle</comment></data>
   <data name="deleteSourceConfirmationMessageFormat.Text" xml:space="preserve"><value>%d catalog items share %d source file(s). This removes all of them from negaflow. %s</value><comment>AppLocalizedPhrase.deleteSourceConfirmationMessageFormat</comment></data>
+  <data name="sourceDeletionPlanChangedStatus.Text" xml:space="preserve"><value>The source set changed. Review the deletion again.</value><comment>AppLocalizedPhrase.sourceDeletionPlanChangedStatus</comment></data>
+  <data name="sourceDeletionMoveFailedStatus.Text" xml:space="preserve"><value>The source files could not be moved to Trash. The catalog was not changed.</value><comment>AppLocalizedPhrase.sourceDeletionMoveFailedStatus</comment></data>
+  <data name="sourceDeletionCatalogFailedStatus.Text" xml:space="preserve"><value>The catalog could not be committed. The source files were restored.</value><comment>AppLocalizedPhrase.sourceDeletionCatalogFailedStatus</comment></data>
+  <data name="sourceDeletionRollbackFailedStatus.Text" xml:space="preserve"><value>The catalog was not changed, but some source files could not be restored. Recover them from Trash.</value><comment>AppLocalizedPhrase.sourceDeletionRollbackFailedStatus</comment></data>
   <data name="printSurface.Text" xml:space="preserve"><value>Surface</value><comment>AppLocalizedText.printSurface</comment></data>
   <data name="printSurfaceGlossy.Text" xml:space="preserve"><value>Glossy</value><comment>AppLocalizedText.printSurfaceGlossy</comment></data>
   <data name="printSurfaceMatte.Text" xml:space="preserve"><value>Matte</value><comment>AppLocalizedText.printSurfaceMatte</comment></data>

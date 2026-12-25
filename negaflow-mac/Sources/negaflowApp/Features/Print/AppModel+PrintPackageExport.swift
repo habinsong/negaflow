@@ -31,6 +31,7 @@ extension AppModel {
         package: PrintPackageSettings,
         recipeIdentity: ExportRecipeIdentity?
     ) {
+        lastPrintPackageFailure = nil
         let selectedFrames = exportSelection
         let requiresPrinterOutputProfile = selectedFrames.contains {
             $0.params.developTarget == .print
@@ -148,6 +149,16 @@ extension AppModel {
                   initialSourceVerifications.allSatisfy({ $0 != nil }) else {
                 throw ChromabaseError.loadFailed("print package source changed before snapshot")
             }
+            // 메모리에서 밀려난 제거본은 그때부터 디스크에 적힌다.
+            // 쓰는 동안 디스크 보정 RAW 정리가 스냅샷의 파일을 지우지 못하게 붙잡는다.
+            var cleanedRawLeases: [String?] = []
+            defer { cleanedRawLeases.forEach(CleanedRawCacheFile.releaseLease) }
+            for frame in selectedFrames {
+                if frame.identityMatchedCleanedRawImage == nil, frame.identityMatchedCleanedRawDiskURL == nil {
+                    await frame.cleanedRawPersistTask?.value
+                }
+                cleanedRawLeases.append(CleanedRawCacheFile.acquireLease(frame.identityMatchedCleanedRawDiskURL))
+            }
 
             var plans: [PrintPackageFramePlan] = []
             var sourceBaselines: [String: ExportFrameSourceVerification] = [:]
@@ -239,9 +250,6 @@ extension AppModel {
                     )
                 }
             }
-            // 쓰는 동안 디스크 보정 RAW 정리가 스냅샷의 파일을 지우지 못하게 붙잡는다.
-            let cleanedRawLeases = plans.map { CleanedRawCacheFile.acquireLease($0.snapshot.cleanedRawURL) }
-            defer { cleanedRawLeases.forEach(CleanedRawCacheFile.releaseLease) }
             let result = try await Task.detached(priority: .userInitiated) {
                 try PrintPackageExportWriter.write(
                     request,
@@ -358,6 +366,7 @@ extension AppModel {
                 throw ChromabaseError.writeFailed("print package catalog commit rejected")
             case .indeterminate:
                 statusMessage = text(AppLocalizedPhrase.librarySaveFailed)
+                lastPrintPackageFailure = statusMessage
                 return
             }
 
@@ -393,6 +402,7 @@ extension AppModel {
             )
         } catch {
             statusMessage = text(AppLocalizedPhrase.exportFailedFormat, error.localizedDescription)
+            lastPrintPackageFailure = statusMessage
         }
     }
 

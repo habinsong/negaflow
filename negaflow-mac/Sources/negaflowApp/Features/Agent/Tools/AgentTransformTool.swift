@@ -23,6 +23,7 @@ struct AgentTransformTool: AgentTool {
         let perspective = AgentArguments(arguments["perspective"])
         let mode = try perspective.value("mode", as: PerspectiveMode.self)
         let guides = try self.guides(perspective)
+        let sliders = try self.sliders(perspective)
 
         for frame in frames {
             if arguments.bool("reset") == true { model.resetTransform(frame) }
@@ -42,13 +43,11 @@ struct AgentTransformTool: AgentTool {
             }
             if let mode { model.selectPerspectiveMode(frame, mode: mode) }
             if let guides { model.setPerspectiveGuides(frame, guides: guides) }
-            try applySliders(perspective, to: frame)
+            if let sliders { model.updatePerspective(frame, sliders) }
         }
-        if frames.count <= 4 { for frame in frames { await frame.transformTask?.value } }
-        return AgentReply(.compact([
-            "photos": AgentJSON(frames.count),
+        return try await AgentPhotoReport(model: model).reply(for: frames, adding: [
             "transform": frames.count == 1 ? Self.describe(frames[0].imageTransform) : nil,
-        ]))
+        ])
     }
 
     private func aspect(_ arguments: AgentArguments) throws -> (ratio: Double?, Void)? {
@@ -78,7 +77,7 @@ struct AgentTransformTool: AgentTool {
         }
     }
 
-    private func applySliders(_ perspective: AgentArguments, to frame: ScanFrame) throws {
+    private func sliders(_ perspective: AgentArguments) throws -> ((inout PerspectiveCorrection) -> Void)? {
         let slider = PerspectiveCorrection.sliderRange
         let vertical = try perspective.double("vertical", in: slider)
         let horizontal = try perspective.double("horizontal", in: slider)
@@ -89,8 +88,8 @@ struct AgentTransformTool: AgentTool {
         let offsetY = try perspective.double("offset_y", in: slider)
         let constrain = perspective.bool("constrain_crop")
         let values: [Any?] = [vertical, horizontal, rotate, aspect, scale, offsetX, offsetY, constrain]
-        guard values.contains(where: { $0 != nil }) else { return }
-        model.updatePerspective(frame) {
+        guard values.contains(where: { $0 != nil }) else { return nil }
+        return {
             if let vertical { $0.vertical = vertical }
             if let horizontal { $0.horizontal = horizontal }
             if let rotate { $0.rotate = rotate }

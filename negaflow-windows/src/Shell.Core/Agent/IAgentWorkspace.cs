@@ -15,7 +15,13 @@ public interface IAgentWorkspace
     /// <summary>화면 아래에 마지막으로 뜬 알림. 없으면 빈 문자열입니다.</summary>
     string Message { get; }
 
+    /// <summary>지금 떠 있는 알림이 오류이면 그 글입니다.</summary>
+    string? Error { get; }
+
     void Select(IReadOnlyList<string> frameIds);
+
+    /// <summary>화면에 보이는 차례의 사진. 폴더로 묶어 보는 중이면 열려 있는 사진의 폴더입니다.</summary>
+    IReadOnlyList<string> Shown { get; }
 
     /// <summary>사진 목록이 바뀐 뒤 세 화면의 목록을 다시 맞춥니다.</summary>
     void FramesChanged();

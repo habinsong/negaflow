@@ -91,7 +91,7 @@ extension AppModel {
         // 변형 전 현상 결과를 변형한다. 입력 raw가 cleaned raw라 결함 제거도 이미 포함되어 있어
         // 회전/플립/크롭 후에도 유지된다.
         guard frame.cachedDevelopedBase != nil else {
-            Task { await developFrame(frame) }
+            scheduleDevelopment(of: frame)
             return
         }
         guard frame.transformTask == nil else { return }

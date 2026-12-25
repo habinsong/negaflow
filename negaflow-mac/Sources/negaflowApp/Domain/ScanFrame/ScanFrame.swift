@@ -312,6 +312,8 @@ final class ScanFrame: ObservableObject, Identifiable {
     /// 현재 developedImage/프루프 오버레이가 반영한 전역 프루프 설정 세대.
     var displayedSoftProofRevision: UInt64?
     var transformTask: Task<Void, Never>?
+    /// 아직 끝나지 않은 현상 요청 수.
+    var developRequestCount = 0
     // 가져오기/스캔 직후 첫 썸네일 시드(백그라운드 디코드). developFrameAfterFastPreview 가
     // 시드 → 현상 순서를 보존하기 위해 await 한다.
     //
@@ -456,6 +458,7 @@ final class ScanFrame: ObservableObject, Identifiable {
     /// IR 쌍이 있는 프레임의 자동 GrainMend IR 을 이 세션에서 이미 시도했는가.
     /// 결과가 "결함 없음"이면 레이어가 안 생기므로, 이 표시가 없으면 선택할 때마다 다시 돈다.
     var infraredAutoCleanAttempted = false
+    var infraredCleanFailure: String?
     var hasRegionDefectPreview: Bool { defectActive && !defectPreview.isEmpty }
 
     init(
