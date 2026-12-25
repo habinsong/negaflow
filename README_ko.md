@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://habinsong.github.io/negaflow-site/ko/"><img src="https://img.shields.io/badge/website-negaflow-1F6FEB" alt="웹사이트"></a>
-  <a href="#다운로드"><img src="https://img.shields.io/badge/version-1.3.0-EF8B26" alt="버전 1.3.0"></a>
+  <a href="#다운로드"><img src="https://img.shields.io/badge/version-1.2.8-EF8B26" alt="버전 1.2.8"></a>
   <a href="negaflow-mac/docs/README_ko.md"><img src="https://img.shields.io/badge/macOS-14.0+-000000?logo=apple&logoColor=white" alt="macOS 14 이상"></a>
   <a href="negaflow-windows/docs/README_ko.md"><img src="https://img.shields.io/badge/Windows-11%2024H2+-0078D4?logo=windows&logoColor=white" alt="Windows 11 24H2 이상"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-6E7781" alt="Apache 2.0 라이선스"></a>
@@ -81,10 +81,10 @@
 
 | 설치 파일 | 사용 환경 |
 |---|---|
-| `negaflow-1.3.0-mac-universal.pkg` | macOS 14 이상, Apple Silicon과 Intel |
-| `negaflow-1.3.0-mac-arm64.pkg` | macOS 14 이상, Apple Silicon 전용 |
-| `negaflow-1.3.0-win-x64.exe` | Windows 11 24H2 이상, x64 |
-| `negaflow-1.3.0-win-x64-setup.zip` | Windows 설치 파일 ZIP |
+| `negaflow-1.2.8-mac-universal.pkg` | macOS 14 이상, Apple Silicon과 Intel |
+| `negaflow-1.2.8-mac-arm64.pkg` | macOS 14 이상, Apple Silicon 전용 |
+| `negaflow-1.2.8-win-x64.exe` | Windows 11 24H2 이상, x64 |
+| `negaflow-1.2.8-win-x64-setup.zip` | Windows 설치 파일 ZIP |
 
 macOS 14, 26, 27과 호환됩니다.
 
@@ -109,13 +109,12 @@ GPT, Claude, Gemini와 대화하면서 negaflow를 쓰려면 [`negaflow-mcp`](ht
 - JPEG, PNG, 16비트 TIFF, 16비트 선형 DNG 내보내기, ICC 프로파일, EXIF에 기록하는 카메라·렌즈·필름 정보
 - 8가지 인화 레이아웃, 용지 미리보기, 사진용·ISO 용지, C-print
 
-## 1.3.0
+## 1.2.8
 
-- [`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp) 플러그인을 설치하면 왼쪽 아래 **N** 버튼으로 대화창을 열어 AI 모델에게 작업을 시킬 수 있습니다.
-- 프리셋 탭의 **선택한 사진 함께 조절**로 고른 사진들의 노출, 농도, 색온도, 틴트를 같은 양만큼 움직입니다.
-- 저장된 검색과 스마트 컬렉션의 조건을 **현재 검색으로 업데이트**로 바꿀 수 있습니다.
-- macOS도 Windows처럼 사진을 Digital Color로 가져옵니다. 필름 스캔은 폴더나 현상 패널에서 프로세스를 고릅니다.
-- Windows에 내보내기 **실패 항목 재시도**와 스캐너 플러그인 **승인 취소**를 넣었고, 네트워크 폴더의 원본도 휴지통으로 보낼 수 있습니다.
+- Windows에서 Advanced Color가 꺼져 있으면 현상 화면과 인화 미리보기를 모니터 ICC 프로파일로 옮겨 그리도록 고쳤습니다.
+- 인화 효과 프루프 ICC, 콘택트 시트, 프린터 출력 프로파일의 색 관리를 고쳤습니다. 출력 프로파일은 **설정 → 내보내기 → 색 관리**에서 고릅니다.
+- 스캐너 프로파일 톤 커브와 포지티브 대비에서 감마가 두 번 걸리거나 암부가 뭉개지던 문제와 포인트 커브의 계단 띠를 고쳤습니다.
+- 태그 없는 16비트 PNG가 macOS에서 하얗게 뜨던 문제를 고치고 색역 경고가 어두운 색을 더 촘촘하게 판정하도록 바꿨습니다.
 - 1.2부터 RAW 처리가 바뀌어 macOS와 Windows 모두 라이브러리에서 고효율 NEF 파일을 지원하지 않습니다.
 
 ## Chroma Engine
