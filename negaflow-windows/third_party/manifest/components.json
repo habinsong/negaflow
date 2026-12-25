@@ -181,7 +181,7 @@
       "license_source": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3719.77/License",
       "current_payload": "none",
       "redistributed": false,
-      "exclusion": "The RemoveUnusedWebView2Payload target in src/Shell/Negaflow.Shell.csproj drops Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.Core.Projection.dll and WebView2Loader.dll from the copied output on x64 and ARM64. The shell renders no web content. See docs/decisions/0022-webview2-payload-boundary.md.",
+      "exclusion": "The RemoveUnusedWebView2Payload target in src/Shell/Negaflow.Shell.csproj drops Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.Core.Projection.dll and WebView2Loader.dll from the copied output on x64 and ARM64. The RemoveUnusedWebView2FromPackage target drops WebView2Loader.dll and Microsoft.Web.WebView2.Core.winmd from the MSIX file list, and scripts/build-release.ps1 stops if a WebView2 file is left in the installer payload. The shell renders no web content. See docs/decisions/0022-webview2-payload-boundary.md.",
       "notice_requirement": "Not currently applicable because no WebView2 binary is shipped. If the payload is reintroduced, reproduce LICENSE.txt and NOTICE.txt with the binary distribution."
     },
     {

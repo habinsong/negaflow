@@ -61,8 +61,12 @@ be re-checked before release.
   `Microsoft.Web.WebView2.Core.Projection.dll`, and `WebView2Loader.dll`
   (~1.6 MB) into the output; the `RemoveUnusedWebView2Payload` target in
   `src/Shell/Negaflow.Shell.csproj` now removes them from the copied output on
-  both x64 and ARM64. See
+  both x64 and ARM64. The `RemoveUnusedWebView2FromPackage` target removes
+  `WebView2Loader.dll` and `Microsoft.Web.WebView2.Core.winmd` from the MSIX file
+  list that the installer is made from. See
   ADR-0022.
+- `scripts/build-release.ps1` stops if a WebView2 file is still in the installer
+  payload.
 - Because no WebView2 binary is shipped, **no WebView2 notice obligation
   currently applies.**
 

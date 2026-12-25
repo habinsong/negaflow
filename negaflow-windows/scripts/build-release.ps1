@@ -166,6 +166,13 @@ try {
         throw "Could not unpack the application MSIX: $appPackage"
     }
 
+    # THIRD-PARTY-NOTICES.md 2절은 WebView2 를 싣지 않는다고 적는다. 목록에서 빼는 target 이
+    # SDK 갱신으로 먹지 않게 되면 여기서 멈춘다.
+    $webView2Files = @(Get-ChildItem -LiteralPath $payloadDirectory -Recurse -File -Filter '*WebView2*')
+    if ($webView2Files.Count -gt 0) {
+        throw "Unused WebView2 files are in the payload: $($webView2Files.Name -join ', ')"
+    }
+
     # 함께 싣는 .NET 런타임이 고정한 패치인지 결과로 확인한다. 프로젝트의 고정이 먹지 않아도
     # 빌드는 성공하고, 그러면 빌드 기계의 SDK 가 아는 옛 런타임이 조용히 나간다.
     $componentManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath `
