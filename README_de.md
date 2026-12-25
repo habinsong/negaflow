@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://habinsong.github.io/negaflow-site/de/"><img src="https://img.shields.io/badge/website-negaflow-1F6FEB" alt="Website"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/version-1.2.8-EF8B26" alt="Version 1.2.8"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/version-1.3.0-EF8B26" alt="Version 1.3.0"></a>
   <a href="negaflow-mac/docs/README_de.md"><img src="https://img.shields.io/badge/macOS-14.0+-000000?logo=apple&logoColor=white" alt="macOS 14 oder neuer"></a>
   <a href="negaflow-windows/docs/README_de.md"><img src="https://img.shields.io/badge/Windows-11%2024H2+-0078D4?logo=windows&logoColor=white" alt="Windows 11 24H2 oder neuer"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-6E7781" alt="Apache-2.0-Lizenz"></a>
@@ -71,10 +71,10 @@ Die Dateien liegen bei [GitHub Releases](https://github.com/habinsong/negaflow/r
 
 | Datei | Umgebung |
 |---|---|
-| `negaflow-1.2.8-mac-universal.pkg` | macOS 14 oder neuer, Apple Silicon und Intel |
-| `negaflow-1.2.8-mac-arm64.pkg` | macOS 14 oder neuer, nur Apple Silicon |
-| `negaflow-1.2.8-win-x64.exe` | Windows 11 24H2 oder neuer, x64 |
-| `negaflow-1.2.8-win-x64-setup.zip` | Windows-Installer-ZIP |
+| `negaflow-1.3.0-mac-universal.pkg` | macOS 14 oder neuer, Apple Silicon und Intel |
+| `negaflow-1.3.0-mac-arm64.pkg` | macOS 14 oder neuer, nur Apple Silicon |
+| `negaflow-1.3.0-win-x64.exe` | Windows 11 24H2 oder neuer, x64 |
+| `negaflow-1.3.0-win-x64-setup.zip` | Windows-Installer-ZIP |
 
 Kompatibel mit macOS 14, 26 und 27.
 
@@ -99,12 +99,13 @@ Um negaflow im Gespräch mit GPT, Claude oder Gemini zu bedienen, installieren S
 - Export als JPEG, PNG, 16-Bit-TIFF und lineares 16-Bit-DNG, mit ICC-Profilen und Kamera-, Objektiv- und Filmangaben im EXIF
 - Acht Abzugslayouts, Papiervorschau, Foto- und ISO-Papiergrößen und C-Print
 
-## 1.2.8
+## 1.3.0
 
-- Unter Windows werden Entwicklungsansicht und Druckvorschau bei ausgeschaltetem Advanced Color jetzt vor dem Zeichnen in das ICC-Profil des Monitors umgerechnet.
-- Die Farbverwaltung für das ICC-Proof des Druckeffekts, Kontaktbögen und Drucker-Ausgabeprofile wurde korrigiert. Das Ausgabeprofil wird unter **Einstellungen → Export → Farbverwaltung** ausgewählt.
-- Die Tonkurve der Scannerprofile und der Positivkontrast, die Gamma doppelt anwandten oder die Schatten zusammendrückten, sowie Stufen in Punktkurven wurden korrigiert.
-- Unmarkierte 16-Bit-PNG-Dateien öffnen sich unter macOS nicht mehr zu hell, und die Farbumfangwarnung beurteilt dunkle Farben feiner.
+- Mit dem Plugin [`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp) öffnet der **N**-Knopf unten links ein Chatfenster, in dem ein KI-Modell in negaflow arbeitet.
+- Im Reiter für Vorgaben lassen sich Belichtung, Dichte, Temperatur und Tönung der ausgewählten Fotos gemeinsam um denselben Betrag verschieben.
+- Gespeicherte Suchen und intelligente Sammlungen können die Bedingungen der aktuellen Suche übernehmen.
+- macOS importiert Fotos jetzt wie Windows als Digital Color. Bei Filmscans wählen Sie den Prozess am Ordner oder im Entwicklungsbereich.
+- Unter Windows lassen sich fehlgeschlagene Exporte wiederholen, Freigaben für Scanner-Plugins zurücknehmen und Originale aus Netzwerkordnern in den Papierkorb legen.
 - Ab 1.2 unterstützt die Mediathek unter macOS und Windows keine hocheffizienten NEF-Dateien, weil sich die RAW-Verarbeitung geändert hat.
 
 ## Chroma Engine

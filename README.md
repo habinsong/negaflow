@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://habinsong.github.io/negaflow-site/"><img src="https://img.shields.io/badge/website-negaflow-1F6FEB" alt="website"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/version-1.2.8-EF8B26" alt="version 1.2.8"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/version-1.3.0-EF8B26" alt="version 1.3.0"></a>
   <a href="negaflow-mac/docs/README.md"><img src="https://img.shields.io/badge/macOS-14.0+-000000?logo=apple&logoColor=white" alt="macOS 14 or later"></a>
   <a href="negaflow-windows/docs/README.md"><img src="https://img.shields.io/badge/Windows-11%2024H2+-0078D4?logo=windows&logoColor=white" alt="Windows 11 24H2 or later"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-6E7781" alt="Apache 2.0 license"></a>
@@ -71,10 +71,10 @@ Get it from [GitHub Releases](https://github.com/habinsong/negaflow/releases).
 
 | File | Runs on |
 |---|---|
-| `negaflow-1.2.8-mac-universal.pkg` | macOS 14 or later, Apple Silicon and Intel |
-| `negaflow-1.2.8-mac-arm64.pkg` | macOS 14 or later, Apple Silicon only |
-| `negaflow-1.2.8-win-x64.exe` | Windows 11 24H2 or later, x64 |
-| `negaflow-1.2.8-win-x64-setup.zip` | Windows installer ZIP |
+| `negaflow-1.3.0-mac-universal.pkg` | macOS 14 or later, Apple Silicon and Intel |
+| `negaflow-1.3.0-mac-arm64.pkg` | macOS 14 or later, Apple Silicon only |
+| `negaflow-1.3.0-win-x64.exe` | Windows 11 24H2 or later, x64 |
+| `negaflow-1.3.0-win-x64-setup.zip` | Windows installer ZIP |
 
 macOS 14, 26 and 27 are supported.
 
@@ -99,12 +99,13 @@ To operate negaflow by talking to GPT, Claude or Gemini, install the [`negaflow-
 - Export to JPEG, PNG, 16-bit TIFF and 16-bit linear DNG, with ICC profiles and camera, lens and film records written to EXIF
 - Print with eight layouts, paper preview, photo and ISO paper sizes, and C-print
 
-## 1.2.8
+## 1.3.0
 
-- On Windows with Advanced Color off, the develop canvas and print preview are now converted to the monitor ICC profile before they are drawn.
-- Fixed color management for the print effect proof ICC, contact sheets and printer output profiles. Choose the output profile under **Settings → Export → Color Management**.
-- Fixed the scanner profile tone curve and positive contrast, which applied gamma twice or crushed the shadows, and fixed banding in point curves.
-- Untagged 16-bit PNG files no longer open washed out on macOS, and the gamut warning checks dark colors more finely.
+- With the [`negaflow-mcp`](https://github.com/habinsong/negaflow-mcp) plugin installed, the **N** button at the bottom left opens a chat window where an AI model works in negaflow.
+- **Adjust Selected Photos Together** in the Presets tab moves exposure, density, temperature and tint of the selected photos by the same amount.
+- Saved searches and smart collections can take new conditions with **Update with Current Search**.
+- macOS now imports photos as Digital Color, as Windows does. For film scans, choose the process on the folder or in the develop panel.
+- Windows gains a retry for failed exports and a way to revoke scanner plugin approval, and can send originals in network folders to the Recycle Bin.
 - From 1.2, high-efficiency NEF files are not supported in the library on macOS or Windows, because RAW processing changed.
 
 ## Chroma Engine
