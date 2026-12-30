@@ -29,7 +29,9 @@ public enum ChannelRangeCalibration {
         guard value.x.isFinite, value.y.isFinite, value.z.isFinite,
               value.x > 0, value.y > 0, value.z > 0 else { return nil }
         let geometric = pow(value.x * value.y * value.z, 1.0 / 3.0)
-        let normalized = value / geometric
+        // Keep a value that is already normalized. A second division can change its last digit, and then
+        // the catalog read-back check rejects the saved value.
+        let normalized = abs(geometric - 1) <= 1e-12 ? value : value / geometric
         guard allowedMultiplier.contains(normalized.x), allowedMultiplier.contains(normalized.y),
               allowedMultiplier.contains(normalized.z) else { return nil }
         return normalized
