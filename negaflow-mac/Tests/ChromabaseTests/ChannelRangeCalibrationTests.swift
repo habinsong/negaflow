@@ -190,6 +190,19 @@ final class ChannelRangeCalibrationTests: XCTestCase {
 
     // MARK: 저장 형식
 
+    /// A measured value whose geometric mean is 1 only up to rounding. Normalizing it again on decode
+    /// used to change the last digit, so the stored value and the value read back were different.
+    func testSanitizedKeepsAnAlreadyNormalizedValue() throws {
+        let measured = SIMD3(0.9303604475189085, 1.0411131595916963, 1.0324067256755551)
+        XCTAssertEqual(ChannelRangeCalibration.sanitized(measured), measured)
+
+        var params = DevelopParameters()
+        params.channelRange = measured
+        let decoded = try JSONDecoder().decode(
+            DevelopParameters.self, from: JSONEncoder().encode(params))
+        XCTAssertEqual(decoded.channelRange, measured)
+    }
+
     func testChannelRangeRoundTripsAndOldPayloadsDecodeToNil() throws {
         var params = DevelopParameters()
         params.channelRange = SIMD3(0.9, 1.0, 1.0 / 0.9)

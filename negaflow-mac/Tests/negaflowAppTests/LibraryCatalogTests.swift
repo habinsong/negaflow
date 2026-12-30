@@ -280,6 +280,37 @@ final class LibraryCatalogTests: XCTestCase {
         XCTAssertEqual(LibraryCatalogFile.loadPrimary(from: url), changed)
     }
 
+    /// The roll calibration is first set after three frames. Adding the fourth frame then compares the
+    /// whole catalog with its read-back, so the calibration must survive that round trip exactly.
+    func testSQLiteAcknowledgedCommitAddsFrameToCalibratedRoll() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "negaflow-sqlite-calibrated-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("library.sqlite")
+        let full = LibraryCatalogPerformanceTests.makeCatalog(frameCount: 4)
+        var catalog = full
+        catalog.frames.removeLast()
+        for index in catalog.rolls.indices {
+            catalog.rolls[index].frameIDs.removeAll { $0 == full.frames[3].id }
+        }
+        guard case .success = LibraryCatalogFile.commitAndVerify(catalog, to: url) else {
+            return XCTFail("The initial commit failed")
+        }
+
+        var extended = full
+        for index in 0..<3 {
+            extended.frames[index].params.channelRange = SIMD3(
+                0.9303604475189085, 1.0411131595916963, 1.0324067256755551
+            )
+        }
+        guard case .success = LibraryCatalogFile.commitAndVerify(extended, to: url) else {
+            return XCTFail("The commit that adds a frame failed")
+        }
+        XCTAssertEqual(LibraryCatalogFile.loadPrimary(from: url), extended)
+    }
+
     func testSQLiteAcknowledgedWriteFailureRestoresExactPreviousPrimary() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
             "negaflow-sqlite-rollback-\(UUID().uuidString)",
